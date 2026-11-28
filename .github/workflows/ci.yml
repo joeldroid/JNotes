@@ -17,4 +17,4 @@ concurrency:
 
 jobs:
   build-test:
-    uses: ./.github/common/build-test.yml
+    uses: ./.github/workflows/build-test.yml
