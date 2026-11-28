@@ -62,8 +62,11 @@ docker compose up --build   # production-shaped: what Docker actually runs, not 
   `JNotes.UiTests` → Web (xUnit + Playwright): hosts `Program` in-process through `WebApplicationFactory<Program>` on a
   real Kestrel port and drives it with Chromium (see Tests).
 
-Package pins worth knowing: MudBlazor 9.10.0 (Web and Client), Markdig 1.3.2 (Markdown), Client's
-`Microsoft.AspNetCore.Components.WebAssembly`/`.Authorization` 10.0.12, Web's `...WebAssembly.Server` 10.0.15.
+Package pins worth knowing: every ASP.NET Core / EF Core / `Microsoft.Extensions.*` package and the `dotnet-ef` local tool are on
+the same 10.0.x patch (10.0.15) — keep them together, since a mismatched patch (e.g. `WebAssembly.Server` ahead of the rest) is how
+this drifted before. The 11.0.x packages on NuGet target .NET 11 and don't run on this net10.0 app, so "latest" for the
+Microsoft/Npgsql packages means the newest 10.0.x (Npgsql and the EF provider 10.0.4). MudBlazor 9.14.0 (Web and Client), Markdig 1.6.0
+(Markdown).
 
 **Web never touches the filesystem or EF Core/PostgreSQL directly** — only Core's interfaces
 (`INoteService`, `ISettingsService`, `INoteIndexReconciler`, `IUserRepository`,
