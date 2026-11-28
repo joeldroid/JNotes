@@ -50,7 +50,9 @@ public class ClientContractTests(ApiAppFixture app)
         HttpNoteSharingService Sharing,
         HttpAccountService Account,
         HttpImageUploadService Images,
-        RecordingUnauthorizedHandler Unauthorized);
+        RecordingUnauthorizedHandler Unauthorized,
+        HttpClient Http,
+        ClientSession Session);
 
     private async Task<Client> ClientForAsync(ApiUser user, params DelegatingHandler[] handlers)
     {
@@ -64,7 +66,7 @@ public class ClientContractTests(ApiAppFixture app)
         await session.LoadAsync();
         var unauthorized = new RecordingUnauthorizedHandler();
         var api = new JNotesApiClient(signedIn.Http, session, unauthorized);
-        return new Client(new HttpNoteService(api), new HttpNoteSharingService(api), new HttpAccountService(api), new HttpImageUploadService(api), unauthorized);
+        return new Client(new HttpNoteService(api), new HttpNoteSharingService(api), new HttpAccountService(api), new HttpImageUploadService(api), unauthorized, signedIn.Http, session);
     }
 
     private static string Unique(string prefix) => prefix + Guid.NewGuid().ToString("N")[..10];
@@ -224,6 +226,30 @@ public class ClientContractTests(ApiAppFixture app)
 
         Assert.Equal(401, ex.Status);
         Assert.Equal(1, client.Unauthorized.Calls);
+    }
+
+    [Fact]
+    public async Task An_antiforgery_retry_is_not_resent_after_another_user_signed_in_in_the_same_browser()
+    {
+        var alice = await ClientForAsync(app.Alice);
+
+        // Same cookie jar: the browser's cookie is now bob's while the client still holds alice's token.
+        await ApiTestClient.LoginAsync(alice.Http, app.Bob.Username, app.Bob.Password);
+
+        var title = Unique("switched-");
+        var first = await Assert.ThrowsAsync<ApiException>(() => alice.Notes.CreateAsync(title, [], "x"));
+        Assert.True(first.IsUnauthorized);
+        Assert.Equal(1, alice.Unauthorized.Calls);
+
+        // The user cancelled the redirect: later writes still go out with the old token and keep failing.
+        var second = await Assert.ThrowsAsync<ApiException>(() => alice.Notes.CreateAsync(title, [], "x"));
+        Assert.True(second.IsUnauthorized);
+        Assert.Equal(2, alice.Unauthorized.Calls);
+
+        Assert.Equal(app.Alice.Id, alice.Session.Current.UserId);
+
+        var bob = await ApiTestClient.SignInAsync(app, app.Bob);
+        Assert.Empty(await ApiTestClient.ReadAsync<IReadOnlyList<NoteSummary>>(await bob.GetAsync($"/api/notes?q={title}")));
     }
 
     [Fact]

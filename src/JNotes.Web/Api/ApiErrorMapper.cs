@@ -7,6 +7,10 @@ namespace JNotes.Web.Api;
 /// unit-tested directly. <see cref="InvalidOperationException"/> and <see cref="IOException"/> are deliberately not
 /// mapped here: their meaning depends on the endpoint (an <c>InvalidOperationException</c> is a user-facing 400 on the
 /// profile and share endpoints but a bug anywhere else), so those endpoints catch them locally.
+/// The mapped exception's <c>Message</c> is sent to the browser verbatim as the problem <c>detail</c> (see
+/// <see cref="ApiExceptionFilter"/>). Only map JNotes-owned exception types whose messages are written for the user and
+/// never contain paths, hosts, connection strings or other internals. If such an exception ever needs to carry internals,
+/// map it with a fixed detail instead.
 /// </summary>
 internal static class ApiErrorMapper
 {

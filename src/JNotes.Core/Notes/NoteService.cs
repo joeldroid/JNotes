@@ -98,6 +98,29 @@ public sealed class NoteService : INoteService, INoteImageReader
             return merged;
         }
 
+        // CreatedAt is server-held: over HTTP the client is untrusted, so the file's own value wins.
+        // A NoteNotFoundException here (trashed since the access check) propagates instead of recreating the file.
+        try
+        {
+            var stored = await _fileStore.ReadAsync(ownerId, note.Id, cancellationToken);
+            if (stored.CreatedAt != note.CreatedAt)
+            {
+                note = new Note
+                {
+                    Id = note.Id,
+                    Title = note.Title,
+                    Tags = note.Tags,
+                    CreatedAt = stored.CreatedAt,
+                    UpdatedAt = note.UpdatedAt,
+                    Body = note.Body,
+                };
+            }
+        }
+        catch (NoteParseException)
+        {
+            // Corrupted front matter: this save rewrites the file, as it always did.
+        }
+
         note.UpdatedAt = DateTimeOffset.UtcNow;
 
         if (scope == NoteSaveScope.ContentOnly)

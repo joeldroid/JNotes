@@ -8,7 +8,8 @@ namespace JNotes.Client.Api;
 
 /// <summary>
 /// The one place the browser talks to <c>/api</c>: JSON through <see cref="JNotesJsonContext"/>, the antiforgery header on
-/// every non-GET (re-fetching the session and retrying once when the server says the token is stale), a 401 handed to
+/// every non-GET (re-fetching the session and retrying once when the server says the token is stale, but only if it is still
+/// the same signed-in user), a 401 handed to
 /// <see cref="IUnauthorizedHandler"/>, and <see cref="ApiProblem"/> codes turned back into the domain exceptions the
 /// Core services throw — so page code written against the Contracts interfaces behaves the same in either place.
 /// </summary>
@@ -121,11 +122,17 @@ public sealed class JNotesApiClient(HttpClient http, ClientSession session, IUna
                     throw new ApiException(401, problem?.Code, problem?.Detail);
                 }
 
-                // A stale antiforgery token (key rotation, identity change): refresh the session and retry once.
+                // A stale antiforgery token (key rotation): refresh the session and retry once, but only as the same user.
                 if (problem?.Code == ApiErrorCodes.Antiforgery && attempt == 0)
                 {
-                    await session.RefreshAsync(cancellationToken);
-                    continue;
+                    if (await session.RefreshIfSameUserAsync(cancellationToken))
+                    {
+                        continue;
+                    }
+
+                    // Another tab signed out or signed in as someone else: never resend this write under the new identity.
+                    unauthorized.OnUnauthorized();
+                    throw new ApiException(401, ApiErrorCodes.Antiforgery, "You were signed in as someone else in another tab. Sign in again.");
                 }
 
                 throw ToException((int)response.StatusCode, problem, noteId, email);

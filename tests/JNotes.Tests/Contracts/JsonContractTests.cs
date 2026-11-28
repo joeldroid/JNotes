@@ -93,4 +93,29 @@ public class JsonContractTests
         Assert.Equal("nope", problem.Detail);
         Assert.Equal(ApiErrorCodes.NoteNotFound, problem.Code);
     }
+
+    [Fact]
+    public void An_explicit_null_for_non_nullable_Note_members_deserializes_as_null()
+    {
+        var id = Guid.NewGuid();
+        var json = $$"""{"note":{"id":"{{id}}","title":null,"tags":null,"createdAt":"2020-01-01T00:00:00Z","updatedAt":"2020-01-01T00:00:00Z","body":null},"scope":"ContentOnly"}""";
+
+        var request = JsonSerializer.Deserialize(json, JNotesJsonContext.Default.AutosaveNoteRequest)!;
+
+        // Why PUT /api/notes/{id} validates these itself: nullable annotations aren't enforced by System.Text.Json.
+        Assert.Null(request.Note.Title);
+        Assert.Null(request.Note.Tags);
+        Assert.Null(request.Note.Body);
+    }
+
+    [Fact]
+    public void An_undefined_numeric_scope_deserializes_to_an_undefined_enum_value()
+    {
+        var id = Guid.NewGuid();
+        var json = $$"""{"note":{"id":"{{id}}","title":"t","tags":[],"createdAt":"2020-01-01T00:00:00Z","updatedAt":"2020-01-01T00:00:00Z","body":"b"},"scope":99}""";
+
+        var request = JsonSerializer.Deserialize(json, JNotesJsonContext.Default.AutosaveNoteRequest)!;
+
+        Assert.False(Enum.IsDefined(request.Scope));
+    }
 }

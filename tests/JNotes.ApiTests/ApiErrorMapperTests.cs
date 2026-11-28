@@ -25,6 +25,16 @@ public class ApiErrorMapperTests
         Assert.Equal((status, code), ApiErrorMapper.Map(exception));
     }
 
+    [Theory]
+    [MemberData(nameof(Mapped))]
+    public void Mapped_exceptions_are_JNotes_Contracts_types(Exception exception, int status, string code)
+    {
+        // A mapped exception's Message is sent to the browser as the problem detail (see ApiErrorMapper): only
+        // JNotes-owned types with user-facing messages may be mapped.
+        _ = (status, code);
+        Assert.Same(typeof(Note).Assembly, exception.GetType().Assembly);
+    }
+
     [Fact]
     public void Endpoint_specific_and_unknown_exceptions_are_not_mapped()
     {

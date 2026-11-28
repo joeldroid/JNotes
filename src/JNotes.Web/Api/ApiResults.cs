@@ -14,6 +14,11 @@ internal static class ApiResults
     public static IResult Validation(string detail) =>
         Problem(StatusCodes.Status400BadRequest, ApiErrorCodes.Validation, detail);
 
+    /// <summary>
+    /// A 400 whose <c>detail</c> is the exception's message, so it is user-facing: Core's own <see cref="InvalidOperationException"/>s
+    /// on the profile and share endpoints are written for the user. Known residual risk: an <see cref="InvalidOperationException"/>
+    /// thrown by the framework or EF inside those calls would be echoed too.
+    /// </summary>
     public static IResult InvalidOperation(InvalidOperationException exception) =>
         Problem(StatusCodes.Status400BadRequest, ApiErrorCodes.InvalidOperation, exception.Message);
 }

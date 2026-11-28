@@ -27,6 +27,7 @@ internal sealed class ApiExceptionFilter(ILogger<ApiExceptionFilter> logger) : I
         {
             if (ApiErrorMapper.Map(ex) is var (status, code))
             {
+                // ex.Message is user-visible: see the contract on ApiErrorMapper.
                 return ApiResults.Problem(status, code, ex.Message);
             }
 
