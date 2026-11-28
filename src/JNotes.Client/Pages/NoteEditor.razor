@@ -462,7 +462,10 @@ else
 
     private async Task ConfirmLeaveAsync(LocationChangingContext context)
     {
-        if (!HasDraftContent)
+        // The unauthorized handler's redirect to /login (session ended, or another tab signed in as someone else) is not
+        // the user choosing to leave: our own "Discard?" dialog would only stall it, and Keep editing would cancel it.
+        // The browser's "Leave site?" prompt (ConfirmExternal) still guards a draft with content.
+        if (!HasDraftContent || IsRoute(context.TargetLocation, "login"))
         {
             return;
         }
@@ -488,11 +491,15 @@ else
         }
     }
 
-    private bool IsNewNoteRoute(string targetLocation)
+    private bool IsNewNoteRoute(string targetLocation) => IsRoute(targetLocation, "notes/new");
+
+    private bool IsRoute(string targetLocation, string baseRelativePath)
     {
-        var relative = NavigationManager.ToBaseRelativePath(targetLocation);
+        // A programmatic NavigateTo("/login?…") reaches the lock as a relative URI, which ToBaseRelativePath rejects
+        // (that threw out of this handler and silently failed the navigation), so make it absolute first.
+        var relative = NavigationManager.ToBaseRelativePath(NavigationManager.ToAbsoluteUri(targetLocation).ToString());
         var end = relative.IndexOfAny(['?', '#']);
-        return (end < 0 ? relative : relative[..end]).TrimEnd('/') == "notes/new";
+        return string.Equals((end < 0 ? relative : relative[..end]).TrimEnd('/'), baseRelativePath, StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task TrashAsync()
