@@ -1,20 +1,12 @@
-# main / version tags: build and test, then build, smoke-check and push the image to Docker Hub.
-# Needs repository variable DOCKERHUB_USERNAME and secret DOCKERHUB_TOKEN (a Docker Hub PAT, Read & Write).
+# Releases: publish a (non-pre-release) GitHub Release whose tag is release-X.Y.Z (e.g. release-1.0.1) to build, test,
+# smoke-check and publish the image to Docker Hub. Needs repository variable DOCKERHUB_USERNAME and secret DOCKERHUB_TOKEN (a Docker Hub PAT, Read & Write).
 # The same tags are also pushed to the GitHub Container Registry (ghcr.io), using the built-in GITHUB_TOKEN.
-# Builds from main are also versioned {YY}{DAY-OF-YEAR}{RUN_OF_THE_DAY, 2 digits} (e.g. 2630501): that is the extra
-# Docker tag and a git tag on the commit. Needs repository variable RUN_OF_THE_DAY (the next run number; the first
-# build of a UTC day always uses 1, whatever it holds) and secret VARIABLES_TOKEN: a fine-grained PAT limited to this
-# repo with "Variables: read and write" (GITHUB_TOKEN cannot read or write Actions variables).
+# release-1.0.1 publishes the Docker tags 1.0.1, 1 and latest (no bare major for 0.x). Pushes to main publish nothing.
 name: Build, test and publish
 
 on:
-  push:
-    branches: [main]
-    # Pushes to main only build and publish when something under src/ changed. GitHub doesn't evaluate path
-    # filters for tag pushes, so a v* tag still always publishes; workflow_dispatch below is the manual override.
-    paths:
-      - 'src/**'
-    tags: ['v*']
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -36,17 +28,17 @@ jobs:
   docker:
     name: Build and push image
     needs: build-test
-    # Only the real repo (forks have no Docker Hub credentials), and only main or v* tags
-    # (a workflow_dispatch from another branch builds and tests but never pushes).
+    # Only the real repo (forks have no Docker Hub credentials), and only a published release on a release-* tag
+    # (pre-releases are skipped; a workflow_dispatch on a branch builds and tests but never pushes).
     if: >-
       github.repository == 'joeldroid/JNotes' &&
-      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+      startsWith(github.ref, 'refs/tags/release-') &&
+      github.event.release.prerelease != true
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    # contents: write only to create the git tag through the API (checkout keeps no git credentials);
     # packages: write to push to ghcr.io.
     permissions:
-      contents: write
+      contents: read
       packages: write
 
     steps:
@@ -55,38 +47,20 @@ jobs:
         with:
           persist-credentials: false
 
-      # {YY}{DAY-OF-YEAR}{RUN}: 26 + 305 + 01 = 2630501. The counter is only read here; it is advanced after the
-      # push succeeds, so a failed build doesn't burn a number. Publish runs on one ref are serialized by the
-      # concurrency group, so two main builds never read the same value. A new UTC day has no tag with today's
-      # prefix yet, which is what resets the counter to 1.
-      - name: Compute build version
+      # release-1.0.1 -> version 1.0.1, major 1. Anything not exactly release-<n>.<n>.<n> fails the run before a push.
+      - name: Parse release tag
         id: version
-        if: github.ref == 'refs/heads/main'
         env:
-          GH_TOKEN: ${{ secrets.VARIABLES_TOKEN }}
-          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          prefix="$(date -u +%y%j)"
-          if [ "$(gh api "repos/${REPO}/git/matching-refs/tags/${prefix}" --jq 'length')" = "0" ]; then
-            run=1
-          else
-            run="$(gh api "repos/${REPO}/actions/variables/RUN_OF_THE_DAY" --jq .value)"
-          fi
-          if ! [[ "$run" =~ ^[0-9]+$ ]] || [ "$run" -lt 1 ]; then
-            echo "::error::RUN_OF_THE_DAY must be a positive integer, got '${run}'"
+          if ! [[ "$TAG" =~ ^release-([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::Tag '${TAG}' must look like release-1.0.1"
             exit 1
           fi
-          version="${prefix}$(printf '%02d' "$run")"
-          if gh api "repos/${REPO}/git/ref/tags/${version}" >/dev/null 2>&1; then
-            echo "::error::Tag ${version} already exists; set RUN_OF_THE_DAY to a higher number"
-            exit 1
-          fi
-          echo "run=${run}" >> "$GITHUB_OUTPUT"
-          echo "version=${version}" >> "$GITHUB_OUTPUT"
-          echo "Build version: ${version}"
+          echo "version=${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}" >> "$GITHUB_OUTPUT"
+          echo "major=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
 
-      # latest + the date-run version = main; semver tags from v1.2.3 -> 1.2.3, 1.2, 1 (no bare major for 0.x).
       - name: Docker metadata
         id: meta
         uses: docker/metadata-action@v6
@@ -95,11 +69,9 @@ jobs:
             ${{ env.IMAGE_NAME }}
             ${{ env.GHCR_IMAGE_NAME }}
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=raw,value=${{ steps.version.outputs.version || 'unused' }},enable=${{ github.ref == 'refs/heads/main' }}
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}},enable=${{ !startsWith(github.ref, 'refs/tags/v0.') }}
+            type=raw,value=${{ steps.version.outputs.version }}
+            type=raw,value=${{ steps.version.outputs.major }},enable=${{ steps.version.outputs.major != '0' }}
+            type=raw,value=latest
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -147,24 +119,3 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
           cache-from: type=gha,scope=jnotes
-
-      # After the push, so the git tag and the counter only move for an image that really exists.
-      - name: Tag commit with build version
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          VERSION: ${{ steps.version.outputs.version }}
-        run: >-
-          gh api -X POST "repos/${REPO}/git/refs"
-          -f ref="refs/tags/${VERSION}" -f sha="${GITHUB_SHA}"
-
-      - name: Increment RUN_OF_THE_DAY
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ secrets.VARIABLES_TOKEN }}
-          REPO: ${{ github.repository }}
-          RUN: ${{ steps.version.outputs.run }}
-        run: >-
-          gh api -X PATCH "repos/${REPO}/actions/variables/RUN_OF_THE_DAY"
-          -f value="$((RUN + 1))"

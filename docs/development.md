@@ -109,15 +109,14 @@ builds the solution and runs the full test suite against a `postgres:18-alpine` 
 are needed and nothing is pushed. A pull request that only touches docs, tests or other files outside `src/`
 doesn't start the workflow.
 
-Pushes to `main` that change `src/`, and every `v*` tag (GitHub doesn't apply path filters to tags), repeat the build and tests and, only if they pass, also publish
+Publishing is manual and driven by GitHub Releases. Publishing a release (not a draft, and not marked
+*pre-release*) whose tag is named `release-X.Y.Z` (for example `release-1.0.1`; the release UI can create the tag)
+repeats the build and tests and, only if they pass, publishes
 `joeldroid/jnotes` to Docker Hub and `ghcr.io/joeldroid/jnotes` to the GitHub Container Registry
-(`linux/amd64` only, the same tags on both) with the tags `latest` and a build version
-`{YY}{day of year}{run of the day}` such as `2630501` (both from `main`; the commit gets the same git tag),
-and `X.Y.Z`/`X.Y`/`X` (from a version tag). Publishing needs the repository variable
+(`linux/amd64` only, the same tags on both) with the Docker tags `X.Y.Z`, `X` and `latest`: `release-1.0.1` becomes
+`1.0.1`, `1` and `latest` (a `release-0.x.y` tag gets no bare `0` tag). Pre-releases publish nothing. A tag that isn't exactly `release-<n>.<n>.<n>`
+fails the run before anything is pushed. Pushes to `main` and bare tag pushes publish nothing. Publishing needs the repository variable
 `DOCKERHUB_USERNAME` and the secret `DOCKERHUB_TOKEN` (a Docker Hub access token with Read & Write).
-The build version also needs the repository variable `RUN_OF_THE_DAY` (the next run number, starting at `1`;
-it is incremented after each tagged build and the first build of a UTC day always uses `1`) and the secret
-`VARIABLES_TOKEN`, a fine-grained personal access token limited to this repository with *Variables: read and write*
-(the built-in `GITHUB_TOKEN` cannot touch Actions variables). The GitHub Container Registry push needs no extra
+The GitHub Container Registry push needs no extra
 secret (it uses the built-in `GITHUB_TOKEN`); a new package starts out private, so make it public once under the
 repository's *Packages* → *Package settings* if anyone else should be able to pull it.
