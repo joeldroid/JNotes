@@ -1,4 +1,3 @@
-using JNotes.Core.Models;
 
 namespace JNotes.Core.Serialization;
 

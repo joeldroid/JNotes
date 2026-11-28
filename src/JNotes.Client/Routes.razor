@@ -1,0 +1,21 @@
+@inject RouteAssemblies Assemblies
+
+@* The router only knows the pages of its own render mode (RouteAssemblies, registered per mode): a link to a page the
+   other mode owns is unknown here, so the router forces a full browser load into the right host. *@
+<Router AppAssembly="Assemblies.AppAssembly" AdditionalAssemblies="Assemblies.AdditionalAssemblies" NotFoundPage="typeof(Pages.NotFound)">
+    <Found Context="routeData">
+        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
+            <NotAuthorized>
+                @if (context.User.Identity?.IsAuthenticated != true)
+                {
+                    <RedirectToLogin />
+                }
+                else
+                {
+                    <p class="pa-4">You are not authorized to view this page.</p>
+                }
+            </NotAuthorized>
+        </AuthorizeRouteView>
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+</Router>

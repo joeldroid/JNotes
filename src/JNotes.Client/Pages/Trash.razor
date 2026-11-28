@@ -1,0 +1,107 @@
+@page "/trash"
+@attribute [Authorize]
+@inject INoteService NoteService
+@inject IAppTimeZoneProvider TimeZoneProvider
+@inject IDialogService DialogService
+
+<PageTitle>Trash</PageTitle>
+
+<MudText Typo="Typo.h5" HtmlTag="h1" Class="mb-1">Trash</MudText>
+<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">Notes here can be restored or permanently deleted.</MudText>
+
+@if (_trashedNotes is null)
+{
+    <MudText Color="Color.Secondary">Loading…</MudText>
+}
+else if (_trashedNotes.Count == 0)
+{
+    <MudText Color="Color.Secondary">Trash is empty.</MudText>
+}
+else
+{
+    <div class="jn-note-list">
+        @foreach (var note in _trashedNotes)
+        {
+            <MudPaper Outlined="true" Class="jn-trash-item">
+                <div class="jn-note-main">
+                    <div class="jn-note-title">
+                        <strong>@(string.IsNullOrWhiteSpace(note.Title) ? "Untitled note" : note.Title)</strong>
+                    </div>
+                    @if (note.Tags.Count > 0)
+                    {
+                        <div class="jn-tags">
+                            @foreach (var tag in note.Tags)
+                            {
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@tag</MudChip>
+                            }
+                        </div>
+                    }
+                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-1">Deleted @TimeZoneProvider.ToAppTimeZone(note.TrashedAt).DateTime.ToString("g")</MudText>
+                </div>
+                <MudStack Row="true" Spacing="2" Class="flex-shrink-0">
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => RestoreAsync(note.Id)">Restore</MudButton>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error" OnClick="() => PurgeAsync(note)">Delete forever</MudButton>
+                </MudStack>
+            </MudPaper>
+        }
+    </div>
+}
+
+@code {
+    private IReadOnlyList<TrashedNoteSummary>? _trashedNotes;
+
+    protected override async Task OnInitializedAsync() => await RefreshAsync();
+
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            _trashedNotes = await NoteService.ListTrashAsync();
+        }
+        catch (ApiException ex) when (ex.IsUnauthorized)
+        {
+            // Session lost: the unauthorized handler is already sending the browser to /login; keep what's shown.
+        }
+    }
+
+    private async Task RestoreAsync(Guid id)
+    {
+        try
+        {
+            await NoteService.RestoreAsync(id);
+        }
+        catch (ApiException ex) when (ex.IsUnauthorized)
+        {
+            return;
+        }
+
+        await RefreshAsync();
+    }
+
+    private async Task PurgeAsync(TrashedNoteSummary note)
+    {
+        var name = string.IsNullOrWhiteSpace(note.Title) ? "Untitled note" : note.Title;
+
+        // true = "Delete forever"; anything else (Cancel, Esc, backdrop click) leaves the note alone.
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            $"Permanently delete \"{name}\"?",
+            "This can't be undone.",
+            yesText: "Delete forever",
+            cancelText: "Cancel");
+        if (confirmed != true)
+        {
+            return;
+        }
+
+        try
+        {
+            await NoteService.PurgeAsync(note.Id);
+        }
+        catch (ApiException ex) when (ex.IsUnauthorized)
+        {
+            return;
+        }
+
+        await RefreshAsync();
+    }
+}

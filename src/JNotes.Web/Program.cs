@@ -1,3 +1,5 @@
+using JNotes.Client.Routing;
+using JNotes.Contracts.Api;
 using JNotes.Core;
 using JNotes.Core.Data;
 using JNotes.Core.Export;
@@ -7,9 +9,9 @@ using JNotes.Core.Storage;
 using JNotes.Core.Tagging;
 using JNotes.Core.Users;
 using JNotes.Web;
+using JNotes.Web.Api;
 using JNotes.Web.Auth;
 using JNotes.Web.Components;
-using JNotes.Web.Components.Layout;
 using JNotes.Web.Export;
 using JNotes.Web.Hosting;
 using JNotes.Web.Images;
@@ -20,6 +22,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.Net.Http.Headers;
@@ -76,6 +79,33 @@ var authBuilder = builder.Services.AddAuthentication(CookieAuthenticationDefault
         options.ExpireTimeSpan = TimeSpan.FromDays(14);
         options.SlidingExpiration = true;
         options.Events.OnValidatePrincipal = CookiePrincipalValidator.ValidateAsync;
+        // The JSON API must never answer with a 302 to an HTML page (or the access-denied page): a 401/403 with no redirect.
+        options.Events.OnRedirectToLogin = context =>
+        {
+            if (context.Request.Path.StartsWithSegments("/api"))
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            }
+            else
+            {
+                context.Response.Redirect(context.RedirectUri);
+            }
+
+            return Task.CompletedTask;
+        };
+        options.Events.OnRedirectToAccessDenied = context =>
+        {
+            if (context.Request.Path.StartsWithSegments("/api"))
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            }
+            else
+            {
+                context.Response.Redirect(context.RedirectUri);
+            }
+
+            return Task.CompletedTask;
+        };
     });
 
 // OidcOptions is normally resolved through DI once the container is built, but AddOpenIdConnect
@@ -109,8 +139,19 @@ if (oidcConfigured)
 
 builder.Services.AddMudServices();
 
+// The /api group validates this header on every non-GET (ApiAntiforgeryFilter); GET /api/session hands out the token.
+builder.Services.AddAntiforgery(options => options.HeaderName = ApiHeaders.Antiforgery);
+builder.Services.AddProblemDetails();
+// Source-generated JSON for every /api DTO — the same context the browser client serializes with.
+builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.TypeInfoResolverChain.Insert(0, JNotesJsonContext.Default));
+
+// The Server-mode router (Settings, Login, Setup, Error) knows only Web's own pages; the browser registers the
+// Client assembly instead, so a link into the other mode is a full page load (PageRenderModes, CLAUDE.md "Render-mode split").
+builder.Services.AddSingleton(new RouteAssemblies(typeof(Program).Assembly, []));
+
 builder.Services.AddRazorComponents()
-    .AddInteractiveServerComponents();
+    .AddInteractiveServerComponents()
+    .AddInteractiveWebAssemblyComponents();
 
 var app = builder.Build();
 
@@ -131,6 +172,22 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+app.Use((context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/api"))
+    {
+        // /api answers with JSON problems, never the HTML /not-found page, and nothing in it is cacheable
+        // (this also covers the 401s the endpoint filters never see).
+        context.Features.Get<IStatusCodePagesFeature>()!.Enabled = false;
+        context.Response.OnStarting(() =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            return Task.CompletedTask;
+        });
+    }
+
+    return next(context);
+});
 app.UseHttpsRedirection();
 
 app.UseAuthentication();
@@ -151,7 +208,7 @@ app.Use(async (context, next) =>
 {
     var setupState = context.RequestServices.GetRequiredService<ISetupStateProvider>();
     var path = context.Request.Path;
-    var isAsset = Path.HasExtension(path.Value) || path.StartsWithSegments("/_blazor");
+    var isAsset = Path.HasExtension(path.Value) || path.StartsWithSegments("/_blazor") || path.StartsWithSegments("/api");
 
     if (isAsset)
     {
@@ -178,11 +235,14 @@ app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
-    .AddInteractiveServerRenderMode();
+    .AddInteractiveServerRenderMode()
+    .AddInteractiveWebAssemblyRenderMode()
+    .AddAdditionalAssemblies(typeof(JNotes.Client.Routes).Assembly);
+app.MapJNotesApi();
 
 app.MapGet("/login/oidc", (string? returnUrl) =>
     Results.Challenge(
-        new AuthenticationProperties { RedirectUri = string.IsNullOrEmpty(returnUrl) ? "/" : returnUrl },
+        new AuthenticationProperties { RedirectUri = LocalUrl.OrHome(returnUrl) },
         [OpenIdConnectDefaults.AuthenticationScheme]))
     .AllowAnonymous();
 
@@ -207,7 +267,7 @@ app.MapGet("/images/{fileName}", async (string fileName, IImageService images, H
 // note's text to mention the file). Still no user id in the URL. Unlike /images this can't be immutable: a revoked
 // share must stop working, so it's `no-cache` (revalidate every time) with an ETag, which makes the revalidation a
 // cheap 304 once the access check has passed. Runs in an ordinary request scope, so the ICurrentUserContext gotcha doesn't apply.
-app.MapGet("/notes/{noteId:guid}/images/{fileName}", async (Guid noteId, string fileName, INoteService notes, HttpContext context, CancellationToken cancellationToken) =>
+app.MapGet("/notes/{noteId:guid}/images/{fileName}", async (Guid noteId, string fileName, INoteImageReader notes, HttpContext context, CancellationToken cancellationToken) =>
 {
     ImageContent? image;
     try
@@ -263,6 +323,12 @@ if (builder.Configuration["AUTO_TAG_ENABLED"] is not null)
 
 app.MapPost("/logout", async (HttpContext context) =>
 {
+    // The sign-out form carries no antiforgery token (see SameOriginRequest), so refuse a post another site started.
+    if (!SameOriginRequest.IsAllowed(context.Request))
+    {
+        return Results.Redirect("/");
+    }
+
     await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
     return Results.Redirect("/login");
 }).RequireAuthorization();

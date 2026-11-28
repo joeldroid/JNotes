@@ -1,5 +1,4 @@
 using JNotes.Core.Images;
-using JNotes.Core.Models;
 using JNotes.Core.Notes;
 using JNotes.Core.Sharing;
 using JNotes.Core.Storage;
@@ -25,6 +24,9 @@ public class NoteSharingTests : IAsyncLifetime
 
     private INoteService Notes => _fixture.NoteService;
 
+    // Opening a stored image is server-only, so it lives on INoteImageReader rather than INoteService (same NoteService instance).
+    private INoteImageReader ImageReader => _fixture.Scope.ServiceProvider.GetRequiredService<INoteImageReader>();
+
     private INoteSharingService Sharing => _fixture.NoteSharing;
 
     private IImageService Images => _fixture.Scope.ServiceProvider.GetRequiredService<IImageService>();
@@ -45,7 +47,7 @@ public class NoteSharingTests : IAsyncLifetime
     /// <summary>The MIME type of the opened image (disposing it), or <c>null</c> when <c>OpenImageAsync</c> returns nothing.</summary>
     private async Task<string?> OpenContentTypeAsync(Guid noteId, string fileName)
     {
-        var image = await Notes.OpenImageAsync(noteId, fileName);
+        var image = await ImageReader.OpenImageAsync(noteId, fileName);
         if (image is null)
         {
             return null;
@@ -88,7 +90,7 @@ public class NoteSharingTests : IAsyncLifetime
 
         await Assert.ThrowsAsync<NoteNotFoundException>(() => Notes.GetAsync(note.Id));
         await Assert.ThrowsAsync<NoteNotFoundException>(() => Notes.GetWithAccessAsync(note.Id));
-        await Assert.ThrowsAsync<NoteNotFoundException>(() => Notes.OpenImageAsync(note.Id, StoredImageName));
+        await Assert.ThrowsAsync<NoteNotFoundException>(() => ImageReader.OpenImageAsync(note.Id, StoredImageName));
         await Assert.ThrowsAsync<NoteNotFoundException>(() => Notes.AutosaveAsync(attempt, NoteSaveScope.ContentOnly));
         await Assert.ThrowsAsync<NoteNotFoundException>(() => Notes.AutosaveAsync(attempt, NoteSaveScope.Metadata));
 
@@ -542,7 +544,7 @@ public class NoteSharingTests : IAsyncLifetime
         // No access at all.
         var carol = await _fixture.CreateUserAsync("carol");
         _fixture.ActAs(carol);
-        await Assert.ThrowsAsync<NoteNotFoundException>(() => Notes.OpenImageAsync(readNote.Id, mentioned));
+        await Assert.ThrowsAsync<NoteNotFoundException>(() => ImageReader.OpenImageAsync(readNote.Id, mentioned));
     }
 
     [Fact]

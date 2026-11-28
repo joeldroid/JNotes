@@ -51,11 +51,11 @@ jobs:
         with:
           persist-credentials: false
 
-      # global.json pins 10.0.100 with rollForward latestMinor, so the newest 10.0 SDK satisfies it.
+      # global.json pins 11.0.100 with rollForward latestMinor, so the newest 11.0 SDK satisfies it.
       - name: Set up .NET
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       # No packages.lock.json in the repo, so setup-dotnet's own cache can't be used; key on the project files.
       - name: Cache NuGet packages

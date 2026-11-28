@@ -18,6 +18,27 @@ that account links to the IdP automatically the first time they sign in with a m
 Once OIDC is configured, an admin can turn password login off entirely from
 Administration → Security (refused if OIDC isn't configured, so you can't lock everyone out).
 
+## Sessions, the API and revalidation
+
+Signing in sets one cookie, used by every part of the app. The notes UI runs in your browser and talks to a private
+same-origin `/api`; each write request also carries an anti-forgery token (the `X-CSRF-TOKEN` header) that the page
+fetches from `/api/session` at start-up, and a request without a valid one is refused. Nothing else is exposed: there are no API
+endpoints for user management or settings, those exist only on the Administration page.
+
+The account is re-checked on **every** API request, so deleting a user or changing their role takes effect on that person's next
+action in an open tab, which is then sent to the login page. The redirect carries the page you were on as `returnUrl` (an
+absolute path on this site, with its query string), except from the home page, which gives a plain `/login`. (Administration, an open server connection, re-checks on a timer.)
+There is no rate limiting on password attempts at `/login` or on the current-password check when changing your own password;
+put a rate-limiting reverse proxy in front if the instance is reachable from the internet.
+
+### Redirect and sign-out safety
+
+- After sign-in (password or OIDC) JNotes only follows a `returnUrl` that is a path on the same site (it must start with a single
+  `/`). An absolute URL, `//host`, a backslash or a control character is ignored and you land on the home page, so a crafted
+  sign-in link cannot send you to another site.
+- `POST /logout` refuses a post that the browser reports as coming from another site (`Sec-Fetch-Site` other than
+  `same-origin`/`none`): it redirects home and leaves you signed in. The auth cookie is also `SameSite=Lax`.
+
 ## Setting up OIDC with Authentik
 
 [Authentik](https://goauthentik.io) works with JNotes' OIDC support out of the box. JNotes uses the

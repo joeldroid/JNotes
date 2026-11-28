@@ -4,11 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-JNotes is a self-hosted, multi-user note-taking app: Blazor Server (.NET 10) UI built on MudBlazor, notes stored as
-portable markdown files on disk (each a readable `.md` with YAML front matter, one subfolder per
-user), and a single PostgreSQL database holding user accounts and settings plus a note index over
-the files for fast search — the index tables are a **derived cache**, never the source of truth;
-the markdown files are. See README.md for features and a quick start, and `docs/` (index: `docs/README.md`) for the note file
+JNotes is a self-hosted, multi-user note-taking app: a Blazor Web App (.NET 11) on MudBlazor. The notes UI
+(list, search, view, editor, trash, sharing, My Account, the layout) runs in the browser as **Blazor WebAssembly**
+over a private same-origin cookie-authenticated REST API (`/api`), while Administration (`/settings`) stays on
+**Blazor Server**. Notes are stored as portable markdown files on disk (each a readable `.md` with YAML front
+matter, one subfolder per user). A single PostgreSQL database holds user accounts and settings plus a note index
+over the files for fast search. The index tables are a **derived cache**, never the source of truth; the markdown
+files are. See README.md for features and a quick start, and `docs/` (index: `docs/README.md`) for the note file
 format, the configuration reference, and the rest of the user documentation.
 
 ## Commands
@@ -18,13 +20,14 @@ format, the configuration reference, and the rest of the user documentation.
 dotnet build JNotes.slnx
 dotnet test JNotes.slnx                          # integration tests need a real PostgreSQL (see Tests); the UI tests report Skipped
 dotnet test tests/JNotes.Tests --filter "FullyQualifiedName~NoteGroupingTests"   # single class
+dotnet test tests/JNotes.ApiTests                # /api endpoints over TestServer + the Client's Http* services; runs by default, needs PostgreSQL like the integration tests
 JNOTES_UI_TESTS=1 dotnet test tests/JNotes.UiTests   # opt-in Playwright browser suite (Chromium auto-installed on first run)
 dotnet format JNotes.slnx
 dotnet format JNotes.slnx --verify-no-changes    # CI-style check
 
-# Run locally (needs .NET 10 SDK; data under src/JNotes.Web/App_Data/, gitignored)
+# Run locally (needs .NET 11 SDK; data under src/JNotes.Web/App_Data/, gitignored)
 dotnet run --project src/JNotes.Web
-dotnet watch --project src/JNotes.Web run       # live-reloads C#, Razor, and wwwroot/css/*.css
+dotnet watch --project src/JNotes.Web run       # live-reloads C#, Razor, and wwwroot/css/*.css (a page load downloads the WASM runtime; debug the client from the IDE — .NET 11 dropped `UseWebAssemblyDebugging`/`inspectUri`)
 # Both use the FIRST launch profile (`http`, Properties/launchSettings.json), which points at the real
 # `jnotes` database and App_Data/notes — see "Tests" for throwaway-database rules.
 
@@ -40,20 +43,52 @@ docker compose up --build   # production-shaped: what Docker actually runs, not 
 
 ## Architecture
 
-**Three projects**, one-directional dependency: `JNotes.Web` (Blazor Server UI + composition root)
-→ `JNotes.Core` (domain, storage, indexing, EF Core) ← `JNotes.Tests` (xUnit, tests Core only).
-A fourth, `JNotes.UiTests` (xUnit + Playwright), is the only project that references Web: it hosts `Program`
-in-process through `WebApplicationFactory<Program>` on a real Kestrel port and drives it with Chromium (see Tests).
+**Six projects**, one-directional dependency (`A → B` = A references B):
+- `JNotes.Contracts` — **no runtime package references** (only the banned-API analyzer). What the browser and the server share: DTOs and the
+  `JNotesJsonContext` source-generated JSON context (`Api/`), the page-facing service interfaces (`INoteService`,
+  `INoteSharingService`, `IAccountService`, `IImageUploadService`, `IAppTimeZoneProvider`), `Note` and the other
+  models, the exceptions the client re-throws, and pure helpers (`NoteGrouping`, `TagList`, `ImageFormat`,
+  `ImageLinks`, `PasswordRules`). Namespaces `JNotes.Contracts.{Notes,Sharing,Images,Users,Time,Api}`, imported
+  project-wide through csproj `<Using>` items in Core, Web, Client and the test projects.
+- `JNotes.Markdown` → Contracts — Markdig only: `IMarkdownRenderer`/`MarkdownRenderer`, the mermaid and image-link
+  extensions. `MarkdownRenderer.CreateBaseBuilder()` is public solely so Core's `PdfMarkdownRenderer` can share it.
+- `JNotes.Client` → Contracts, Markdown — `Microsoft.NET.Sdk.BlazorWebAssembly`: every notes/account page, the layout,
+  the components, the `Http*` service implementations and `ClientSession`. **Never references Core** (it would drag
+  EF Core, Npgsql and YamlDotNet into an untrusted browser; `ApiTests/ArchitectureTests` pins it).
+- `JNotes.Core` → Contracts, Markdown — domain, storage, indexing, EF Core; implements the Contracts interfaces.
+- `JNotes.Web` → Core, Client — the composition root and the server: `/api`, the static-SSR `/login`/`/setup`/`/Error`,
+  the `/settings` Server circuit, and the host of the WASM bundle (`Microsoft.AspNetCore.Components.WebAssembly.Server`).
+- Tests: `JNotes.Tests` → Core (xUnit); `JNotes.ApiTests` → Web, Client (xUnit, `Mvc.Testing`; runs by default);
+  `JNotes.UiTests` → Web (xUnit + Playwright): hosts `Program` in-process through `WebApplicationFactory<Program>` on a
+  real Kestrel port and drives it with Chromium (see Tests).
+
+Package pins worth knowing: every ASP.NET Core / EF Core / `Microsoft.Extensions.*` package and the `dotnet-ef` local tool are on
+the same patch of the target framework (11.0.0, `net11.0` in `Directory.Build.props`, SDK 11.0.100 in `global.json`, the 11.0 images in the
+Dockerfile) — keep them together, since a mismatched patch (e.g. `WebAssembly.Server` ahead of the rest) is how this drifted before. Npgsql and
+the EF provider are 11.0.0 too. MudBlazor 9.14.0 (Web and Client), Markdig 1.6.0 (Markdown). .NET 11 is an STS release (24 months of support);
+a 10.0 LTS runtime cannot run these packages. Two analyzer notes from the move: `BL0016` (JS interop without a `JSDisconnectedException` guard) is
+off for JNotes.Client because its pages are WASM-only, so a *dual-mode* component that uses JS must keep its guard by hand, and `BL0013` is
+suppressed in place at the two deliberate one-off `GetAuthenticationStateAsync` calls.
 
 **Web never touches the filesystem or EF Core/PostgreSQL directly** — only Core's interfaces
 (`INoteService`, `ISettingsService`, `INoteIndexReconciler`, `IUserRepository`,
-`IUserManagementService`, `IImageService`, `IImageCleanupService`, `INoteExportService`, `INoteAutoTagger`, `INoteSharingService`). Enforced at build time: `Microsoft.CodeAnalysis.BannedApiAnalyzers`
+`IUserManagementService`, `IAccountService`, `IImageService`, `IImageCleanupService`, `INoteExportService`,
+`INoteAutoTagger`, `INoteSharingService`; the page-facing ones are declared in Contracts, the rest in Core).
+Enforced at build time: `Microsoft.CodeAnalysis.BannedApiAnalyzers`
 (`src/JNotes.Web/BannedSymbols.txt`) bans `System.IO.File`/`Directory`, `DbContext`, and Npgsql's
-`NpgsqlConnection`/`NpgsqlDataSource` in Web. Pure static Core
-helpers (`NoteGrouping`, `UserInitials`, `UserValidation`) are fine to
-call from Web.
+`NpgsqlConnection`/`NpgsqlDataSource` in Web. Client, Contracts and Markdown have their own `BannedSymbols.txt`
+(`File`/`Directory`/`FileStream`; Client also bans `IHttpClientFactory`, because a WASM handler scope doesn't see the
+app's `NavigationManager` — inject `JNotesApiClient`). Pure static helpers (`NoteGrouping`, `UserInitials`,
+`UserValidation`) are fine to call from Web. **The browser never sees Core:** each Contracts interface the pages use is
+implemented by Core on the server and by an `Http*` class over `/api` in the browser, so page code is the same in
+both. Two interfaces are deliberately split so the browser's side has no server-only members:
+`INoteImageReader` (Core only: `OpenImageAsync`, used by the image GET routes and PDF export; `NoteService` implements
+both it and `INoteService`) and Contracts' `IImageUploadService { SaveAsync }` (Core's `IImageService` extends it and adds `OpenAsync`).
 
-All Core DI wiring is in `JNotes.Core/ServiceCollectionExtensions.AddJNotesCore`, **except**
+All Core DI wiring is in `JNotes.Core/ServiceCollectionExtensions.AddJNotesCore` (`INoteService` and
+`INoteImageReader` forward to the one scoped `NoteService`; `IImageUploadService` forwards to `IImageService`;
+`IAccountService` is `AccountService`; `IMarkdownRenderer` is **not** registered server-side — only the browser renders
+markdown for the UI, so Client registers it), **except**
 `ICurrentUserContext` and `IPdfExportAssetSource`: declared in Core, registered in Web's `Program.cs`, because
 `ICurrentUserContext`'s only implementation needs `IHttpContextAccessor` (an ASP.NET Core hosting type Core
 doesn't depend on) and the latter's files (mermaid and Roboto) are Web's `wwwroot`, read through
@@ -86,38 +121,76 @@ users (looped at startup, before any request exists) as well as "whoever clicked
 pages don't repeat (or spoof) it. New Core services: implicit `ICurrentUserContext` if only
 `NoteService`-style callers use them; explicit parameter if a system-level caller might too.
 
-**`ICurrentUserContext` gotcha:** `AuthenticatedCurrentUserContext` reads
+**`ICurrentUserContext` gotcha (Server circuits only):** `AuthenticatedCurrentUserContext` reads
 `IHttpContextAccessor.HttpContext.User` in its constructor, but Blazor Server only guarantees a
 non-null `HttpContext` while the DI scope is being built, and scoped services construct lazily.
-So every routed page must resolve `NoteService` (or `ICurrentUserContext`) from its *first*
+This now applies **only to the `/settings` circuit** — `Settings.razor` plus the dual-mode layout (`MainLayout`,
+`NavMenu`, …) running inside it. `/api` endpoints run in an ordinary request scope where `HttpContext` always
+exists, and WASM pages never touch `ICurrentUserContext` at all. In the circuit, every routed page must resolve
+`NoteService` (or `ICurrentUserContext`) from its *first*
 lifecycle method (`OnInitializedAsync`/`OnParametersSetAsync`); deferring it behind a later
 interaction gets a wrong user or, since it throws on an unauthenticated principal, an exception.
-`MainLayout` also injects `INoteService` (constructed at circuit start alongside `ICurrentUserContext`)
-for the sidebar's Recent list, and only *calls* it after an `IsAuthenticated` check.
+`MainLayout` injects `INoteService` and `IAccountService` (constructed at circuit start alongside `ICurrentUserContext`)
+for the sidebar's Recent list and the account widget, and only *calls* them after an `IsAuthenticated` check.
 
-**Two revalidation mechanisms — both needed.** A user can be deleted or change role while holding
-a valid cookie or open circuit. `CookiePrincipalValidator` (`OnValidatePrincipal`) only fires when
-the cookie middleware runs on an HTTP request (circuit connect, reload, SignalR reconnect), never
-for an already-open circuit. `JNotesRevalidatingAuthenticationStateProvider`
+**Revalidation — three mechanisms, each covering a different gap.** A user can be deleted or change role while holding
+a valid cookie, an open circuit or an open WASM tab. `CookiePrincipalValidator` (`OnValidatePrincipal`) fires whenever
+the cookie middleware runs on an HTTP request: circuit connect, reload, SignalR reconnect, and — since the notes UI moved to
+WASM — **every `/api` request**, which is stronger than a timer. It never fires for an already-open *circuit*, so
+`JNotesRevalidatingAuthenticationStateProvider`
 (`RevalidatingServerAuthenticationStateProvider` from `Microsoft.AspNetCore.Components.Server`, not
-`.Authorization`) covers that gap on a timer inside the circuit. Either invalidating sends
-`Routes.razor`'s `AuthorizeRouteView.NotAuthorized` to `/login`.
+`.Authorization`) covers that gap on a timer inside the `/settings` circuit. In the browser any API **401**
+(`JNotesApiClient` → `IUnauthorizedHandler` → `NavigationUnauthorizedHandler`) does a full-load redirect to
+`/login?returnUrl=/<base-relative path and query>`, except plain `/login` for the app root, including a root with only a
+query string or fragment such as `/?q=zz` (`LoginUrl.For`). Pages swallow the same 401 `ApiException`
+(`ApiException.IsUnauthorized`) quietly in their loads and saves, so it neither logs a `crit` nor shows an error; there is no client timer, because every data
+action is a request the validator sees, and `/settings` authorizes on the server anyway. The sidebar's Recent refresh
+swallows that same 401 silently (the redirect is already under way); other failures log a warning. Either server-side
+mechanism invalidating sends `Routes.razor`'s `AuthorizeRouteView.NotAuthorized` to `/login` (`RedirectToLogin`).
 
-**Render-mode split for `/login` and `/setup`.** `SignInAsync`/`SignOutAsync` write `Set-Cookie`,
-which only works while the response is still being built — a static-SSR form POST, not an
-already-connected `InteractiveServer` circuit. `App.razor` picks render mode per request from
-`HttpContext`: `null` (static SSR) for `/login`/`/setup`, `InteractiveServer` otherwise. Login,
-logout, and the OIDC challenge are therefore plain form posts / minimal-API endpoints in
-`Program.cs`, never an `@onclick` in an interactive component.
+**Render-mode split — one global router per page load, the mode chosen per request.** `App.razor` asks
+`PageRenderModes.ForPath(HttpContext.Request.Path)` (`Components/PageRenderModes.cs`, the one table):
+
+| Path | Mode | Why |
+|---|---|---|
+| `/login`, `/setup`, `/Error` | static SSR (`null`) | `SignInAsync`/`SignOutAsync` write `Set-Cookie`, which only works while the response is still being built — a form POST, not an interactive renderer; an error page must not depend on WASM booting |
+| `/settings` | `InteractiveServer(prerender: false)` | Administration needs Core's services directly and stays a circuit |
+| everything else (incl. `/account*`, `/not-found`) | `InteractiveWebAssembly(prerender: false)` | the notes UI |
+
+Login, logout and the OIDC challenge are therefore plain form posts / minimal-API endpoints in `Program.cs`, never an
+`@onclick` in an interactive component. **Prerender is off in both interactive modes** (user-approved: a brief
+"Loading JNotes…" `.jn-boot` placeholder, hidden by `boot.css` once `.mud-layout` exists, and a first-load runtime
+download are accepted), so no page ever executes server-side before its own mode starts, nothing loads data twice, and
+`.mud-layout` existing reliably means "interactive" in either mode (the UI tests wait on it). `ReconnectModal` renders
+only for the Server mode. The WASM host `Program.cs` loads `GET /api/session` into `ClientSession` **before** `RunAsync()`
+(identity, antiforgery token, time zone id, PDF flag), because there is no prerender or `PersistentComponentState` to
+carry it; `SessionAuthenticationStateProvider` builds the `NameIdentifier`/`Name`/`Role` claims from it (display only —
+the server authorizes every call).
+- **Each mode has its own router assemblies** (`Routing/RouteAssemblies`, injected into the shared `Routes.razor`): the
+  browser registers `(Client assembly, [])`, Web registers `(Web assembly, [])`, so the Server-mode router knows only
+  Settings/Login/Setup/Error. A link to a page of the *other* mode is unknown to the current router, and an intercepted
+  link to an unknown route makes the .NET 10 router force a **full browser load** — landing in the right host. That is how
+  Administration ↔ everything else works with plain `Href`s. (Endpoint routing still registers every page through
+  `AddAdditionalAssemblies`, so the server can serve either host page.)
+- **A programmatic `NavigateTo` across modes doesn't get that for free** — an unknown route renders NotFound instead of
+  force-loading. Rule: pass `forceLoad: RendererInfo.Name != "WebAssembly"` when the target may live in the other mode.
+  Today that is only `NavMenu`'s search (a search from `/settings` must land on the WASM list). Grep `NavigateTo(` after
+  adding a cross-mode target.
+- **Shared layout = dual-mode components.** `Routes`, `MainLayout`, `NavMenu`, `AccountMenu`, `RecentNotes`,
+  `RedirectToLogin` and `JNotesTheme` live in Client and run in both the browser and the `/settings` circuit, so they may
+  inject **only services registered on both sides**: `INoteService`, `IAccountService`, `AuthenticationStateProvider`,
+  `NavigationManager`, `IBrowserViewportService`, `ILogger<>`, `RouteAssemblies`. A WASM-only service (`ClientSession`,
+  `IImageUploadService`) injected there breaks `/settings` with an activation error — the build and ApiTests don't catch
+  it; the Administration UI tests do. `JSDisconnectedException` catches stay in dual-mode components.
 
 **Theme.** The live app is dark-only: `MainLayout` and `AuthLayout` render `MudThemeProvider
 IsDarkMode="true"`, and `App.razor` emits a literal `<html data-theme="dark">` (read by
 `mermaid-preview.js`). There is no per-user theme setting. The `UserSettings` table is kept, unused,
 for future per-user preferences. PDF export is light via its own `note-pdf.css`, independent of this.
 
-**UI is MudBlazor** (NuGet `MudBlazor`, `AddMudServices()` in `Program.cs`; Roboto is vendored under
+**UI is MudBlazor** (NuGet `MudBlazor`, `AddMudServices()` in **both** Web's and Client's `Program.cs`; Roboto is vendored under
 `wwwroot/lib/roboto` and `fonts.css`, so there are no external requests). Things that aren't obvious:
-- **One theme, one owner.** `Theme/JNotesTheme.cs` is the shared `MudTheme` (palette, Roboto stack).
+- **One theme, one owner.** `JNotes.Client/Theme/JNotesTheme.cs` is the shared `MudTheme` (palette, Roboto stack).
   `MainLayout.razor` hosts `MudThemeProvider`/`MudPopoverProvider`/`MudDialogProvider`/
   `MudSnackbarProvider`.
 - **Palette variables exist only at runtime.** `MudBlazor.min.css` uses `var(--mud-palette-*)` but never
@@ -129,7 +202,7 @@ for future per-user preferences. PDF export is light via its own `note-pdf.css`,
   `MudThemeProvider` is fine there (it only emits the CSS variables). Rendering-only components
   (`MudText`) work anywhere.
 - **`MudBlazor` 9's API differs from 7/8 in places** (e.g. `MudFileUpload` has `CustomContent`, not
-  `ActivatorContent`). Check parameter names against `~/.nuget/packages/mudblazor/<ver>/lib/net10.0/MudBlazor.xml`,
+  `ActivatorContent`). Check parameter names against `~/.nuget/packages/mudblazor/<ver>/lib/net11.0/MudBlazor.xml`,
   not memory.
 - **MudBlazor inputs keep their own state.** After a server-side refusal, a `MudSwitch`/`MudCheckBox`
   stays where the user clicked unless it's rebuilt — bump an `@key` (`_securityVersion` in `Settings.razor`).
@@ -138,6 +211,54 @@ for future per-user preferences. PDF export is light via its own `note-pdf.css`,
 a `keys` folder beside `NOTES_PATH` (a possibly-remote PostgreSQL gives no local directory to derive
 it from). They sign the auth cookie; at the default (ephemeral container filesystem) every restart
 regenerates them and silently signs everyone out.
+
+## HTTP API (`/api`)
+
+A **private, same-origin, cookie-authenticated REST API** is the seam between the browser and Core — not a public or
+versioned API (no OpenAPI, tokens, CORS or versioning; cookies stay SameSite=Lax). Everything lives in `JNotes.Web/Api/`
+(`ApiEndpoints.MapJNotesApi`, one internal static class per area, mirroring `NotePdfEndpoints`); the URL builders are
+`JNotes.Contracts.Api.ApiRoutes`, shared with the client so the two ends can't drift. Core stays the authority: an
+endpoint resolves the existing `ICurrentUserContext` for the request and calls the same Core interface the circuit
+would, so every access check is unchanged and **the client is untrusted**.
+- **Endpoints:** `GET /api/session` (anonymous: identity, antiforgery token, time zone id, PDF flag); `GET /api/account`,
+  `PUT /api/account/profile`, `POST /api/account/password`; `GET|POST /api/notes`, `GET /api/notes/tags`,
+  `GET /api/notes/tag-suggestions`, `GET|PUT|DELETE /api/notes/{id}`; `GET /api/trash`, `POST /api/trash/{id}/restore`,
+  `DELETE /api/trash/{id}`; `POST /api/images`, `POST /api/notes/{id}/images` (raw-body uploads, below);
+  `GET /api/notes/{id}/shares`, `GET …/share-candidates`, `PUT|DELETE …/shares/{userId}`, `POST …/leave`.
+  **Deliberately absent:** any admin, user-management, settings, reconcile or image-cleanup endpoint — those are reachable
+  only through `/settings`' circuit, which relies on render-tree-scoped event dispatch as before. The unchanged non-`/api`
+  routes (image GETs, `/notes/{id}/pdf`, `POST /logout`, `/login/oidc`) stay as they were.
+- **Auth:** the group is `RequireAuthorization()`; the cookie's `OnRedirectToLogin`/`OnRedirectToAccessDenied` answer
+  **401/403 with no redirect** for `/api`, and the status-code-pages feature is **disabled for `/api`** so an error is JSON,
+  never the HTML `/not-found` page. Every `/api` response gets `Cache-Control: no-store` (set in `OnStarting` in
+  `Program.cs`, not in a filter: a header set up front makes antiforgery's own no-cache headers on `/api/session` log a warning).
+  The setup-redirect middleware lets `/api` through like an asset.
+- **CSRF:** `AddAntiforgery(HeaderName = "X-CSRF-TOKEN")`; `/api/session` returns `IAntiforgery.GetAndStoreTokens(ctx).RequestToken`;
+  `ApiAntiforgeryFilter` validates it on every non-GET/HEAD/OPTIONS (400 `antiforgery`). `JNotesApiClient` adds the header
+  to non-GETs and, on `antiforgery`, refreshes `ClientSession` and **retries once** (request content is built from a
+  `Func<HttpContent>`, uploads are buffered in memory — `ImageBuffer`, ≤ 10 MB — so a retry can resend them).
+- **Errors:** `ApiExceptionFilter` (outermost, so it also covers the antiforgery filter) maps domain exceptions through
+  `ApiErrorMapper` to an `ApiProblem` with a stable `code` (`ApiErrorCodes`: `note_not_found`, `note_access_denied`,
+  `unsupported_image`, `image_too_large`, `duplicate_email`, `invalid_email`, `invalid_operation`, `incorrect_password`,
+  `password_policy`, `validation`, `save_conflict`, `antiforgery`, `account_not_found`, `server_error`); anything else is logged at
+  Error and answered with a generic 500 (the exception message may carry internals). `JNotesApiClient` turns each code back
+  into the same exception Core throws (`NoteNotFoundException`, `DuplicateEmailException`, …; `save_conflict` →
+  `IOException`; the rest → `ApiException(status, code, detail)`), which is why page code didn't change. A 401 invokes
+  `IUnauthorizedHandler` first. A save conflict (`PUT /api/notes/{id}` hitting the CAS retries) is 409 with a generic detail.
+- **JSON** is System.Text.Json **source-generated** (`JNotesJsonContext`, `JsonSerializerDefaults.Web`, enums as strings) —
+  for trim safety in the WASM publish — and the same context is inserted into the server's `ConfigureHttpJsonOptions`. A new
+  DTO needs a `[JsonSerializable]` entry or it fails at runtime in the browser.
+- **Rate limiting:** none, on `POST /api/account/password` or `/login` (user-approved: parity with today). The password endpoint
+  is a current-password oracle for an already-signed-in user; tracked as follow-up, not part of this change.
+- **Dates and times** in the migrated pages format with the **browser's** culture (`DateTime.ToString("g")` in WASM), not the
+  server's; the *time zone* is still `TZ`/`AppTimeZoneProvider` (sent in `/api/session` as an IANA id). User-approved.
+- **Redirect and sign-out safety.** `JNotes.Web/Auth/LocalUrl.OrHome` guards both post-sign-in redirects (`Login.razor`'s
+  `ReturnUrl`, `/login/oidc`'s `returnUrl`): only a path starting with a single `/` and free of `\`/control characters is
+  followed, everything else becomes `/`. Because of that, `LoginUrl.For` emits `returnUrl` with a leading slash. `POST /logout`
+  has no antiforgery token — the sign-out form lives in interactive components with prerender off, where `<AntiforgeryToken />`
+  has nothing to emit (it was removed from `AccountMenu`) — so it uses `SameOriginRequest.IsAllowed`: a post whose
+  `Sec-Fetch-Site` is not `same-origin`/`none` is redirected to `/` without signing out. A request with no such header is
+  allowed (cookie is `SameSite=Lax`). Covered by `ApiTests/RedirectAndLogoutTests`.
 
 ## Authentication and users
 
@@ -168,34 +289,46 @@ regenerates them and silently signs everyone out.
   `type="email"`: native constraint validation would intercept the submit before `UserValidation`
   runs and hide JNotes's own message.
 - **Profile editing** goes through one entry point,
-  `IUserManagementService.UpdateProfileAsync(targetUserId, requestingUserId, ...)`, used by both the
-  `Account.razor` (`/account`, "My Account", self-edit) and the admin section of `Settings.razor`.
+  `IUserManagementService.UpdateProfileAsync(targetUserId, requestingUserId, ...)`, used by Core's `AccountService`
+  (`IAccountService.UpdateMyProfileAsync`, i.e. `Account.razor` at `/account`, "My Account", self-edit, over
+  `PUT /api/account/profile`) and by the admin section of `Settings.razor` directly.
   FirstName/LastName: your own, or anyone's if Admin.
   **Email is Admin-only, enforced in Core** (`InvalidOperationException` for a Member) as well as by
-  the disabled input — a client that skips the UI mustn't get through. The account widget
-  (`MainLayout` → `AccountMenu`) shows `FirstName ?? Username`, re-queried on each circuit init (not
+  the disabled input — a client that skips the UI mustn't get through. The guard compares the requested email with the
+  current one (`!string.Equals(email, target.Email)`), so a Member must send their current email back: sending `null`
+  is a change, not "leave it" (it used to clear the email — fixed because plain HTTP made it reachable; covered by
+  `AccountServiceTests`, `UserManagementServiceTests` and `AccountApiTests`). The account widget
+  (`MainLayout` → `AccountMenu`) shows `FirstName ?? Username` from `IAccountService.GetMyAccountAsync` (`MyAccount.DisplayName`/`Initials`),
+  looked up once per page load (not
   cached in cookie claims, which would go stale), so a self-edit save forces a full reload of
-  the current page (`/account`, or `/settings` for an admin editing their own row) to refresh that
+  the current page (`NavigateTo("/account", forceLoad: true)`, or `/settings` for an admin editing their own row) to refresh that
   sibling component.
 - **Self-service password change requires the current password; admin reset doesn't.**
   `ChangePassword.razor` (`/account/change-password`, its own page rather than an inline field in
   the My Account form, so a mistyped current password doesn't fail silently next to unrelated profile
-  state) re-verifies via `IUserRepository.VerifyPasswordAsync(username, currentPassword)` before
-  calling the same `SetPasswordAsync` the admin's reset-password dialog uses — the admin path
+  state) calls `IAccountService.ChangeMyPasswordAsync(current, new)` (`POST /api/account/password`). **The rules live in Core's
+  `AccountService`**, because they became HTTP-reachable: `PasswordRules.MinLength` (8; the page still checks it, and the
+  mismatch, up front only for a quicker message → `PasswordPolicyException` otherwise), and, when the account has a password,
+  `IUserRepository.VerifyPasswordAsync(username, current)` (→ `IncorrectPasswordException`), then the same `SetPasswordAsync` the admin's
+  reset-password dialog uses — the admin path
   deliberately skips this check, since knowing the current password isn't and shouldn't be a
-  precondition for an admin resetting someone else's. An OIDC-only account (no `PasswordHash` yet)
+  precondition for an admin resetting someone else's. An OIDC-only account (no `PasswordHash` yet, `MyAccount.HasPassword`
+  false)
   skips the current-password field entirely, since there's nothing to verify against — this is then
   "set a password" rather than "change" one. My Account's "Change password" button is just a
   link to this page.
-- **Personal account settings and administration are separate pages, split by route and role.**
+- **Personal account settings and administration are separate pages, split by route, role and render mode.**
   `Account.razor` (`/account`, `[Authorize]`, "My Account") holds your own name, email, save-profile and
-  a link to change your password; it is reached only from the account widget's "My Account" item
-  (there is no sidebar entry), and resolves `ICurrentUserContext` in `OnInitializedAsync` like every
-  routed page. `Settings.razor` (`/settings`, page title "Administration", `[Authorize(Roles = "Admin")]`)
+  a link to change your password; it lives in `JNotes.Client/Pages/` and **runs in WebAssembly** like `ChangePassword.razor`;
+  it is reached only from the account widget's "My Account" item
+  (there is no sidebar entry) and talks to `IAccountService` only (so no `ICurrentUserContext` and no first-lifecycle-method
+  rule). `Settings.razor` (`/settings`, page title "Administration", `[Authorize(Roles = "Admin")]`, **the only page left on a
+  Blazor Server circuit**)
   holds Security, Storage, Index, Images, Auto-tagging, the user table and add/edit/delete user; its
   "Administration" item in the account widget (there is no sidebar link) sits inside
   `<AuthorizeView Roles="Admin" Context="adminAuth">`, but that is cosmetic — the
-  route attribute is what stops a Member (they get `Routes.razor`'s "not authorized" message). The inner
+  route attribute is what stops a Member (they get `Routes.razor`'s "not authorized" message). The links between the two
+  pages cross render modes and rely on the router's force-load (see "Render-mode split"). The inner
   `<AuthorizeView Roles="Admin">` and the `IsInRole(nameof(UserRole.Admin))` check stay as defense in
   depth, because an already-open circuit keeps its principal until revalidation: markup gating only
   stops *rendering*, not fetching into a circuit's state, so `OnInitializedAsync` checks the role before
@@ -208,13 +341,17 @@ regenerates them and silently signs everyone out.
 
 ## Sidebar (`NavMenu.razor`)
 
+- **Where it lives:** `MainLayout`, `NavMenu`, `AccountMenu`, `RecentNotes` (`JNotes.Client/Layout/`) are **dual-mode**
+  components — the same code runs in the browser and inside `/settings`' circuit — so they inject only the services
+  registered on both sides (see "Render-mode split"); `AccountMenu` and `RecentNotes` inject nothing. `NavMenu`'s search
+  `NavigateTo` passes `forceLoad: RendererInfo.Name != "WebAssembly"` so a search from Administration lands on the WASM list.
 - **Layout:** one `MudDrawer` (`Variant="Responsive"`, md breakpoint, `ClipMode.Always`) in
   `MainLayout.razor` hosts a single `NavMenu` — a persistent sidebar on desktop, an overlay opened by the
   app bar's menu button below md (so the menu, and its search box state, exists once). `MudDrawer`'s
   content is already a full-height flex column; `.jn-account { margin-top: auto }` (`nav-menu.css`)
   bottom-anchors the account section (mobile only — at md and up the widget lives in the app bar).
   `MainLayout` closes the overlay on navigation when the viewport is below md (`IBrowserViewportService`).
-- **Account widget:** `AccountMenu.razor` (`Components/Layout/`, injects nothing) is rendered twice — in
+- **Account widget:** `AccountMenu.razor` (injects nothing) is rendered twice — in
   `MainLayout`'s `MudAppBar` at the right (`d-none d-md-flex`, a `MudMenu` whose `ChildContent` is a
   "My Account" `MudMenuItem Href="/account"` and, for admins only, an "Administration"
   `MudMenuItem Href="/settings"` above the `/logout` form) and at the bottom of `NavMenu`
@@ -224,8 +361,8 @@ regenerates them and silently signs everyone out.
   outer `auth` one or MudMenu's own `context`. CSS
   show/hide was chosen over `MudHidden` (needs JS, flashes). The display name and avatar initials
   (`UserInitials.Compute`, pure static: `FirstName[0]` + `LastName[0]` if both, else first two letters of
-  first name, then username; max 2 chars) are looked up once per circuit in
-  `MainLayout.OnInitializedAsync` and passed down as parameters. Sign-out is still a plain
+  first name, then username; max 2 chars) come from `IAccountService.GetMyAccountAsync` (`MyAccount.DisplayName`/`Initials`, computed in Core) once per page load in
+  `MainLayout.OnInitializedAsync` and are passed down as parameters. Sign-out is still a plain
   `<form method="post" action="/logout">` with a `MudButton ButtonType="Submit"`, never a
   `MudMenuItem`/`OnClick` (it must write `Set-Cookie`); "My Account" is plain navigation, so an `Href`
   item is fine. Profile editing (`/account`) and Administration (`/settings`) are reached only from this
@@ -246,18 +383,19 @@ regenerates them and silently signs everyone out.
   box and the nav list, so `nav-menu.css` can style it as a primary button whose metrics mimic `.mud-nav-link`
   (and `MainLayout`'s close-on-navigation closes the mobile drawer for free). It shares the search box's
   unqualified `<AuthorizeView Context="auth">` (not a manual `IsAuthenticated` check) because `NavMenu` also
-  renders for `NotFound`/`Error` (`[AllowAnonymous]`, same `MainLayout`), and an anonymous circuit never gets a
+  renders for `NotFound`/`Error` (`[AllowAnonymous]`, same `MainLayout`), and an anonymous session never gets a
   handler id for markup `AuthorizeView` didn't render.
   **No active-route indication on the New Note button, deliberately:** it doesn't reflect an open `/notes/new`
   draft (the editor page itself makes that obvious), so `NavMenu` needs no `LocationChanged` subscription
   (`MainLayout` owns the one that refreshes Recent).
 - **Recent notes** (up to 10, below Shared with Me). `MainLayout` loads
-  `INoteService.ListAsync(new NoteSearchQuery(Limit: 10))` — scope All (own + shared with me), index
+  `INoteService.ListAsync(new NoteSearchQuery(Limit: 10))` (an HTTP `GET /api/notes?limit=10` in the browser) — scope All (own + shared with me), index
   `UpdatedAt` order (a body-only `ContentOnly` save bumps the row's `UpdatedAt`, so an edited note rises on the
   next navigation) — in `OnInitializedAsync` and on **every `LocationChanged`** (query-string-only
   changes included). Each refresh cancels any in-flight one, re-checks authentication (a deleted user's
-  index rows survive), and on error logs a warning and keeps the previous list. It passes the list down
-  `MainLayout` → `NavMenu` → `RecentNotes.razor` (`Components/Layout/`, injects nothing, same "layout queries,
+  index rows survive), and on error logs a warning and keeps the previous list (a 401 `ApiException` — session lost, the
+  redirect to `/login` is already under way — is swallowed without logging). It passes the list down
+  `MainLayout` → `NavMenu` → `RecentNotes.razor` (injects nothing, same "layout queries,
   children inject nothing" pattern as `AccountMenu`), rendered inside `<AuthorizeView Context="auth">` before
   `AccountMenu`, which must stay the last child. Entries are `MudNavLink Href="/notes/{id}"` with a
   note icon and "Untitled" for an empty title; the open note is highlighted by `MudNavLink`'s default
@@ -270,7 +408,7 @@ regenerates them and silently signs everyone out.
   `OnInitializedAsync` — the page instance is reused across searches, only the query string
   changes (same reason `NoteEditor.razor` reacts to its `Id` parameter). Routing through the URL is
   what makes search work from any page. `NoteList.razor` is a thin routed page: it holds `Query` and
-  every `INoteService` call, and hands the result to `NoteListView` (`Components/Notes/`), which
+  every `INoteService` call, and hands the result to `NoteListView` (`JNotes.Client/Notes/`), which
   renders the "Search results for … · Clear" line shown when `Query` is set, and the list (see "The default notes view" under "Notes UI").
 
 ## Storage and indexing
@@ -329,7 +467,7 @@ regenerates them and silently signs everyone out.
   auto-suggest (`INoteService.SuggestTagsAsync`, the `TagInput` component) and `GetDistinctTagsAsync`. It
   is a derived cache like the rest of `NoteIndex*` and safe to `TRUNCATE`.
   `PostgresNoteIndexRepository.UpsertAsync`/`DeleteAsync` recompute only the affected tags (old ∪ new) in
-  the same transaction as the `NoteIndexTags` write, using `INSERT … ON CONFLICT DO UPDATE` so two circuits
+  the same transaction as the `NoteIndexTags` write, using `INSERT … ON CONFLICT DO UPDATE` so two sessions
   sharing a tag can't hit a PK violation. `RescanAsync` ends with `RebuildUserTagsAsync(userId)`, so a
   truncated or drifted table heals even when every file is unchanged (the mtime skip would otherwise never
   touch it). The key `(UserId, Tag)` uses the default deterministic collation, so "Work" and "work" stay two
@@ -337,7 +475,7 @@ regenerates them and silently signs everyone out.
   matches first, then `NoteCount`, then `LastUsedAt`. No FK to Users (like `NoteIndexEntries`); trashed
   notes contribute no tags because they have no index row; a `ContentOnly` save leaves tag rows alone but
   recomputes the note's tags' `LastUsedAt` (the bumped `UpdatedAt`), so counts and ranking stay right. Suggestions are scoped by `ICurrentUserContext` inside `NoteService`, so
-  a page can't ask for another user's tags. In the editor, `TagInput` (`Components/Notes/`, injects
+  a page can't ask for another user's tags. In the editor, `TagInput` (`JNotes.Client/Notes/`, injects
   nothing — `NoteEditor` passes a `SuggestTags` delegate) shows tags as chips plus a
   `MudAutocomplete<string>`; typed text that matches no suggestion is offered last as "Add new tag …",
   so every add goes through `ValueChanged`, and a comma-separated entry adds several tags (`TagList`, pure
@@ -358,12 +496,12 @@ never edits the body; there is no checklist toggling and no in-flight mutation f
 **The same page also serves `/notes/new` as an unsaved draft** (`Id` is `Guid?`, `IsNew => Id is null`; the router sets the unused route parameter to null, so a reused instance switches modes correctly): an in-memory `Note` with `Id = Guid.Empty`, built in `OnParametersSetAsync` (the component is reused between `/notes/{id}/edit` and `/notes/new`; every swap of the shown note — to the draft, or to another note's `/notes/{id}/edit` — goes through `SwapNoteAsync`, which first cancels both debouncers, does the same best-effort `Metadata` flush as `DisposeAsync` for any unsaved edits under the save gate, and swaps while holding it. `_noteGeneration` is bumped inside the swap and captured by `SaveNowAsync` before it queues on the gate, so a save already queued for the outgoing note skips itself instead of running against the draft or against the other note; it also skips a draft). **No autosave** — `OnContentEdited`/`OnMetadataEdited` skip the debouncers and `DisposeAsync` skips its flush, since either would create the note. **Save** (`SaveNewAsync`) refuses an empty/whitespace title with an inline error, else calls `INoteService.CreateAsync` and navigates to the view; Delete becomes **Discard** (a link to `/`, nothing on disk to trash). A `NavigationLock` confirms before dropping a draft that has content (`_draftSaved` is set before Save's own navigation so it doesn't block itself). Confirming "Discard" on a same-URL navigation (New Note while already on `/notes/new`) resets the draft in place (`ResetDraft`, which also bumps `_draftVersion`, keyed on `TagInput`), because the router re-gives the mounted editor identical parameters and `OnParametersSetAsync` would never rebuild it. An image pasted into a draft is uploaded immediately, so a discarded draft can leave an orphan for the scheduled cleanup.
 The view's whole content (header, meta, body) sits in a centered `.note-view` column capped by
 `--note-view-max-width` (56rem, `note-view.css`); the editor's two-pane split deliberately stays full width.
-**Shared notes (see "Note sharing"):** `NoteView` and `NoteEditor` load through `INoteService.GetWithAccessAsync` and gate by `NoteAccess`. Buttons by level: **Owner** — Edit, Share (shows "Shared with N"), Export PDF, Delete; **Edit** recipient — Edit, Export PDF, **Leave**; **Read** recipient — Export PDF, **Leave** (no Edit). Recipients also see a "Shared by X · Can edit/View only" chip in `.jn-meta`. Leave confirms in a `MudMessageBox`, calls `INoteSharingService.LeaveAsync`, then goes to `/shared`. The **share dialog** is an inline `MudDialog` (the `Settings.razor` pattern) rendered **only inside `@if (_access.IsOwner)`**, so a recipient's circuit never gets its handler ids; it hosts `NoteSharePanel` (`Components/Notes/`, injects nothing — the page passes a `SearchRecipients` delegate and the current `Shares`, and receives `OnShare`/`OnPermissionChanged`/`OnRemove`). `ShareAsync` is an upsert, so adding and changing permission are one handler. The page bumps `_sharesVersion` after every mutation and the panel puts its `Version` in each row's `@key` — a `MudSelect` keeps its own state after a refused change (same gotcha as `_securityVersion`). `NoteEditor` for an **Edit** recipient renders the title as text and the tags as read-only chips (`TagInput` has no `Disabled` parameter, so it isn't rendered and `OnMetadataEdited` can never fire), hides Delete, and passes `ImagesNoteId`/`SaveImage` to `TextNoteEditor`; a **Read** recipient is redirected (`replace: true`) to the view. `SaveNowAsync` catches `NoteNotFoundException`/`NoteAccessDeniedException`, sets **`_accessLost`**, cancels both debouncers and shows "no longer available … NOT saved"; `OnContentEdited`/`OnMetadataEdited` and `DisposeAsync`'s flush then do nothing. A recipient's save returns the owner's merged note, so the editor adopts only its Title/Tags/UpdatedAt and keeps the body being typed. `SharedWithMe.razor` (`/shared`) is a thin routed page like `NoteList` (`NoteListScope.SharedWithMe`, `NoteGroupList`). `NoteListItem` shows a "Shared by X · …" chip (recipient) or "Shared · N" (owner).
+**Shared notes (see "Note sharing"):** `NoteView` and `NoteEditor` load through `INoteService.GetWithAccessAsync` and gate by `NoteAccess`. Buttons by level: **Owner** — Edit, Share (shows "Shared with N"), Export PDF, Delete; **Edit** recipient — Edit, Export PDF, **Leave**; **Read** recipient — Export PDF, **Leave** (no Edit). Recipients also see a "Shared by X · Can edit/View only" chip in `.jn-meta`. Leave confirms in a `MudMessageBox`, calls `INoteSharingService.LeaveAsync`, then goes to `/shared`. The **share dialog** is an inline `MudDialog` (the `Settings.razor` pattern) rendered **only inside `@if (_access.IsOwner)`**, so the markup is kept away from recipients (there is no handler-id boundary to lean on in WASM — the real check is Core on every `/api` call); it hosts `NoteSharePanel` (`JNotes.Client/Notes/`, injects nothing — the page passes a `SearchRecipients` delegate and the current `Shares`, and receives `OnShare`/`OnPermissionChanged`/`OnRemove`). `ShareAsync` is an upsert, so adding and changing permission are one handler. The page bumps `_sharesVersion` after every mutation and the panel puts its `Version` in each row's `@key` — a `MudSelect` keeps its own state after a refused change (same gotcha as `_securityVersion`). `NoteEditor` for an **Edit** recipient renders the title as text and the tags as read-only chips (`TagInput` has no `Disabled` parameter, so it isn't rendered and `OnMetadataEdited` can never fire), hides Delete, and passes `ImagesNoteId`/`SaveImage` to `TextNoteEditor`; a **Read** recipient is redirected (`replace: true`) to the view. `SaveNowAsync` catches `NoteNotFoundException`/`NoteAccessDeniedException`, sets **`_accessLost`**, cancels both debouncers and shows "no longer available … NOT saved"; `OnContentEdited`/`OnMetadataEdited` and `DisposeAsync`'s flush then do nothing. A recipient's save returns the owner's merged note, so the editor adopts only its Title/Tags/UpdatedAt and keeps the body being typed; an **owner** adopts only `UpdatedAt` (over HTTP every response is a new instance, so adopting title/tags/body would roll back typing done while the request was in flight — the `ReferenceEquals` shortcut of the circuit days no longer applies). `SharedWithMe.razor` (`/shared`) is a thin routed page like `NoteList` (`NoteListScope.SharedWithMe`, `NoteGroupList`). `NoteListItem` shows a "Shared by X · …" chip (recipient) or "Shared · N" (owner).
 
 **Autosave (existing notes only) has two scopes, and the cheaper one is deliberately narrow.**
 `NoteService.AutosaveAsync(note, NoteSaveScope)` is what the editor's debounced autosave
 and `UpdateAsync` funnel through — there's no Save button. Known limitation: two tabs on one note are
-last-writer-wins (there's no cross-circuit locking).
+last-writer-wins (there's no cross-tab locking).
 - `ContentOnly` (body edits) writes the file, then one narrow index `UPDATE`
   (`INoteIndexRepository.UpdateContentAsync`: `Body` and `UpdatedAt` only, guarded by `UpdatedAt <=` so an
   out-of-order write can't roll back a newer body, plus a recompute of the note's tags' `LastUsedAt`). Search
@@ -377,10 +515,19 @@ last-writer-wins (there's no cross-circuit locking).
   the post-write mtime so the reconciler skips it).
 
 **`NoteEditor.razor` autosave:** two independent debounces (`AutosaveDebouncer`,
-`Components/Notes/`) for content and metadata, but the actual save is serialized through one
+`JNotes.Client/Notes/`) for content and metadata, but the actual save is serialized through one
 `SemaphoreSlim(1, 1)` per open editor since both write the same file. `DeleteAsync` cancels pending
 debounces and takes the same gate. `DisposeAsync` does one best-effort `Metadata`-scope flush of
-anything unsaved (navigating away right after typing) so file and index catch up together.
+anything unsaved (navigating away right after typing) so file and index catch up together — in-app navigation keeps the WASM
+runtime alive, so that flush completes. **Closing or reloading the tab is different: there is no circuit teardown to
+flush on.** So: (1) one `<NavigationLock ConfirmExternalNavigation>` outside the `IsNew` block asks the browser's "Leave
+site?" prompt while a draft has content, or an existing note has unsaved changes or a save in flight (`ConfirmExternal`);
+(2) `wwwroot/js/editor-lifecycle.js` (`attach`/`detach`, loaded in `OnAfterRenderAsync(firstRender)`, detached in
+`DisposeAsync`) calls the `[JSInvokable] FlushPendingAsync` on `visibilitychange → hidden` (tab switch, minimise, mobile app
+switch, usually just before unload), which cancels both debouncers and saves under the same gate with `Metadata` scope.
+Accepted limitation: a tab closed inside the 800 ms window with the prompt overridden (and mobile Safari, which may not
+prompt) loses those keystrokes. Playwright auto-dismisses `beforeunload`, so a UI test must wait for "All changes saved"
+before navigating away from an edited note.
 
 **Search matches body content**, not just title: `NoteIndexEntry.Body` is a full copy, kept in sync
 by the same file-first-then-index path and reconciler as `Title`; a `ContentOnly` save updates it too (see
@@ -402,13 +549,12 @@ skipping empty buckets and never re-sorting. It's pure static with no clock/time
 `lastWeekStart` early in a month.
 
 **The notes screen is split across three files, and the split is deliberate.**
-- `Pages/NoteList.razor` (`/`) owns the URL, the `Query` and all `INoteService`
+- `JNotes.Client/Pages/NoteList.razor` (`/`) owns the URL, the `Query` and all `INoteService`
   calls. `_groups` is `null` until the first load finishes, an empty list when nothing matched (safe as
   the "empty" signal only because `GroupByRelativeDate` drops empty buckets). The components below inject
-  nothing — `INoteService` has to stay resolved from a routed page's first lifecycle method (see the
-  `ICurrentUserContext` gotcha), and `[SupplyParameterFromQuery]` only works on a routable component.
-- `Components/Notes/NoteListView.razor` renders the search header and the list.
-- `Components/Notes/NoteGroupList.razor` renders the sections with `MudExpansionPanels` (multi-expand)
+  nothing — the page owns the service calls, and `[SupplyParameterFromQuery]` only works on a routable component.
+- `JNotes.Client/Notes/NoteListView.razor` renders the search header and the list.
+- `JNotes.Client/Notes/NoteGroupList.razor` renders the sections with `MudExpansionPanels` (multi-expand)
   and its own Loading…/empty placeholders, and owns `_collapsedGroups`. That set is kept here, not left
   to the panel, because the panel's `Expanded` parameter would snap back to open on every re-render
   (e.g. when a search changes). `NoteListView` renders it **unconditionally** — never wrap it in an
@@ -428,11 +574,15 @@ DOM element and rely on a real `input` event.
 `MarkdownToolbar`'s Image button (a `MudButton` inside a `MudFileUpload<IBrowserFile>`'s `CustomContent`
 that opens its picker; `ClearAsync` after each pick so the same file can be chosen twice) just raises `OnImageSelected`, and
 `wwwroot/js/image-paste.js` calls `OnImagePastedAsync` on a paste. Both funnel into one
-`UploadAndInsertAsync` → `IImageService.SaveAsync` → `insertAtCursor` with
+`UploadAndInsertAsync` → `IImageUploadService.SaveAsync` → `insertAtCursor` with
 `ImageLinks.ToMarkdown` (that fires a real `input` event, so Body/autosave need no plumbing).
-- **Uploads ride the circuit, not an HTTP endpoint** (`InputFile`; a paste passes the clipboard file
-  as a `DotNet.createJSStreamReference`, because a screenshot exceeds SignalR's 32 KB interop
-  message limit) — so there is no upload route and no antiforgery/CSRF surface. `paste` only takes
+- **Uploads are raw-body `/api` POSTs** (`POST /api/images` into the caller's own folder; `POST /api/notes/{id}/images`
+  for an Edit recipient, into the owner's folder), `application/octet-stream`, no multipart parsing and no form-antiforgery
+  coupling; they carry the `X-CSRF-TOKEN` header like every `/api` write. `HttpImageUploadService`/`HttpNoteService.SaveImageAsync`
+  buffer the stream (≤ `ImageFormat.MaxBytes`+1, else `ImageTooLargeException`) so an antiforgery retry can resend it; the endpoint
+  answers 413 from `Content-Length` before reading and hands `HttpRequest.Body` to Core, which still validates magic bytes and
+  the cap while streaming. A picked file comes from `InputFile`/`IBrowserFile`; a paste still passes the clipboard file as a
+  `DotNet.createJSStreamReference` (works in WASM; the SignalR 32 KB limit is gone with the circuit). `paste` only takes
   over an *image-only* clipboard (`text/plain` empty); text copied from Word/a web page often carries
   a rendered image too and must paste as text.
 - **Files:** `{NotesFolder}/{userId}/images/{guid:N}.{png|jpg|gif|webp}` (`IImageStore`, explicit
@@ -499,6 +649,12 @@ items (styled in `markdown-preview.css` and `note-pdf.css` via `.task-list-item 
 the markdown), there is no `INoteService` method for it, and checked items do not reorder. Raw `<input>` HTML typed in
 a note is still escaped by `DisableHtml()`; there is no HTML sanitizer, only that.
 
+**Markdown renders in the browser.** `MarkdownPreview` calls `IMarkdownRenderer` (`JNotes.Markdown`, Markdig — the same pipeline
+object Core's `PdfMarkdownRenderer` builds on) directly in WASM, because a per-keystroke preview over HTTP is unacceptable. The
+security properties are unchanged: `DisableHtml`, the escaped mermaid fence and the image-link rewrite all run in the same
+origin, and an attacker controls only their own browser. The server never renders the UI's markdown. Large notes could lag in
+interpreted WASM (manual check); if so, debounce the preview re-render ~150 ms rather than moving rendering server-side.
+
 **Mermaid diagrams render in text-note previews only** (`MarkdownPreview`, so the editor's right
 pane and `NoteView`; never the list or the trash). A ```` ```mermaid ```` fence is an
 ordinary fenced code block in the file, so the `.md` stays portable. Markdig's default would emit
@@ -516,7 +672,7 @@ implement the interface.
   bundle, committed byte-for-byte with no `.map`; the ESM build needs ~100 chunk files). It's
   injected on first use by `wwwroot/js/mermaid-preview.js`, and `MarkdownPreview` only imports that
   module when its HTML contains a mermaid block, so notes without diagrams never download it.
-  Diagrams render in the browser; the SVG never crosses the circuit. Upgrading is re-downloading the
+  Diagrams render in the browser; the SVG never leaves it. Upgrading is re-downloading the
   file, not a build step.
 - **A `MarkupString` is opaque to Blazor's diff**, so any change to `_html` (every editor keystroke)
   tears down and rebuilds the whole preview subtree, destroying rendered SVGs. Hence, in
@@ -539,7 +695,7 @@ implement the interface.
   at click time. A parent's `@ref` is only assigned *after* the render that passes it down, so a plain
   `ElementReference` parameter stays empty until the parent happens to re-render (e.g. after the
   first keystroke); JS then receives an unresolved object, `insertAtCursor` throws `Cannot read
-  properties of undefined (reading 'slice')`, and the circuit dies with "An unhandled error has
+  properties of undefined (reading 'slice')`, and the app dies with "An unhandled error has
   occurred". Every toolbar button failed this way on a freshly opened editor until the getter.
   Same rule for any child that needs a parent's element ref.
 
@@ -623,7 +779,7 @@ ordered by username, limit clamped 1..20. **It never matches on or returns an em
 
 **A plain anchor to a minimal-API endpoint, not an `@onclick`.** Only a real HTTP response can hand the browser a file. The button is `Href` + `Target="_blank"`: Blazor's router ignores anchors with a non-`_self` target, so the browser does a real GET with the cookie. The endpoint (`Export/NotePdfEndpoints.cs`) returns `Content-Disposition: inline` with a title-derived name (`PdfFileName`), so the PDF opens in the new tab and "Save" proposes that name. It resolves `INoteExportService` in an ordinary request scope, where `HttpContext` always exists, so the `ICurrentUserContext` gotcha doesn't apply. The access check is `INoteService.GetAsync`, which resolves owner-or-shared, so an id the caller neither owns nor was given is a 404; **any access level, Read included, may export** (it is a read), and stored images come through `INoteService.OpenImageAsync` (the same access rules as the app, from the owner's folder). If Gotenberg is down or errors, `GotenbergPdfRenderer` throws `PdfRenderingException` and the endpoint returns **503 with its own small HTML page**. It needs a body, or `UseStatusCodePagesWithReExecute` would show "Not found".
 
-**Gotenberg's HTML route with a self-contained document, never its URL route.** Gotenberg has no cookie, and our pages are interactive circuits in the user's (dark) theme. `NotePdfDocumentBuilder` (pure static) builds `index.html` with an inline light stylesheet (`Export/note-pdf.css`, an embedded resource with literal colours, no `--mud-*` variables). Everything the page loads is sent as a flat sibling file in the same multipart request: stored images (read through `INoteService.OpenImageAsync`, so access-checked), the vendored Roboto `.woff2` files (the Gotenberg image has no Roboto), and `mermaid.min.js` only when a diagram exists.
+**Gotenberg's HTML route with a self-contained document, never its URL route.** Gotenberg has no cookie, and our pages are interactive Blazor apps in the user's (dark) theme. `NotePdfDocumentBuilder` (pure static) builds `index.html` with an inline light stylesheet (`Export/note-pdf.css`, an embedded resource with literal colours, no `--mud-*` variables). Everything the page loads is sent as a flat sibling file in the same multipart request: stored images (read through `INoteService.OpenImageAsync`, so access-checked), the vendored Roboto `.woff2` files (the Gotenberg image has no Roboto), and `mermaid.min.js` only when a diagram exists.
 
 **Nothing user-controlled may make Chromium fetch.** `PdfMarkdownRenderer` shares `MarkdownRenderer.CreateBaseBuilder()` (tables, `DisableHtml`, mermaid) but not `ImageLinkMarkdownExtension`. It rewrites only `images/<stored name>` to the bare file name, and turns every other image (external URL, `data:`, odd path) into a plain link. As a second layer, compose starts Gotenberg with `--chromium-allow-list=^file:///tmp/.*`, because mermaid's sanitizer still allows an `<img>` inside a label.
 
@@ -662,6 +818,15 @@ migrations run against a virgin database exactly as in production; the configure
 `DROP DATABASE` (disposing EF's contexts only returns pooled connections, it doesn't close them), and
 `WITH (FORCE)` as the backstop. There are no Razor component tests (no bUnit).
 
+**`tests/JNotes.ApiTests/` runs by default** (xUnit, `Mvc.Testing`, needs the same PostgreSQL). `ApiAppFixture` hosts
+`Program.cs` on TestServer exactly like `UiAppFixture` (own `jnotes_api_<guid>` database, temp folders, environment set under a
+static lock, `admin`/`alice`/`bob`); `ApiTestClient` signs in through the real `/login` form (cookies on, redirects off) and reads the
+CSRF token from `/api/session`. Covers auth and antiforgery (401 with no `Location`, 400 `antiforgery`, deleted user / changed
+role → 401 on the next call), the notes, trash, sharing (the permission matrix over HTTP), image and account endpoints, the
+client's `Http*` services over the TestServer `HttpClient` (typed exceptions, 401 → handler, antiforgery retry),
+`ApiErrorMapper`, `LoginUrl`, and `ArchitectureTests` (Client/Contracts/Markdown reference no Core, EF Core, Npgsql or YamlDotNet).
+Core's own `JsonContractTests` round-trips the DTOs through `JNotesJsonContext`.
+
 **Browser tests: `tests/JNotes.UiTests`, opt-in.** An xUnit + Playwright (Chromium) end-to-end suite against the
 real app. `dotnet test JNotes.slnx` builds it but every test reports Skipped ("UI tests are opt-in…", `[UiFact]`
 sets `Skip` unless `JNOTES_UI_TESTS=1`) and nothing is started; run it with
@@ -686,8 +851,12 @@ class). The first opt-in run downloads Chromium (~150 MB, to `~/Library/Caches/m
   test (`Ui.Unique`); never assert on whole-list counts, the database is shared by the run.
 - **Every test also fails on:** a console error, an uncaught page error, a failed request, any HTTP 4xx/5xx, an
   Error-level server log (a recording `ILoggerProvider` added in `JNotesWebFactory`), or a visible `#blazor-error-ui`,
-  minus a per-test `UiSession.Allow(regex)` list (deliberate 404s). `UiSession.GotoInteractiveAsync` waits for the
-  Blazor circuit before a test clicks an `@onclick` after a full page load.
+  minus a per-test `UiSession.Allow(regex)` list (deliberate 4xx, e.g. a wrong current password → 400 on
+  `/api/account/password` plus its matching `console.error` line). `UiSession.GotoInteractiveAsync` waits for `.mud-layout` and
+  network idle before a test clicks an `@onclick` after a full page load: with prerender off, the layout exists only once a renderer
+  (WASM or the `/settings` circuit) is interactive, and WASM pages never open a `/_blazor` websocket to wait for. The fixture raises
+  Playwright's default expect timeout to 15 s because the first WASM boot of a Debug build can exceed 5 s. Never navigate away
+  from an edited note before "All changes saved" (Playwright dismisses the `beforeunload` prompt, which would stall the navigation).
 - **Failure artifacts** (screenshot, Playwright trace for https://trace.playwright.dev, problem list per user) go to
   `{test output}/ui-artifacts/<Test>-<time>/`, i.e. under `bin/` (gitignored); `JNOTES_UI_ARTIFACTS` redirects them.
 - **Needs** the standing `jnotes-debug-db` PostgreSQL (the same connection string as the other tests); the PDF test
@@ -697,8 +866,9 @@ class). The first opt-in run downloads Chromium (~150 MB, to `~/Library/Caches/m
   prompt), create/view/list/Recent (no type chip, read-only task lists, mermaid, image upload through the Image
   button), edit + autosave, the New-Note-right-after-an-edit race, search by body and tag, sharing (Edit then View
   only), trash/restore/purge, a legacy `type: checklist` file, PDF export as an HTTP response, and the drawer on a
-  narrow viewport. **Does not cover** (still checked manually): clipboard image paste, how the PDF looks or what is
-  in it (including mermaid in the PDF), legibility in the dark theme, OIDC, auto-tagging.
+  narrow viewport, the render-mode boundary (Administration ↔ the notes UI, a Member refused `/settings`) and My Account / Change
+  Password end to end (`AccountTests`, on a throwaway `carol<token>` user so the shared accounts keep their passwords). **Does not cover** (still checked manually): clipboard image paste, how the PDF looks or what is
+  in it (including mermaid in the PDF), legibility in the dark theme, OIDC, auto-tagging, the tab-close prompt, first-load size, typing latency on a very large note.
 
 **Use the standing debug containers, and never remove them.** `docker-compose.debug.yml` (project
 `jnotes-debug`) defines the instances used for running tests and manual checks on this machine:
@@ -736,7 +906,10 @@ components and the palette (see "UI is MudBlazor"); our CSS only adds what it do
 `variables.css` holds custom properties (`:root { --note-editor-height: 60vh; ... }`); `fonts.css`
 declares the vendored Roboto; `note-editor.css`, `note-list.css`, `nav-menu.css`, `settings.css` use
 native nesting (`&`); `markdown-preview.css` styles the class-less HTML Markdig emits (MudBlazor doesn't
-touch bare `h1`/`p`/`pre`/`table`); `auth.css` is the static-SSR login/setup look; `app.css` (linked
+touch bare `h1`/`p`/`pre`/`table`); `auth.css` is the static-SSR login/setup look; `boot.css` is the "Loading JNotes…" placeholder `App.razor` shows until
+`.mud-layout` exists (prerender is off). `MainLayout.razor.css` is the one scoped stylesheet, now in `JNotes.Client`; Web's
+`JNotes.Web.styles.css` bundles it (Web keeps `wwwroot` — css, js, lib, img — for both modes, and the WASM client imports
+`./js/*.js` from the same origin). `app.css` (linked
 from `App.razor`) `@import`s the rest. Add a new concern as its own `.css` file `@import`ed from `app.css`.
 `dotnet watch` and `app.MapStaticAssets()` serve these like any static asset.
 
@@ -746,8 +919,10 @@ The Dockerfile restores against just the `.csproj` files first (layer caching), 
 source. The publish step must **not** pass `--no-restore`: otherwise the static web assets manifest
 is computed from the incomplete early restore and the image ships without
 `_framework/blazor.web.js`, silently breaking all client-side interactivity while `curl` checks
-still look fine. If touching the Dockerfile, verify in a real browser (or at least
-`curl -H "Accept-Encoding: gzip"`), not a plain `curl` health check.
+still look fine. The same failure mode now also hides the WASM bundle (`_framework/dotnet.js`, `*.wasm`), which would leave the notes
+UI stuck on "Loading JNotes…". The Dockerfile copies the Contracts, Markdown and Client `.csproj` files before the restore. If
+touching the Dockerfile, verify in a real browser (or at least `curl -H "Accept-Encoding: br"` on `/_framework/blazor.web.js`,
+`/_framework/dotnet.js` and one `.wasm`, expecting `content-encoding: br`), not a plain `curl` health check.
 
 **PostgreSQL's data directory, not just the app's.** `postgres:18`+ images moved `PGDATA` to
 `/var/lib/postgresql/18/docker` and declare the image's `VOLUME` one level up, at

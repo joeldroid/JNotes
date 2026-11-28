@@ -1,12 +1,17 @@
 # Running locally
 
-Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+Requires the [.NET 11 SDK](https://dotnet.microsoft.com/download).
 
 ```bash
 dotnet run --project src/JNotes.Web
 # or, for auto-rebuild on change:
 dotnet watch --project src/JNotes.Web run
 ```
+
+The notes UI is Blazor WebAssembly, so the **first page load downloads the .NET runtime** (several MB; the browser caches it
+afterwards) and shows "Loading JNotes…" for a moment before the app appears. Administration (`/settings`) runs on Blazor Server
+instead and opens a websocket. To debug the client code in the browser, use your IDE's WebAssembly debugging (Visual Studio or VS Code launch the
+browser and attach themselves; .NET 11 removed the old `inspectUri` debugging proxy).
 
 All configuration is environment variables only — there is no `appsettings.json`, and command-line
 arguments are not a configuration source. For local development the launch profiles in

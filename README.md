@@ -11,8 +11,8 @@
 <p align="center">
   <a href="https://github.com/joeldroid/JNotes/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/joeldroid/JNotes/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/joeldroid/JNotes/actions/workflows/docker-publish.yml"><img alt="Publish" src="https://github.com/joeldroid/JNotes/actions/workflows/docker-publish.yml/badge.svg"></a>
-  <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white">
-  <img alt="Blazor Server" src="https://img.shields.io/badge/Blazor-Server-512BD4?logo=blazor&logoColor=white">
+  <img alt=".NET 11" src="https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet&logoColor=white">
+  <img alt="Blazor WebAssembly" src="https://img.shields.io/badge/Blazor-WebAssembly-512BD4?logo=blazor&logoColor=white">
   <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-index%20%26%20accounts-4169E1?logo=postgresql&logoColor=white">
   <img alt="Docker" src="https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white">
 </p>
@@ -25,7 +25,7 @@
 
 ---
 
-JNotes is built with Blazor Server (.NET 10). Notes are stored
+JNotes is built with Blazor (.NET 11): the notes UI runs in the browser (WebAssembly) over a private same-origin API, and Administration runs on Blazor Server. Notes are stored
 as portable markdown files on disk — copy the folder and every note is a readable `.md` file in
 any editor. A single PostgreSQL database holds user accounts and settings, and the note index that
 makes notes fast to search/list; the index tables are a derived cache, never the source of truth —
@@ -107,7 +107,7 @@ docker pull ghcr.io/joeldroid/jnotes
 
 In the sample compose file, replace `build: .` on the `jnotes` service with `image: joeldroid/jnotes:latest` (or `image: ghcr.io/joeldroid/jnotes:latest`) and run `docker compose up`.
 
-Without Docker you need the [.NET 10 SDK](https://dotnet.microsoft.com/download) and a PostgreSQL database:
+Without Docker you need the [.NET 11 SDK](https://dotnet.microsoft.com/download) and a PostgreSQL database:
 
 ```bash
 dotnet run --project src/JNotes.Web

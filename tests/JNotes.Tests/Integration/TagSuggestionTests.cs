@@ -1,5 +1,4 @@
 using JNotes.Core.Data;
-using JNotes.Core.Models;
 using JNotes.Core.Notes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;

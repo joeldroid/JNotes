@@ -1,5 +1,4 @@
 using JNotes.Core.Data;
-using JNotes.Core.Models;
 using JNotes.Core.Notes;
 using JNotes.Core.Tagging;
 using JNotes.Tests.TestDoubles;

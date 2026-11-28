@@ -20,6 +20,19 @@ does.
 > `mkdir -p ./data && sudo chown -R 1654:1654 ./data` (or, less strictly, `chmod -R a+rwX ./data`).
 > `chown` to your own user (`$(id -u)`) only helps if that happens to be UID 1654.
 
+**Checking a deployment.** The notes UI is served as a WebAssembly bundle, and a published image that lost it (see the
+Dockerfile's note about `--no-restore`) still answers a plain health check while the UI never starts (it stays on "Loading
+JNotes…"). Check the compressed static assets, not just that the page returns 200:
+
+```bash
+for f in blazor.web.js dotnet.js; do
+  curl -sI -H "Accept-Encoding: br" "http://localhost:8080/_framework/$f" | grep -i -E "^HTTP|content-encoding"
+done
+```
+
+Each should answer `200` with `content-encoding: br` (gzip if the client doesn't offer Brotli), and the same holds for the
+`.wasm` files referenced from the page. The first visit downloads the runtime (several MB); later visits come from the browser cache.
+
 ## Optional services
 
 - [PDF export](pdf-export.md) — adds a Gotenberg container.

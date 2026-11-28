@@ -120,38 +120,16 @@ public sealed class UiSession : IAsyncDisposable
     }
 
     /// <summary>
-    /// After a full document load, waits for the Blazor circuit to attach before the test clicks an @onclick handler
-    /// (a click on a prerendered but not yet interactive page does nothing). Client-side navigations afterwards reuse
-    /// the live circuit and need no wait.
+    /// After a full document load, waits until a Blazor renderer is interactive before the test clicks an @onclick handler
+    /// (a click before that does nothing). Prerender is off in both interactive modes (WebAssembly pages and the
+    /// /settings circuit), so the layout only exists once a renderer has started: <c>.mud-layout</c> appearing is the
+    /// readiness signal for either mode, which is why this no longer watches for the /_blazor websocket (WASM pages
+    /// never open one). Client-side navigations afterwards reuse the live renderer and need no wait.
     /// </summary>
     public async Task GotoInteractiveAsync(string path)
     {
-        var frames = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var received = 0;
-        var socket = Page.WaitForWebSocketAsync(new()
-        {
-            Predicate = ws =>
-            {
-                if (!ws.Url.Contains("/_blazor", StringComparison.Ordinal))
-                {
-                    return false;
-                }
-
-                // Subscribed in the predicate, which runs when the socket is created, so no frame can be missed.
-                ws.FrameReceived += (_, _) =>
-                {
-                    if (Interlocked.Increment(ref received) >= 2)
-                    {
-                        frames.TrySetResult(); // handshake ack, then the first circuit traffic (render batch)
-                    }
-                };
-                return true;
-            },
-        });
-
         await Page.GotoAsync(path);
-        await socket;
-        await frames.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        await Page.Locator(".mud-layout").WaitForAsync(new() { Timeout = 30_000 });
         await Page.WaitForLoadStateAsync(LoadState.NetworkIdle);
     }
 

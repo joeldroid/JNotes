@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 # Copy project files first so `dotnet restore` (and its NuGet package downloads, the slow part)
@@ -6,6 +6,9 @@ WORKDIR /src
 COPY JNotes.slnx Directory.Build.props global.json .
 COPY src/JNotes.Web/JNotes.Web.csproj src/JNotes.Web/
 COPY src/JNotes.Core/JNotes.Core.csproj src/JNotes.Core/
+COPY src/JNotes.Contracts/JNotes.Contracts.csproj src/JNotes.Contracts/
+COPY src/JNotes.Markdown/JNotes.Markdown.csproj src/JNotes.Markdown/
+COPY src/JNotes.Client/JNotes.Client.csproj src/JNotes.Client/
 COPY tests/JNotes.Tests/JNotes.Tests.csproj tests/JNotes.Tests/
 RUN dotnet restore src/JNotes.Web/JNotes.Web.csproj
 
@@ -18,7 +21,7 @@ RUN dotnet restore src/JNotes.Web/JNotes.Web.csproj
 COPY src/ src/
 RUN dotnet publish src/JNotes.Web/JNotes.Web.csproj -c Release -o /app/publish
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 COPY --from=build /app/publish .
 

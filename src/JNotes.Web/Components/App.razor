@@ -19,8 +19,16 @@
 </head>
 
 <body>
+    @if (RenderModeForPage is not null)
+    {
+        @* Shown until the interactive layout renders (boot.css hides it once .mud-layout exists). *@
+        <div class="jn-boot" role="status">Loading JNotes…</div>
+    }
     <Routes @rendermode="RenderModeForPage" />
-    <ReconnectModal />
+    @if (RenderModeForPage == PageRenderModes.Server)
+    {
+        <ReconnectModal />
+    }
     <script src="@Assets["_content/MudBlazor/MudBlazor.min.js"]"></script>
     <script src="@Assets["_framework/blazor.web.js"]"></script>
 </body>
@@ -32,12 +40,9 @@
     // only works while the response is still being built, which is true for a statically-rendered
     // page but not from inside an already-connected InteractiveServer circuit (headers long sent).
     // HttpContext is available here as a cascading parameter because App.razor renders as part of
-    // the initial HTTP response, before any circuit exists.
+    // the initial HTTP response, before any circuit exists. See PageRenderModes for the whole table.
     [CascadingParameter]
     private HttpContext HttpContext { get; set; } = default!;
 
-    private IComponentRenderMode? RenderModeForPage =>
-        HttpContext.Request.Path.StartsWithSegments("/login") || HttpContext.Request.Path.StartsWithSegments("/setup")
-            ? null // static SSR
-            : InteractiveServer;
+    private IComponentRenderMode? RenderModeForPage => PageRenderModes.ForPath(HttpContext.Request.Path);
 }

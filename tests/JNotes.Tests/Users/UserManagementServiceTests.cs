@@ -1,6 +1,5 @@
 using JNotes.Core;
 using JNotes.Core.Data;
-using JNotes.Core.Models;
 using JNotes.Core.Storage;
 using JNotes.Core.Users;
 using JNotes.Tests.Infrastructure;
@@ -146,6 +145,19 @@ public class UserManagementServiceTests : IAsyncLifetime
         var reloaded = await _userRepository.GetUserByIdAsync(member.Id);
         Assert.Equal("member@example.com", reloaded!.Email);
         Assert.Null(reloaded.FirstName); // the whole call is refused — nothing partially applied
+    }
+
+    [Fact]
+    public async Task UpdateProfileAsync_refuses_a_member_passing_null_instead_of_clearing_their_email()
+    {
+        var member = await _userRepository.CreateUserAsync("member", UserRole.Member, "member@example.com", "password123");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => _userManagementService.UpdateProfileAsync(member.Id, member.Id, "Mem", null, null));
+
+        var reloaded = await _userRepository.GetUserByIdAsync(member.Id);
+        Assert.Equal("member@example.com", reloaded!.Email);
+        Assert.Null(reloaded.FirstName);
     }
 
     [Fact]

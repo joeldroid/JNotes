@@ -62,7 +62,7 @@ public sealed class UserManagementService : IUserManagementService
             return; // gone — nothing to update
         }
 
-        if (email is not null && email != target.Email && !requesterIsAdmin)
+        if (!requesterIsAdmin && !string.Equals(email, target.Email, StringComparison.Ordinal))
         {
             throw new InvalidOperationException("Only an admin can change your email.");
         }

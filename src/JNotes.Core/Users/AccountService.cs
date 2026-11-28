@@ -1,0 +1,56 @@
+namespace JNotes.Core.Users;
+
+/// <inheritdoc cref="IAccountService"/>
+public sealed class AccountService(
+    ICurrentUserContext currentUser,
+    IUserRepository userRepository,
+    IUserManagementService userManagement) : IAccountService
+{
+    public async Task<MyAccount?> GetMyAccountAsync(CancellationToken cancellationToken = default)
+    {
+        var user = await userRepository.GetUserByIdAsync(currentUser.UserId, cancellationToken);
+        if (user is null)
+        {
+            return null;
+        }
+
+        return new MyAccount(
+            user.Id,
+            user.Username,
+            user.FirstName,
+            user.LastName,
+            user.Email,
+            user.Role == Data.UserRole.Admin,
+            user.PasswordHash is not null,
+            user.FirstName is { Length: > 0 } firstName ? firstName : user.Username,
+            UserInitials.Compute(user.FirstName, user.LastName, user.Username));
+    }
+
+    public Task UpdateMyProfileAsync(string? firstName, string? lastName, string? email, CancellationToken cancellationToken = default)
+    {
+        var me = currentUser.UserId;
+        return userManagement.UpdateProfileAsync(me, me, firstName, lastName, email, cancellationToken);
+    }
+
+    public async Task ChangeMyPasswordAsync(string? currentPassword, string newPassword, CancellationToken cancellationToken = default)
+    {
+        if (newPassword is null || newPassword.Length < PasswordRules.MinLength)
+        {
+            throw new PasswordPolicyException($"New password must be at least {PasswordRules.MinLength} characters.");
+        }
+
+        var me = currentUser.UserId;
+        var user = await userRepository.GetUserByIdAsync(me, cancellationToken)
+            ?? throw new InvalidOperationException("Your account no longer exists.");
+
+        // An OIDC-only account has no current password to check — this is then "set a password" rather
+        // than "change" one, same as the admin's reset-password flow.
+        if (user.PasswordHash is not null
+            && await userRepository.VerifyPasswordAsync(user.Username, currentPassword ?? "", cancellationToken) is null)
+        {
+            throw new IncorrectPasswordException();
+        }
+
+        await userRepository.SetPasswordAsync(me, newPassword, cancellationToken);
+    }
+}

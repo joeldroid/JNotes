@@ -1,0 +1,3 @@
+T:System.IO.File;JNotes.Markdown is shared with the browser — no filesystem access.
+T:System.IO.Directory;JNotes.Markdown is shared with the browser — no filesystem access.
+T:System.IO.FileStream;JNotes.Markdown is shared with the browser — no filesystem access.
