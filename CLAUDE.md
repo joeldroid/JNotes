@@ -165,7 +165,9 @@ download are accepted), so no page ever executes server-side before its own mode
 only for the Server mode. The WASM host `Program.cs` loads `GET /api/session` into `ClientSession` **before** `RunAsync()`
 (identity, antiforgery token, time zone id, PDF flag), because there is no prerender or `PersistentComponentState` to
 carry it; `SessionAuthenticationStateProvider` builds the `NameIdentifier`/`Name`/`Role` claims from it (display only —
-the server authorizes every call).
+the server authorizes every call). If that load fails (3 tries, 1 s apart), `Program.cs` doesn't start the app;
+`wwwroot/js/boot-failure.js` (a classic script App.razor loads for WASM pages) turns `.jn-boot` into "JNotes couldn't reach
+the server." with a Retry (reload) button.
 - **Each mode has its own router assemblies** (`Routing/RouteAssemblies`, injected into the shared `Routes.razor`): the
   browser registers `(Client assembly, [])`, Web registers `(Web assembly, [])`, so the Server-mode router knows only
   Settings/Login/Setup/Error. A link to a page of the *other* mode is unknown to the current router, and an intercepted
@@ -235,7 +237,10 @@ would, so every access check is unchanged and **the client is untrusted**.
   The setup-redirect middleware lets `/api` through like an asset.
 - **CSRF:** `AddAntiforgery(HeaderName = "X-CSRF-TOKEN")`; `/api/session` returns `IAntiforgery.GetAndStoreTokens(ctx).RequestToken`;
   `ApiAntiforgeryFilter` validates it on every non-GET/HEAD/OPTIONS (400 `antiforgery`). `JNotesApiClient` adds the header
-  to non-GETs and, on `antiforgery`, refreshes `ClientSession` and **retries once** (request content is built from a
+  to non-GETs and, on `antiforgery`, refreshes `ClientSession` and retries once **only if `/api/session` still reports the same
+  signed-in user** (`ClientSession.RefreshIfSameUserAsync`, which otherwise leaves the old session in place); a different or
+  anonymous user invokes `IUnauthorizedHandler` and throws a 401 `ApiException`, so a write is never resent as someone else
+  (request content is built from a
   `Func<HttpContent>`, uploads are buffered in memory — `ImageBuffer`, ≤ 10 MB — so a retry can resend them).
 - **Errors:** `ApiExceptionFilter` (outermost, so it also covers the antiforgery filter) maps domain exceptions through
   `ApiErrorMapper` to an `ApiProblem` with a stable `code` (`ApiErrorCodes`: `note_not_found`, `note_access_denied`,
@@ -245,6 +250,9 @@ would, so every access check is unchanged and **the client is untrusted**.
   into the same exception Core throws (`NoteNotFoundException`, `DuplicateEmailException`, …; `save_conflict` →
   `IOException`; the rest → `ApiException(status, code, detail)`), which is why page code didn't change. A 401 invokes
   `IUnauthorizedHandler` first. A save conflict (`PUT /api/notes/{id}` hitting the CAS retries) is 409 with a generic detail.
+  A mapped exception's message is the user-visible `detail`, so only JNotes-owned exceptions with user-facing messages may be
+  mapped (see `ApiErrorMapper`). `PUT /api/notes/{id}` rejects a null title, body, tags or tag element and an undefined `scope`
+  with 400 `validation`; an owner's save keeps the file's `CreatedAt` (server-held).
 - **JSON** is System.Text.Json **source-generated** (`JNotesJsonContext`, `JsonSerializerDefaults.Web`, enums as strings) —
   for trim safety in the WASM publish — and the same context is inserted into the server's `ConfigureHttpJsonOptions`. A new
   DTO needs a `[JsonSerializable]` entry or it fails at runtime in the browser.
@@ -523,7 +531,8 @@ runtime alive, so that flush completes. **Closing or reloading the tab is differ
 flush on.** So: (1) one `<NavigationLock ConfirmExternalNavigation>` outside the `IsNew` block asks the browser's "Leave
 site?" prompt while a draft has content, or an existing note has unsaved changes or a save in flight (`ConfirmExternal`);
 (2) `wwwroot/js/editor-lifecycle.js` (`attach`/`detach`, loaded in `OnAfterRenderAsync(firstRender)`, detached in
-`DisposeAsync`) calls the `[JSInvokable] FlushPendingAsync` on `visibilitychange → hidden` (tab switch, minimise, mobile app
+`DisposeAsync`; the import is checked against `_disposed` before `attach`, so an editor disposed mid-import releases the module
+instead of leaking the listener) calls the `[JSInvokable] FlushPendingAsync` on `visibilitychange → hidden` (tab switch, minimise, mobile app
 switch, usually just before unload), which cancels both debouncers and saves under the same gate with `Metadata` scope.
 Accepted limitation: a tab closed inside the 800 ms window with the prompt overridden (and mobile Safari, which may not
 prompt) loses those keystrokes. Playwright auto-dismisses `beforeunload`, so a UI test must wait for "All changes saved"
@@ -823,7 +832,8 @@ migrations run against a virgin database exactly as in production; the configure
 static lock, `admin`/`alice`/`bob`); `ApiTestClient` signs in through the real `/login` form (cookies on, redirects off) and reads the
 CSRF token from `/api/session`. Covers auth and antiforgery (401 with no `Location`, 400 `antiforgery`, deleted user / changed
 role → 401 on the next call), the notes, trash, sharing (the permission matrix over HTTP), image and account endpoints, the
-client's `Http*` services over the TestServer `HttpClient` (typed exceptions, 401 → handler, antiforgery retry),
+client's `Http*` services over the TestServer `HttpClient` (typed exceptions, 401 → handler, antiforgery retry, no retry after an identity switch),
+an enumeration of every `/api` route from the endpoint data source (authorization metadata, anonymous 401, antiforgery on every non-GET, no admin routes),
 `ApiErrorMapper`, `LoginUrl`, and `ArchitectureTests` (Client/Contracts/Markdown reference no Core, EF Core, Npgsql or YamlDotNet).
 Core's own `JsonContractTests` round-trips the DTOs through `JNotesJsonContext`.
 
@@ -867,7 +877,8 @@ class). The first opt-in run downloads Chromium (~150 MB, to `~/Library/Caches/m
   button), edit + autosave, the New-Note-right-after-an-edit race, search by body and tag, sharing (Edit then View
   only), trash/restore/purge, a legacy `type: checklist` file, PDF export as an HTTP response, and the drawer on a
   narrow viewport, the render-mode boundary (Administration ↔ the notes UI, a Member refused `/settings`) and My Account / Change
-  Password end to end (`AccountTests`, on a throwaway `carol<token>` user so the shared accounts keep their passwords). **Does not cover** (still checked manually): clipboard image paste, how the PDF looks or what is
+  Password end to end (`AccountTests`, on a throwaway `carol<token>` user so the shared accounts keep their passwords) and a failing
+  session load on boot (`BootFailureTests`: Retry message, then Retry loads the app). **Does not cover** (still checked manually): clipboard image paste, how the PDF looks or what is
   in it (including mermaid in the PDF), legibility in the dark theme, OIDC, auto-tagging, the tab-close prompt, first-load size, typing latency on a very large note.
 
 **Use the standing debug containers, and never remove them.** `docker-compose.debug.yml` (project

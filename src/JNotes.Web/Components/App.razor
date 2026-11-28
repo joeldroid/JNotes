@@ -30,6 +30,10 @@
         <ReconnectModal />
     }
     <script src="@Assets["_content/MudBlazor/MudBlazor.min.js"]"></script>
+    @if (RenderModeForPage == PageRenderModes.WebAssembly)
+    {
+        <script src="@Assets["js/boot-failure.js"]"></script>
+    }
     <script src="@Assets["_framework/blazor.web.js"]"></script>
 </body>
 

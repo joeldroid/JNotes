@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using JNotes.ApiTests.Infrastructure;
 using JNotes.Contracts.Api;
 
@@ -64,6 +65,78 @@ public class NotesApiTests(ApiAppFixture app)
         Assert.Equal(newTitle, fetched.Title);
         Assert.Equal("after", fetched.Body);
         Assert.Equal(["tagged"], fetched.Tags);
+    }
+
+    private string NoteFile(Guid id) => Path.Combine(app.NotesPath, app.Alice.Id.ToString(), $"{id}.md");
+
+    /// <summary>PUTs a hand-written autosave body and asserts a 400 <c>validation</c> that left the note file untouched.</summary>
+    private async Task AssertPutRejectedAsync(Func<Guid, string> bodyFor)
+    {
+        var alice = await AliceAsync();
+        var note = await alice.CreateNoteAsync(Unique("bad-put-"), "original", "keep");
+        var before = await File.ReadAllBytesAsync(NoteFile(note.Id));
+
+        var response = await alice.SendAsync(
+            HttpMethod.Put, $"/api/notes/{note.Id}", new StringContent(bodyFor(note.Id), Encoding.UTF8, "application/json"));
+
+        await ApiTestClient.AssertProblemAsync(HttpStatusCode.BadRequest, ApiErrorCodes.Validation, response);
+        Assert.Equal(before, await File.ReadAllBytesAsync(NoteFile(note.Id)));
+    }
+
+    private static string AutosaveJson(Guid id, string title = "\"t\"", string tags = "[]", string body = "\"b\"", string scope = "\"Metadata\"") =>
+        $$"""{"note":{"id":"{{id}}","title":{{title}},"tags":{{tags}},"createdAt":"2020-01-01T00:00:00Z","updatedAt":"2020-01-01T00:00:00Z","body":{{body}}},"scope":{{scope}}}""";
+
+    [Fact]
+    public Task Put_with_null_tags_is_400_validation() => AssertPutRejectedAsync(id => AutosaveJson(id, tags: "null"));
+
+    [Fact]
+    public Task Put_with_a_null_tag_element_is_400_validation() => AssertPutRejectedAsync(id => AutosaveJson(id, tags: """["a",null]"""));
+
+    [Fact]
+    public Task Put_with_a_null_title_is_400_validation() => AssertPutRejectedAsync(id => AutosaveJson(id, title: "null"));
+
+    [Fact]
+    public Task Put_with_a_null_body_is_400_validation() => AssertPutRejectedAsync(id => AutosaveJson(id, body: "null"));
+
+    [Fact]
+    public Task Put_with_an_undefined_numeric_scope_is_400_validation() => AssertPutRejectedAsync(id => AutosaveJson(id, scope: "99"));
+
+    [Fact]
+    public async Task Put_by_the_owner_cannot_overwrite_CreatedAt()
+    {
+        var alice = await AliceAsync();
+        var created = await alice.CreateNoteAsync(Unique("created-at-"), "body");
+        var before = (await alice.GetNoteAsync(created.Id)).Note;
+
+        var tampered = new Note
+        {
+            Id = before.Id,
+            Title = before.Title,
+            Tags = before.Tags,
+            CreatedAt = new DateTimeOffset(2001, 1, 1, 0, 0, 0, TimeSpan.Zero),
+            UpdatedAt = before.UpdatedAt,
+            Body = "edited",
+        };
+        var saved = await ApiTestClient.ReadAsync<Note>(
+            await alice.SendJsonAsync(HttpMethod.Put, $"/api/notes/{before.Id}", new AutosaveNoteRequest(tampered, NoteSaveScope.Metadata)));
+
+        Assert.Equal(before.CreatedAt, saved.CreatedAt);
+        var after = (await alice.GetNoteAsync(before.Id)).Note;
+        Assert.Equal(before.CreatedAt, after.CreatedAt);
+        Assert.Equal("edited", after.Body);
+    }
+
+    [Fact]
+    public async Task Create_with_a_null_tag_element_is_400_validation()
+    {
+        var alice = await AliceAsync();
+
+        var response = await alice.SendAsync(
+            HttpMethod.Post,
+            "/api/notes",
+            new StringContent("""{"title":"t","tags":["a",null],"body":"b"}""", Encoding.UTF8, "application/json"));
+
+        await ApiTestClient.AssertProblemAsync(HttpStatusCode.BadRequest, ApiErrorCodes.Validation, response);
     }
 
     [Fact]

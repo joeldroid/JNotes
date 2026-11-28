@@ -1,8 +1,13 @@
 using System.Net;
+using System.Text;
 using JNotes.ApiTests.Infrastructure;
 using JNotes.Contracts.Api;
 using JNotes.Core.Data;
 using JNotes.Core.Users;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -120,5 +125,145 @@ public class ApiAuthTests(ApiAppFixture app)
         var response = await client.GetAsync("/api/notes");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    // ---- endpoint enumeration: every /api route, found from the route table so a new one can't skip these checks ----
+
+    private sealed record ApiRoute(string Method, string Template, string Path, RouteEndpoint Endpoint)
+    {
+        public string Display => $"{Method} {Template}";
+
+        public bool IsSession => Method == "GET" && Template == "/api/session";
+    }
+
+    private static List<ApiRoute> ApiRoutes(IServiceProvider services)
+    {
+        var routes = new List<ApiRoute>();
+        foreach (var endpoint in services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>())
+        {
+            var template = new StringBuilder();
+            var path = new StringBuilder();
+            foreach (var segment in endpoint.RoutePattern.PathSegments)
+            {
+                template.Append('/');
+                path.Append('/');
+                foreach (var part in segment.Parts)
+                {
+                    switch (part)
+                    {
+                        case RoutePatternLiteralPart literal:
+                            template.Append(literal.Content);
+                            path.Append(literal.Content);
+                            break;
+                        case RoutePatternParameterPart parameter:
+                            template.Append('{').Append(parameter.Name).Append('}');
+                            path.Append(Guid.NewGuid());
+                            break;
+                    }
+                }
+            }
+
+            if (!template.ToString().StartsWith("/api/", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var methods = endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? ["GET"];
+            routes.AddRange(methods.Select(m => new ApiRoute(m.ToUpperInvariant(), template.ToString(), path.ToString(), endpoint)));
+        }
+
+        return routes;
+    }
+
+    private static StringContent EmptyJson() => new("{}", Encoding.UTF8, "application/json");
+
+    [Fact]
+    public void Api_endpoint_enumeration_finds_the_expected_routes()
+    {
+        var found = ApiRoutes(app.Services).Select(r => r.Display).ToHashSet();
+
+        string[] expected =
+        [
+            "PUT /api/notes/{id}",
+            "DELETE /api/notes/{id}",
+            "DELETE /api/trash/{id}",
+            "PUT /api/account/profile",
+            "PUT /api/notes/{id}/shares/{userId}",
+            "POST /api/images",
+            "GET /api/session",
+        ];
+        foreach (var route in expected)
+        {
+            Assert.Contains(route, found);
+        }
+    }
+
+    [Fact]
+    public void Every_api_endpoint_requires_authorization_except_GET_session()
+    {
+        var routes = ApiRoutes(app.Services);
+
+        foreach (var route in routes)
+        {
+            Assert.True(
+                route.Endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Any(),
+                $"{route.Display} has no authorization metadata.");
+        }
+
+        var anonymous = routes.Where(r => r.Endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null).Select(r => r.Display);
+        Assert.Equal(["GET /api/session"], anonymous);
+    }
+
+    [Fact]
+    public async Task Every_api_endpoint_answers_401_to_an_anonymous_caller_except_GET_session()
+    {
+        using var http = app.CreateClient();
+
+        foreach (var route in ApiRoutes(app.Services).Where(r => !r.IsSession))
+        {
+            var request = new HttpRequestMessage(new HttpMethod(route.Method), route.Path);
+            if (route.Method != "GET")
+            {
+                request.Content = EmptyJson();
+            }
+
+            var response = await http.SendAsync(request);
+
+            Assert.True(response.StatusCode == HttpStatusCode.Unauthorized, $"{route.Display} answered {(int)response.StatusCode}, not 401.");
+            Assert.Null(response.Headers.Location);
+        }
+    }
+
+    [Fact]
+    public async Task Every_non_GET_api_endpoint_requires_the_antiforgery_header()
+    {
+        var alice = await ApiTestClient.SignInAsync(app, app.Alice);
+
+        foreach (var route in ApiRoutes(app.Services).Where(r => r.Method is not ("GET" or "HEAD" or "OPTIONS")))
+        {
+            var response = await alice.SendAsync(new HttpMethod(route.Method), route.Path, EmptyJson(), csrf: false);
+
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.True(response.StatusCode == HttpStatusCode.BadRequest, $"{route.Display} answered {(int)response.StatusCode}: {body}");
+            Assert.True(await ApiTestClient.CodeAsync(response) == ApiErrorCodes.Antiforgery, $"{route.Display} did not answer 'antiforgery': {body}");
+        }
+    }
+
+    [Fact]
+    public void No_api_route_exposes_admin_users_settings_reconcile_rescan_or_cleanup()
+    {
+        string[] forbidden = ["admin", "users", "settings", "reconcile", "rescan", "cleanup"];
+
+        foreach (var route in ApiRoutes(app.Services))
+        {
+            // Literal segments only, so a parameter such as {userId} doesn't trip it.
+            var literals = route.Endpoint.RoutePattern.PathSegments
+                .SelectMany(segment => segment.Parts.OfType<RoutePatternLiteralPart>())
+                .Select(part => part.Content);
+            foreach (var literal in literals)
+            {
+                Assert.DoesNotContain(forbidden, word => literal.Contains(word, StringComparison.OrdinalIgnoreCase));
+            }
+        }
     }
 }

@@ -35,6 +35,11 @@ internal static class NoteEndpoints
                 return ApiResults.Validation("A title is required.");
             }
 
+            if (request.Tags?.Any(t => t is null) == true)
+            {
+                return ApiResults.Validation("Tags must be a list of strings.");
+            }
+
             var note = await service.CreateAsync(request.Title, request.Tags ?? [], request.Body ?? "", cancellationToken);
             return Results.Created($"/api/notes/{note.Id}", note);
         });
@@ -44,6 +49,29 @@ internal static class NoteEndpoints
             if (request.Note is null || request.Note.Id != id)
             {
                 return ApiResults.Validation("The note id doesn't match the URL.");
+            }
+
+            // A JSON null passes System.Text.Json (nullable annotations aren't enforced), and NoteMarkdownSerializer.Serialize
+            // would then throw a NullReferenceException after the access check, answered as a generic 500.
+            // An empty title is fine: existing notes may be "Untitled".
+            if (request.Note.Title is null)
+            {
+                return ApiResults.Validation("A note needs a title (it may be empty).");
+            }
+
+            if (request.Note.Body is null)
+            {
+                return ApiResults.Validation("A note needs a body (it may be empty).");
+            }
+
+            if (request.Note.Tags is null || request.Note.Tags.Any(t => t is null))
+            {
+                return ApiResults.Validation("Tags must be a list of strings.");
+            }
+
+            if (!Enum.IsDefined(request.Scope))
+            {
+                return ApiResults.Validation("Unknown save scope.");
             }
 
             try
