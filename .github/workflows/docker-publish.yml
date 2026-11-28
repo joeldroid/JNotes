@@ -23,7 +23,7 @@ env:
 
 jobs:
   build-test:
-    uses: ./.github/workflows/build-test.yml
+    uses: ./.github/common/build-test.yml
 
   docker:
     name: Build and push image
