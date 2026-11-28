@@ -11,4 +11,6 @@ namespace JNotes.Tests.TestDoubles;
 internal sealed class TestCurrentUserContext : ICurrentUserContext
 {
     public Guid UserId { get; set; }
+
+    public DateTimeOffset? AuthenticatedAt { get; set; }
 }

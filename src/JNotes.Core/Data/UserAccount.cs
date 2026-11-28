@@ -33,4 +33,10 @@ public sealed class UserAccount
     public string? FirstName { get; set; }
 
     public string? LastName { get; set; }
+
+    /// <summary>
+    /// Rotated whenever the password changes; compared against the auth cookie's claim on every request, so
+    /// a password change signs the account out of every older session. Never sent to the browser.
+    /// </summary>
+    public required string SecurityStamp { get; set; }
 }

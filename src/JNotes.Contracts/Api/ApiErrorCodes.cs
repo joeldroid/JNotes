@@ -11,6 +11,7 @@ public static class ApiErrorCodes
     public const string InvalidEmail = "invalid_email";
     public const string InvalidOperation = "invalid_operation";
     public const string IncorrectPassword = "incorrect_password";
+    public const string ReauthRequired = "reauth_required";
     public const string PasswordPolicy = "password_policy";
     public const string Validation = "validation";
     public const string SaveConflict = "save_conflict";

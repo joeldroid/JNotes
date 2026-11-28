@@ -38,6 +38,14 @@ public sealed partial class ApiTestClient
         return client;
     }
 
+    /// <summary>A client carrying a minted auth cookie (see <c>TestAuthCookie</c>) instead of a form sign-in.</summary>
+    public static async Task<ApiTestClient> FromCookieAsync(ApiAppFixture fixture, ApiUser user, string name, string value)
+    {
+        var client = new ApiTestClient(fixture.CreateClientWithCookie(name, value), user);
+        await client.RefreshSessionAsync();
+        return client;
+    }
+
     /// <summary>Posts the real <c>/login</c> form and throws unless the response is a redirect away from it.</summary>
     public static async Task<string> LoginAsync(HttpClient http, string username, string password, string? returnUrl = null)
     {

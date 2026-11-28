@@ -213,7 +213,8 @@
                             <td>
                                 <div class="jn-row-actions">
                                     <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => BeginEditProfile(user)">Edit profile</MudButton>
-                                    <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => BeginResetPassword(user)">Reset password</MudButton>
+                                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="@isSelf" title="@(isSelf ? "Change your own password from My Account" : null)"
+                                               OnClick="() => BeginResetPassword(user)">Reset password</MudButton>
                                     <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error" Disabled="@(isSelf || isLastAdmin)"
                                                OnClick="() => BeginDelete(user)">Delete</MudButton>
                                 </div>
@@ -280,6 +281,7 @@
                 {
                     <MudAlert Severity="Severity.Error" Dense="true">@_resetPasswordError</MudAlert>
                 }
+                <MudText Typo="Typo.body2">This signs @_resetPasswordTarget?.Username out of every session.</MudText>
                 <MudTextField T="string" @bind-Value="_resetPasswordValue" Immediate="true" Label="New password" InputType="InputType.Password"
                               Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudStack>
@@ -597,14 +599,21 @@
 
     private async Task ConfirmResetPasswordAsync()
     {
-        if (_resetPasswordValue.Length < 8)
+        if (_resetPasswordValue.Length < PasswordRules.MinLength)
         {
-            _resetPasswordError = "Password must be at least 8 characters.";
+            _resetPasswordError = $"Password must be at least {PasswordRules.MinLength} characters.";
             return;
         }
 
-        await UserRepository.SetPasswordAsync(_resetPasswordTarget!.Id, _resetPasswordValue);
-        _resetPasswordTarget = null;
+        try
+        {
+            await UserManagementService.ResetPasswordAsync(_resetPasswordTarget!.Id, CurrentUser.UserId, _resetPasswordValue);
+            _resetPasswordTarget = null;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or PasswordPolicyException)
+        {
+            _resetPasswordError = ex.Message;
+        }
     }
 
     private void BeginDelete(UserAccount user)

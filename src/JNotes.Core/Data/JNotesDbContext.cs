@@ -67,6 +67,7 @@ public sealed class JNotesDbContext(DbContextOptions<JNotesDbContext> options) :
             // plus a smaller index, not a requirement (unlike under SQLite/EF Core's default behaviour).
             entity.HasIndex(e => e.Email).IsUnique().HasFilter("\"Email\" IS NOT NULL");
             entity.HasIndex(e => e.OidcSubject).IsUnique().HasFilter("\"OidcSubject\" IS NOT NULL");
+            entity.Property(e => e.SecurityStamp).HasMaxLength(64).IsRequired();
         });
 
         modelBuilder.Entity<UserSetting>(entity =>

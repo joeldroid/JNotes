@@ -5,6 +5,7 @@
 @using Microsoft.AspNetCore.Authentication
 @using Microsoft.AspNetCore.Authentication.Cookies
 @inject IUserRepository UserRepository
+@inject TimeProvider TimeProvider
 @inject NavigationManager Navigation
 
 <PageTitle>Set up JNotes</PageTitle>
@@ -115,7 +116,7 @@
             return;
         }
 
-        var principal = ClaimsPrincipalFactory.Create(admin, CookieAuthenticationDefaults.AuthenticationScheme);
+        var principal = ClaimsPrincipalFactory.Create(admin, CookieAuthenticationDefaults.AuthenticationScheme, TimeProvider.GetUtcNow());
         await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal,
             new AuthenticationProperties { IsPersistent = true });
 

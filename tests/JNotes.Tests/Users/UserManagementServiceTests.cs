@@ -48,6 +48,55 @@ public class UserManagementServiceTests : IAsyncLifetime
         }
     }
 
+    [Fact]
+    public async Task ResetPasswordAsync_sets_the_password_and_rotates_the_target_stamp()
+    {
+        var admin = await _userRepository.CreateUserAsync("admin", UserRole.Admin, null, "password123");
+        var target = await _userRepository.CreateUserAsync("target", UserRole.Member, null, "password123");
+
+        await _userManagementService.ResetPasswordAsync(target.Id, admin.Id, "a-reset-password");
+
+        Assert.NotNull(await _userRepository.VerifyPasswordAsync("target", "a-reset-password"));
+        Assert.Null(await _userRepository.VerifyPasswordAsync("target", "password123"));
+        Assert.NotEqual(target.SecurityStamp, (await _userRepository.GetUserByIdAsync(target.Id))!.SecurityStamp);
+        Assert.Equal(admin.SecurityStamp, (await _userRepository.GetUserByIdAsync(admin.Id))!.SecurityStamp);
+    }
+
+    [Fact]
+    public async Task ResetPasswordAsync_refuses_a_member()
+    {
+        var member = await _userRepository.CreateUserAsync("member", UserRole.Member, null, "password123");
+        var target = await _userRepository.CreateUserAsync("target", UserRole.Member, null, "password123");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => _userManagementService.ResetPasswordAsync(target.Id, member.Id, "a-reset-password"));
+
+        Assert.NotNull(await _userRepository.VerifyPasswordAsync("target", "password123"));
+    }
+
+    [Fact]
+    public async Task ResetPasswordAsync_refuses_your_own_account()
+    {
+        var admin = await _userRepository.CreateUserAsync("admin", UserRole.Admin, null, "password123");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => _userManagementService.ResetPasswordAsync(admin.Id, admin.Id, "a-reset-password"));
+
+        Assert.NotNull(await _userRepository.VerifyPasswordAsync("admin", "password123"));
+    }
+
+    [Fact]
+    public async Task ResetPasswordAsync_refuses_a_short_password()
+    {
+        var admin = await _userRepository.CreateUserAsync("admin", UserRole.Admin, null, "password123");
+        var target = await _userRepository.CreateUserAsync("target", UserRole.Member, null, "password123");
+
+        await Assert.ThrowsAsync<PasswordPolicyException>(
+            () => _userManagementService.ResetPasswordAsync(target.Id, admin.Id, new string('x', PasswordRules.MinLength - 1)));
+
+        Assert.NotNull(await _userRepository.VerifyPasswordAsync("target", "password123"));
+    }
+
     private static Note NewNote() => new()
     {
         Id = Guid.NewGuid(),

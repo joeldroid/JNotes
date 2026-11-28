@@ -6,6 +6,7 @@
 @using Microsoft.AspNetCore.Authentication.Cookies
 @using Microsoft.Extensions.Options
 @inject IUserRepository UserRepository
+@inject TimeProvider TimeProvider
 @inject ISettingsService SettingsService
 @inject IOptions<OidcOptions> OidcOptionsAccessor
 @inject NavigationManager Navigation
@@ -100,7 +101,7 @@
             return;
         }
 
-        var principal = ClaimsPrincipalFactory.Create(user, CookieAuthenticationDefaults.AuthenticationScheme);
+        var principal = ClaimsPrincipalFactory.Create(user, CookieAuthenticationDefaults.AuthenticationScheme, TimeProvider.GetUtcNow());
         await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal,
             new AuthenticationProperties { IsPersistent = true });
 

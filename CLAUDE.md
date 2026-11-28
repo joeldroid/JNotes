@@ -147,6 +147,12 @@ query string or fragment such as `/?q=zz` (`LoginUrl.For`). Pages swallow the sa
 action is a request the validator sees, and `/settings` authorizes on the server anyway. The sidebar's Recent refresh
 swallows that same 401 silently (the redirect is already under way); other failures log a warning. Either server-side
 mechanism invalidating sends `Routes.razor`'s `AuthorizeRouteView.NotAuthorized` to `/login` (`RedirectToLogin`).
+Both server mechanisms also compare a per-account **security stamp**: `Users.SecurityStamp` (32 hex chars, CSPRNG), carried in the
+`jnotes:security_stamp` claim and compared in constant time by `ClaimsPrincipalFactory.IsCurrent` — folded into the existing
+per-request `Users` row read, so it adds no query. `IUserRepository.SetPasswordAsync` rotates it, so any password change signs out
+every session; the self-service endpoint then re-issues the caller's own cookie (`SessionCookie.ReissueAsync`) so that session
+survives. Cookies without the claim are rejected (everyone signed in once more after the upgrade). It is **not** rotated on an OIDC
+link or a profile edit; a role change is caught by the role claim.
 
 **Render-mode split — one global router per page load, the mode chosen per request.** `App.razor` asks
 `PageRenderModes.ForPath(HttpContext.Request.Path)` (`Components/PageRenderModes.cs`, the one table):
@@ -240,7 +246,7 @@ would, so every access check is unchanged and **the client is untrusted**.
 - **Errors:** `ApiExceptionFilter` (outermost, so it also covers the antiforgery filter) maps domain exceptions through
   `ApiErrorMapper` to an `ApiProblem` with a stable `code` (`ApiErrorCodes`: `note_not_found`, `note_access_denied`,
   `unsupported_image`, `image_too_large`, `duplicate_email`, `invalid_email`, `invalid_operation`, `incorrect_password`,
-  `password_policy`, `validation`, `save_conflict`, `antiforgery`, `account_not_found`, `server_error`); anything else is logged at
+  `password_policy`, `reauth_required`, `validation`, `save_conflict`, `antiforgery`, `account_not_found`, `server_error`); anything else is logged at
   Error and answered with a generic 500 (the exception message may carry internals). `JNotesApiClient` turns each code back
   into the same exception Core throws (`NoteNotFoundException`, `DuplicateEmailException`, …; `save_conflict` →
   `IOException`; the rest → `ApiException(status, code, detail)`), which is why page code didn't change. A 401 invokes
@@ -309,14 +315,18 @@ would, so every access check is unchanged and **the client is untrusted**.
   state) calls `IAccountService.ChangeMyPasswordAsync(current, new)` (`POST /api/account/password`). **The rules live in Core's
   `AccountService`**, because they became HTTP-reachable: `PasswordRules.MinLength` (8; the page still checks it, and the
   mismatch, up front only for a quicker message → `PasswordPolicyException` otherwise), and, when the account has a password,
-  `IUserRepository.VerifyPasswordAsync(username, current)` (→ `IncorrectPasswordException`), then the same `SetPasswordAsync` the admin's
-  reset-password dialog uses — the admin path
-  deliberately skips this check, since knowing the current password isn't and shouldn't be a
-  precondition for an admin resetting someone else's. An OIDC-only account (no `PasswordHash` yet, `MyAccount.HasPassword`
-  false)
-  skips the current-password field entirely, since there's nothing to verify against — this is then
-  "set a password" rather than "change" one. My Account's "Change password" button is just a
-  link to this page.
+  `IUserRepository.VerifyPasswordAsync(username, current)` (→ `IncorrectPasswordException`), then `SetPasswordAsync`, which rotates the
+  security stamp; the endpoint re-issues the caller's cookie, so other sessions end and this one stays.
+  An OIDC-only account (no `PasswordHash` yet, `MyAccount.HasPassword` false) has nothing to verify, so it
+  skips the current-password field — this is "set a password" rather than "change" one — but instead needs a **recent real sign-in**:
+  `RecentAuthentication.IsFresh` (10 minutes) over the `jnotes:auth_time` claim (the IdP's `auth_time` clamped to now, or the callback time
+  when absent; password logins stamp the sign-in time), else `ReauthenticationRequiredException` → 403 `reauth_required`;
+  `MyAccount.MustReauthenticateToSetPassword` lets the page show "Sign in again" up front. That link goes to
+  `/login/oidc?reauth=true&returnUrl=…`, which challenges with `prompt=login&max_age=0` (and redirects to `/login` when OIDC isn't
+  configured). `SessionCookie.ReissueAsync` carries the original `auth_time` over, so a re-issue never refreshes freshness.
+  The admin reset goes through `IUserManagementService.ResetPasswordAsync(target, requester, new)` (admin-only, not your own account,
+  `PasswordRules.MinLength`; signs the target out everywhere), and the Reset button is disabled on the admin's own row — an admin
+  changes their own password from My Account. My Account's "Change password" button is just a link to this page.
 - **Personal account settings and administration are separate pages, split by route, role and render mode.**
   `Account.razor` (`/account`, `[Authorize]`, "My Account") holds your own name, email, save-profile and
   a link to change your password; it lives in `JNotes.Client/Pages/` and **runs in WebAssembly** like `ChangePassword.razor`;

@@ -16,6 +16,7 @@ namespace JNotes.Web.Auth;
 internal sealed class AuthenticatedCurrentUserContext : ICurrentUserContext
 {
     private readonly Guid? _userId;
+    private readonly DateTimeOffset? _authenticatedAt;
 
     public AuthenticatedCurrentUserContext(IHttpContextAccessor httpContextAccessor)
     {
@@ -30,7 +31,10 @@ internal sealed class AuthenticatedCurrentUserContext : ICurrentUserContext
         // user without being behind [Authorize] would hit this.
         var claim = httpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         _userId = Guid.TryParse(claim, out var id) ? id : null;
+        _authenticatedAt = ClaimsPrincipalFactory.GetAuthenticatedAt(httpContext.User);
     }
+
+    public DateTimeOffset? AuthenticatedAt => _authenticatedAt;
 
     public Guid UserId => _userId
         ?? throw new InvalidOperationException("Current user is not authenticated — this page must be behind [Authorize].");

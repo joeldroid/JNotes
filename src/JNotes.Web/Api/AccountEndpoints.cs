@@ -1,4 +1,6 @@
 using JNotes.Contracts.Api;
+using JNotes.Core.Users;
+using JNotes.Web.Auth;
 
 namespace JNotes.Web.Api;
 
@@ -24,9 +26,11 @@ internal static class AccountEndpoints
             }
         });
 
-        api.MapPost("/account/password", async (ChangePasswordRequest request, IAccountService account, CancellationToken cancellationToken) =>
+        api.MapPost("/account/password", async (ChangePasswordRequest request, IAccountService account, IUserRepository users, TimeProvider time, HttpContext context, CancellationToken cancellationToken) =>
         {
             await account.ChangeMyPasswordAsync(request.CurrentPassword, request.NewPassword, cancellationToken);
+            // The new password rotated the security stamp, which signs out every session; re-issue this one's cookie.
+            await SessionCookie.ReissueAsync(context, users, time, cancellationToken);
             return Results.NoContent();
         });
 

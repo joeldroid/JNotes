@@ -103,12 +103,22 @@ public sealed class ApiAppFixture : IAsyncLifetime
     }
 
     /// <summary>Creates an account with a random password (this also flips the <c>/setup</c> gate, so no restart is needed).</summary>
-    public async Task<ApiUser> CreateUserAsync(string username, UserRole role, string? email = null)
+    public async Task<ApiUser> CreateUserAsync(string username, UserRole role, string? email = null, string? password = null)
     {
-        var password = Convert.ToBase64String(RandomNumberGenerator.GetBytes(18));
+        password ??= Convert.ToBase64String(RandomNumberGenerator.GetBytes(18));
         await using var scope = Services.CreateAsyncScope();
         var account = await scope.ServiceProvider.GetRequiredService<IUserRepository>().CreateUserAsync(username, role, email, password);
         return new ApiUser(account.Id, username, password);
+    }
+
+    /// <summary>An account with an email and no password, as an admin pre-creates one for OIDC.</summary>
+    public async Task<ApiUser> CreateOidcOnlyUserAsync()
+    {
+        var username = "o" + Guid.NewGuid().ToString("N")[..12];
+        await using var scope = Services.CreateAsyncScope();
+        var account = await scope.ServiceProvider.GetRequiredService<IUserRepository>()
+            .CreateUserAsync(username, UserRole.Member, $"{Guid.NewGuid():N}@example.com", password: null);
+        return new ApiUser(account.Id, username, "");
     }
 
     /// <summary>A throwaway account with a unique name.</summary>
@@ -120,6 +130,15 @@ public sealed class ApiAppFixture : IAsyncLifetime
     {
         // Each handler wraps the next, so the cookie jar goes last: it sits closest to the server and sees the final request.
         DelegatingHandler[] chain = [.. handlers, new CookieHandler()];
+        return _factory!.CreateDefaultClient(new Uri("http://localhost/"), chain);
+    }
+
+    /// <summary>A client whose cookie jar already holds the given auth cookie (no sign-in through the form).</summary>
+    public HttpClient CreateClientWithCookie(string name, string value, params DelegatingHandler[] handlers)
+    {
+        var jar = new CookieHandler();
+        jar.Add(new Uri("http://localhost/"), new System.Net.Cookie(name, value, "/", "localhost"));
+        DelegatingHandler[] chain = [.. handlers, jar];
         return _factory!.CreateDefaultClient(new Uri("http://localhost/"), chain);
     }
 

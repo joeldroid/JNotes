@@ -35,6 +35,7 @@
   <ItemGroup>
     <!-- One shared source file rather than a copy or a reference to the other test project. -->
     <Compile Include="..\JNotes.Tests\Infrastructure\TestPostgresDatabase.cs" Link="Infrastructure\TestPostgresDatabase.cs" />
+    <Compile Include="..\JNotes.ApiTests\Infrastructure\TestAuthCookie.cs" Link="Infrastructure\TestAuthCookie.cs" />
   </ItemGroup>
 
   <ItemGroup>

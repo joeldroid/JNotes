@@ -158,6 +158,7 @@ public sealed class JNotesApiClient(HttpClient http, ClientSession session, IUna
             ApiErrorCodes.InvalidEmail => new InvalidEmailException(email ?? ""),
             ApiErrorCodes.InvalidOperation => new InvalidOperationException(detail),
             ApiErrorCodes.IncorrectPassword => new IncorrectPasswordException(),
+            ApiErrorCodes.ReauthRequired => new ReauthenticationRequiredException(),
             ApiErrorCodes.PasswordPolicy => new PasswordPolicyException(detail ?? "That password isn't allowed."),
             ApiErrorCodes.SaveConflict => new IOException(detail),
             _ => new ApiException(status, problem?.Code, detail),

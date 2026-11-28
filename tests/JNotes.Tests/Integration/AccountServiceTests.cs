@@ -111,13 +111,68 @@ public class AccountServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ChangeMyPasswordAsync_sets_a_password_on_an_oidc_only_account_without_a_current_one()
+    public async Task ChangeMyPasswordAsync_sets_a_password_on_an_oidc_only_account_without_a_current_one_after_a_recent_sign_in()
     {
         await CreateAsync("oidc-only", UserRole.Member, "oidc@example.com", password: null);
+        _fixture.SetAuthenticatedAt(_fixture.Clock.GetUtcNow());
 
         await Account.ChangeMyPasswordAsync(null, "first-password");
 
         Assert.NotNull(await Users.VerifyPasswordAsync("oidc-only", "first-password"));
+    }
+
+    [Fact]
+    public async Task ChangeMyPasswordAsync_refuses_an_oidc_only_account_without_a_recent_sign_in()
+    {
+        await CreateAsync("oidc-stale", UserRole.Member, "stale@example.com", password: null);
+
+        _fixture.SetAuthenticatedAt(null);
+        await Assert.ThrowsAsync<ReauthenticationRequiredException>(() => Account.ChangeMyPasswordAsync(null, "first-password"));
+
+        _fixture.SetAuthenticatedAt(_fixture.Clock.GetUtcNow());
+        _fixture.Clock.Advance(TimeSpan.FromMinutes(11));
+        await Assert.ThrowsAsync<ReauthenticationRequiredException>(() => Account.ChangeMyPasswordAsync(null, "first-password"));
+
+        Assert.False((await Account.GetMyAccountAsync())!.HasPassword);
+        Assert.Null(await Users.VerifyPasswordAsync("oidc-stale", "first-password"));
+    }
+
+    [Fact]
+    public async Task ChangeMyPasswordAsync_ignores_sign_in_age_when_a_password_exists()
+    {
+        await CreateAsync("old-signin", UserRole.Member, null, "password123");
+        _fixture.SetAuthenticatedAt(_fixture.Clock.GetUtcNow().AddDays(-3));
+
+        await Account.ChangeMyPasswordAsync("password123", "a-new-password");
+
+        Assert.NotNull(await Users.VerifyPasswordAsync("old-signin", "a-new-password"));
+    }
+
+    [Fact]
+    public async Task ChangeMyPasswordAsync_rotates_the_security_stamp()
+    {
+        var id = await CreateAsync("rotator", UserRole.Member, null, "password123");
+        var before = (await Users.GetUserByIdAsync(id))!.SecurityStamp;
+
+        await Account.ChangeMyPasswordAsync("password123", "a-new-password");
+
+        Assert.NotEqual(before, (await Users.GetUserByIdAsync(id))!.SecurityStamp);
+    }
+
+    [Fact]
+    public async Task GetMyAccountAsync_reports_MustReauthenticateToSetPassword()
+    {
+        await CreateAsync("must-reauth", UserRole.Member, "m@example.com", password: null);
+
+        _fixture.SetAuthenticatedAt(_fixture.Clock.GetUtcNow().AddHours(-1));
+        Assert.True((await Account.GetMyAccountAsync())!.MustReauthenticateToSetPassword);
+
+        _fixture.SetAuthenticatedAt(_fixture.Clock.GetUtcNow());
+        Assert.False((await Account.GetMyAccountAsync())!.MustReauthenticateToSetPassword);
+
+        await CreateAsync("has-pw", UserRole.Member, null, "password123");
+        _fixture.SetAuthenticatedAt(null);
+        Assert.False((await Account.GetMyAccountAsync())!.MustReauthenticateToSetPassword);
     }
 
     [Fact]

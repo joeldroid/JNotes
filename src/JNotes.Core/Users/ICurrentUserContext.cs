@@ -20,4 +20,7 @@ namespace JNotes.Core.Users;
 public interface ICurrentUserContext
 {
     Guid UserId { get; }
+
+    /// <summary>When the user last actively signed in; for an OIDC sign-in, the IdP's <c>auth_time</c>. Null if unknown.</summary>
+    DateTimeOffset? AuthenticatedAt { get; }
 }

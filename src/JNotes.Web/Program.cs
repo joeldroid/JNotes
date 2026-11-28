@@ -240,10 +240,24 @@ app.MapRazorComponents<App>()
     .AddAdditionalAssemblies(typeof(JNotes.Client.Routes).Assembly);
 app.MapJNotesApi();
 
-app.MapGet("/login/oidc", (string? returnUrl) =>
-    Results.Challenge(
-        new AuthenticationProperties { RedirectUri = LocalUrl.OrHome(returnUrl) },
-        [OpenIdConnectDefaults.AuthenticationScheme]))
+app.MapGet("/login/oidc", (string? returnUrl, bool? reauth) =>
+    {
+        // The OIDC scheme exists only when configured; challenging it otherwise would throw.
+        if (!oidcConfigured)
+        {
+            return Results.Redirect("/login");
+        }
+
+        var properties = new OpenIdConnectChallengeProperties { RedirectUri = LocalUrl.OrHome(returnUrl) };
+        if (reauth == true)
+        {
+            // Force a real re-prompt (used before an OIDC-only account sets its first password).
+            properties.Prompt = "login";
+            properties.MaxAge = TimeSpan.Zero;
+        }
+
+        return Results.Challenge(properties, [OpenIdConnectDefaults.AuthenticationScheme]);
+    })
     .AllowAnonymous();
 
 // Serves an uploaded image from the *caller's own* images folder, so another user's file name is

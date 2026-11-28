@@ -10,6 +10,17 @@ no "restore" button yet — put the folder back and re-create the account by han
 **Each user needs a password, an email (for OIDC), or both** — set when they're created. There's
 no self-service password reset or invite email (JNotes has no mail-sending capability); an admin
 sets or resets a password directly, and anyone can change their own from **My Account** (click your name in the header).
+An admin can't reset their own password from Administration (the button is disabled on their own row); they change it from My Account like everyone else.
+
+**If an admin forgets their password:**
+
+- *Another admin exists:* that admin resets it from **Administration**.
+- *Only one admin, but they can still get in some other way* (a browser that is still signed in, or an OIDC sign-in if
+  OIDC is configured and the account is linked): add a second user with the **Admin** role under Administration, sign in as
+  that user, and reset the first admin's password from there.
+- *Only one admin, signed out, and no OIDC:* there is no recovery path in the application, because JNotes has no
+  password-reset email and no command-line reset. The only way back in is editing the PostgreSQL database directly, which is
+  not documented or supported. Keep a second admin account as a standing fallback.
 
 **OIDC** is optional and configured with the `OIDC_AUTHORITY`/`OIDC_CLIENT_ID`/`OIDC_CLIENT_SECRET`
 env vars (see [Configuration](configuration.md)) — once set, a "Sign in with …" button appears on the login page.
@@ -28,6 +39,12 @@ endpoints for user management or settings, those exist only on the Administratio
 The account is re-checked on **every** API request, so deleting a user or changing their role takes effect on that person's next
 action in an open tab, which is then sent to the login page. The redirect carries the page you were on as `returnUrl` (an
 absolute path on this site, with its query string), except from the home page, which gives a plain `/login`. (Administration, an open server connection, re-checks on a timer.)
+Changing a password signs out every other session of that account, and keeps the one you changed it from. An admin resetting a
+user's password signs that user out everywhere. A user who has only OIDC (no password yet) and wants to set a first password is first sent
+back to the identity provider to sign in again (a sign-in within the last 10 minutes is required), so a stolen session cookie can't be turned
+into a permanent password. This relies on the provider honouring the re-prompt JNotes requests (`prompt=login`, `max_age=0`) or sending an
+accurate `auth_time`; a provider that sends neither counts a silent single-sign-on round trip as fresh. After upgrading to the version that
+introduced this, every existing session is invalid once, so everyone signs in again.
 There is no rate limiting on password attempts at `/login` or on the current-password check when changing your own password;
 put a rate-limiting reverse proxy in front if the instance is reachable from the internet.
 
