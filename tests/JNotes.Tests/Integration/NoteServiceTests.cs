@@ -151,7 +151,8 @@ public class NoteServiceTests : IAsyncLifetime
         if (scope == NoteSaveScope.Metadata)
         {
             var summary = Assert.Single(await _fixture.NoteService.ListAsync(new NoteSearchQuery()));
-            Assert.Equal(storedCreatedAt, summary.CreatedAt);
+            // The index is PostgreSQL timestamptz (microseconds); the file keeps 100 ns ticks (Linux clocks use them).
+            Assert.Equal(JNotes.Core.Indexing.IndexTimestamp.ToIndexResolution(storedCreatedAt), summary.CreatedAt);
         }
     }
 
