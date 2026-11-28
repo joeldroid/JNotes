@@ -29,4 +29,12 @@ public interface IUserManagementService
     /// </exception>
     /// <exception cref="DuplicateEmailException"><paramref name="email"/> is already in use by a different account.</exception>
     Task UpdateProfileAsync(Guid targetUserId, Guid requestingUserId, string? firstName, string? lastName, string? email, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// An admin sets <paramref name="targetUserId"/>'s password without knowing the old one. This signs the target
+    /// out of every session (the security stamp rotates). An admin changes their own password from My Account instead.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The requester isn't an Admin, or targets their own account.</exception>
+    /// <exception cref="PasswordPolicyException">The new password is shorter than <see cref="PasswordRules.MinLength"/>.</exception>
+    Task ResetPasswordAsync(Guid targetUserId, Guid requestingUserId, string newPassword, CancellationToken cancellationToken = default);
 }

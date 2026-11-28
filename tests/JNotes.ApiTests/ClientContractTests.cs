@@ -57,7 +57,11 @@ public class ClientContractTests(ApiAppFixture app)
     private async Task<Client> ClientForAsync(ApiUser user, params DelegatingHandler[] handlers)
     {
         // Sign in through the real form, then build the browser services over the very same cookie-carrying HttpClient.
-        var signedIn = await ApiTestClient.SignInAsync(app, user, handlers);
+        return await ClientForAsync(await ApiTestClient.SignInAsync(app, user, handlers));
+    }
+
+    private static async Task<Client> ClientForAsync(ApiTestClient signedIn)
+    {
         var session = new ClientSession(signedIn.Http);
         await session.LoadAsync();
         var unauthorized = new RecordingUnauthorizedHandler();
@@ -194,6 +198,18 @@ public class ClientContractTests(ApiAppFixture app)
         var member = await app.CreateThrowawayUserAsync(UserRole.Member, Guid.NewGuid().ToString("N") + "@example.com");
         var memberClient = await ClientForAsync(member);
         await Assert.ThrowsAsync<InvalidOperationException>(() => memberClient.Account.UpdateMyProfileAsync(null, null, null));
+    }
+
+    [Fact]
+    public async Task Setting_a_first_password_without_a_recent_sign_in_throws_ReauthenticationRequiredException()
+    {
+        var user = await app.CreateOidcOnlyUserAsync();
+        var (name, value) = await Tests.Infrastructure.TestAuthCookie.ForUserAsync(app.Services, user.Id, DateTimeOffset.UtcNow.AddHours(-1));
+        var client = await ClientForAsync(await ApiTestClient.FromCookieAsync(app, user, name, value));
+
+        var me = await client.Account.GetMyAccountAsync();
+        Assert.True(me!.MustReauthenticateToSetPassword);
+        await Assert.ThrowsAsync<ReauthenticationRequiredException>(() => client.Account.ChangeMyPasswordAsync(null, "a-long-new-password"));
     }
 
     [Fact]

@@ -4,7 +4,8 @@ namespace JNotes.Core.Users;
 public sealed class AccountService(
     ICurrentUserContext currentUser,
     IUserRepository userRepository,
-    IUserManagementService userManagement) : IAccountService
+    IUserManagementService userManagement,
+    TimeProvider timeProvider) : IAccountService
 {
     public async Task<MyAccount?> GetMyAccountAsync(CancellationToken cancellationToken = default)
     {
@@ -23,7 +24,8 @@ public sealed class AccountService(
             user.Role == Data.UserRole.Admin,
             user.PasswordHash is not null,
             user.FirstName is { Length: > 0 } firstName ? firstName : user.Username,
-            UserInitials.Compute(user.FirstName, user.LastName, user.Username));
+            UserInitials.Compute(user.FirstName, user.LastName, user.Username),
+            user.PasswordHash is null && !IsRecentlyAuthenticated());
     }
 
     public Task UpdateMyProfileAsync(string? firstName, string? lastName, string? email, CancellationToken cancellationToken = default)
@@ -43,14 +45,24 @@ public sealed class AccountService(
         var user = await userRepository.GetUserByIdAsync(me, cancellationToken)
             ?? throw new InvalidOperationException("Your account no longer exists.");
 
-        // An OIDC-only account has no current password to check — this is then "set a password" rather
-        // than "change" one, same as the admin's reset-password flow.
-        if (user.PasswordHash is not null
-            && await userRepository.VerifyPasswordAsync(user.Username, currentPassword ?? "", cancellationToken) is null)
+        if (user.PasswordHash is null)
+        {
+            // An OIDC-only account has no current password to check — this is then "set a password" rather
+            // than "change" one. Without a current password to prove, require a recent real sign-in, so a
+            // leaked long-lived cookie can't be turned into a permanent password.
+            if (!IsRecentlyAuthenticated())
+            {
+                throw new ReauthenticationRequiredException();
+            }
+        }
+        else if (await userRepository.VerifyPasswordAsync(user.Username, currentPassword ?? "", cancellationToken) is null)
         {
             throw new IncorrectPasswordException();
         }
 
         await userRepository.SetPasswordAsync(me, newPassword, cancellationToken);
     }
+
+    private bool IsRecentlyAuthenticated() =>
+        RecentAuthentication.IsFresh(currentUser.AuthenticatedAt, timeProvider.GetUtcNow());
 }

@@ -10,4 +10,5 @@ public sealed record MyAccount(
     bool IsAdmin,
     bool HasPassword,
     string DisplayName,
-    string Initials);
+    string Initials,
+    bool MustReauthenticateToSetPassword);

@@ -59,6 +59,7 @@ public sealed class EfUserRepository : IUserRepository
             CreatedAt = DateTimeOffset.UtcNow,
             Role = role,
             Email = email,
+            SecurityStamp = SecurityStamp.New(),
         };
         user.PasswordHash = password is null ? null : _passwordHasher.HashPassword(user, password);
 
@@ -154,6 +155,7 @@ public sealed class EfUserRepository : IUserRepository
         }
 
         user.PasswordHash = _passwordHasher.HashPassword(user, newPassword);
+        user.SecurityStamp = SecurityStamp.New();
         await db.SaveChangesAsync(cancellationToken);
     }
 

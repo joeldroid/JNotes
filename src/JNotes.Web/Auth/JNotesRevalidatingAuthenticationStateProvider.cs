@@ -9,7 +9,7 @@ namespace JNotes.Web.Auth;
 /// Catches the one gap <see cref="CookiePrincipalValidator"/> can't: that validator only runs when
 /// the cookie middleware handles an actual HTTP request (circuit connect, full reload, SignalR
 /// reconnect) — it never fires again for the rest of an already-open circuit sitting on a live
-/// SignalR connection with no further requests to hang a check on. A user deleted or demoted while
+/// SignalR connection with no further requests to hang a check on. A user deleted, demoted or given a new password while
 /// they have a note open in a live tab would otherwise stay "signed in" for that circuit
 /// indefinitely. This is Blazor Server's purpose-built answer: it runs on its own timer *inside*
 /// the circuit. Returning false here makes the framework treat the circuit as unauthenticated,
@@ -36,13 +36,9 @@ internal sealed class JNotesRevalidatingAuthenticationStateProvider(
         }
 
         var user = await userRepository.GetUserByIdAsync(userId, cancellationToken);
-        if (user is null)
-        {
-            return false; // deleted since this circuit was opened
-        }
 
-        // Also catches a role change (promotion/demotion) mid-session, not just deletion.
-        var roleClaim = authenticationState.User.FindFirst(ClaimTypes.Role)?.Value;
-        return roleClaim == user.Role.ToString();
+        // False when the user was deleted, had their role changed or their password changed (security
+        // stamp) since this circuit was opened.
+        return ClaimsPrincipalFactory.IsCurrent(authenticationState.User, user);
     }
 }

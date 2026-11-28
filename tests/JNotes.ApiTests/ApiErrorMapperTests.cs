@@ -14,6 +14,7 @@ public class ApiErrorMapperTests
         { new DuplicateEmailException("a@b.c"), 409, ApiErrorCodes.DuplicateEmail },
         { new InvalidEmailException("nope"), 400, ApiErrorCodes.InvalidEmail },
         { new IncorrectPasswordException(), 400, ApiErrorCodes.IncorrectPassword },
+        { new ReauthenticationRequiredException(), 403, ApiErrorCodes.ReauthRequired },
         { new PasswordPolicyException("too short"), 400, ApiErrorCodes.PasswordPolicy },
     };
 

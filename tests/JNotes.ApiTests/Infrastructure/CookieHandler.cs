@@ -10,6 +10,8 @@ internal sealed class CookieHandler : DelegatingHandler
 {
     private readonly CookieContainer _cookies = new();
 
+    public void Add(Uri uri, Cookie cookie) => _cookies.Add(uri, cookie);
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var uri = request.RequestUri!;

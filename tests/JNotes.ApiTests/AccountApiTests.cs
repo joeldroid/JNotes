@@ -2,6 +2,9 @@ using System.Net;
 using JNotes.ApiTests.Infrastructure;
 using JNotes.Contracts.Api;
 using JNotes.Core.Data;
+using JNotes.Core.Users;
+using JNotes.Tests.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace JNotes.ApiTests;
 
@@ -72,6 +75,41 @@ public class AccountApiTests(ApiAppFixture app)
 
         var duplicate = await client.SendJsonAsync(HttpMethod.Put, "/api/account/profile", new UpdateProfileRequest(null, null, taken));
         await ApiTestClient.AssertProblemAsync(HttpStatusCode.Conflict, ApiErrorCodes.DuplicateEmail, duplicate);
+    }
+
+    [Fact]
+    public async Task An_oidc_only_account_without_a_recent_sign_in_gets_403_reauth_required()
+    {
+        var user = await app.CreateOidcOnlyUserAsync();
+        var (name, value) = await TestAuthCookie.ForUserAsync(app.Services, user.Id, DateTimeOffset.UtcNow.AddHours(-1));
+        var client = await ApiTestClient.FromCookieAsync(app, user, name, value);
+
+        var me = await ApiTestClient.ReadAsync<MyAccount>(await client.GetAsync("/api/account"));
+        Assert.False(me.HasPassword);
+        Assert.True(me.MustReauthenticateToSetPassword);
+
+        var response = await client.SendJsonAsync(HttpMethod.Post, "/api/account/password", new ChangePasswordRequest(null, "a-long-new-password"));
+        await ApiTestClient.AssertProblemAsync(HttpStatusCode.Forbidden, ApiErrorCodes.ReauthRequired, response);
+
+        await using var scope = app.Services.CreateAsyncScope();
+        var repository = scope.ServiceProvider.GetRequiredService<IUserRepository>();
+        Assert.Null(await repository.VerifyPasswordAsync(user.Username, "a-long-new-password"));
+    }
+
+    [Fact]
+    public async Task An_oidc_only_account_that_signed_in_recently_may_set_a_first_password()
+    {
+        var user = await app.CreateOidcOnlyUserAsync();
+        var (name, value) = await TestAuthCookie.ForUserAsync(app.Services, user.Id, DateTimeOffset.UtcNow);
+        var client = await ApiTestClient.FromCookieAsync(app, user, name, value);
+
+        var response = await client.SendJsonAsync(HttpMethod.Post, "/api/account/password", new ChangePasswordRequest(null, "a-long-new-password"));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var me = await ApiTestClient.ReadAsync<MyAccount>(await client.GetAsync("/api/account"));
+        Assert.True(me.HasPassword);
+        using var http = app.CreateClient();
+        await ApiTestClient.LoginAsync(http, user.Username, "a-long-new-password");
     }
 
     [Fact]

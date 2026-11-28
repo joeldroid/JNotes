@@ -105,6 +105,9 @@ internal sealed class CoreServicesFixture : IAsyncDisposable
 
     public IUserManagementService UserManagement => _scope.ServiceProvider.GetRequiredService<IUserManagementService>();
 
+    /// <summary>Sets when the acting user "last signed in" (<see cref="ICurrentUserContext.AuthenticatedAt"/>).</summary>
+    public void SetAuthenticatedAt(DateTimeOffset? authenticatedAt) => _currentUserContext.AuthenticatedAt = authenticatedAt;
+
     public void ActAsUserA() => _currentUserContext.UserId = UserAId;
 
     public void ActAsUserB() => _currentUserContext.UserId = UserBId;

@@ -24,5 +24,8 @@ public interface IAccountService
     /// </summary>
     /// <exception cref="PasswordPolicyException">The new password is shorter than <see cref="PasswordRules.MinLength"/>.</exception>
     /// <exception cref="IncorrectPasswordException">The current password is wrong.</exception>
+    /// <exception cref="ReauthenticationRequiredException">
+    /// The account has no password and did not sign in within RecentAuthentication.MaxAge (10 minutes).
+    /// </exception>
     Task ChangeMyPasswordAsync(string? currentPassword, string newPassword, CancellationToken cancellationToken = default);
 }

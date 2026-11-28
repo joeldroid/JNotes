@@ -61,6 +61,40 @@ public class EfUserRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CreateUserAsync_gives_every_account_its_own_security_stamp()
+    {
+        var a = await _repository.CreateUserAsync("alice", UserRole.Member, null, "password123");
+        var b = await _repository.CreateUserAsync("bob", UserRole.Member, null, "password123");
+
+        Assert.Equal(SecurityStamp.Length, a.SecurityStamp.Length);
+        Assert.NotEqual(a.SecurityStamp, b.SecurityStamp);
+        Assert.Equal(a.SecurityStamp, (await _repository.GetUserByIdAsync(a.Id))!.SecurityStamp);
+    }
+
+    [Fact]
+    public async Task SetPasswordAsync_rotates_the_security_stamp()
+    {
+        var user = await _repository.CreateUserAsync("alice", UserRole.Member, null, "password123");
+
+        await _repository.SetPasswordAsync(user.Id, "another-password");
+
+        var after = (await _repository.GetUserByIdAsync(user.Id))!;
+        Assert.NotEqual(user.SecurityStamp, after.SecurityStamp);
+        Assert.True(SecurityStamp.Matches(after.SecurityStamp, after.SecurityStamp));
+    }
+
+    [Fact]
+    public async Task LinkOidcSubjectAsync_and_UpdateProfileAsync_keep_the_security_stamp()
+    {
+        var user = await _repository.CreateUserAsync("alice", UserRole.Member, "alice@example.com", password: null);
+
+        await _repository.LinkOidcSubjectAsync(user.Id, "sub-1");
+        await _repository.UpdateProfileAsync(user.Id, "Alice", "A", "alice@example.com");
+
+        Assert.Equal(user.SecurityStamp, (await _repository.GetUserByIdAsync(user.Id))!.SecurityStamp);
+    }
+
+    [Fact]
     public async Task CreateUserAsync_throws_DuplicateUsernameException_for_an_exact_duplicate()
     {
         await _repository.CreateUserAsync("alice", UserRole.Member, null, "password123");

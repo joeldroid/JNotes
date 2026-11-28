@@ -65,6 +65,21 @@ public class LoginRedirectTests(ApiAppFixture app)
 }
 
 [Collection(ApiCollection.Name)]
+public class OidcChallengeTests(ApiAppFixture app)
+{
+    [Fact]
+    public async Task Login_oidc_without_oidc_configured_redirects_to_login()
+    {
+        using var http = app.CreateClient();
+
+        var response = await http.GetAsync("/login/oidc?reauth=true&returnUrl=%2Faccount");
+
+        Assert.True(response.StatusCode is HttpStatusCode.Redirect or HttpStatusCode.Found);
+        Assert.Equal("/login", response.Headers.Location!.ToString());
+    }
+}
+
+[Collection(ApiCollection.Name)]
 public class LogoutTests(ApiAppFixture app)
 {
     [Theory]

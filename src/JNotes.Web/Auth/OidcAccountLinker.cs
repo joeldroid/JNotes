@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using JNotes.Core.Users;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -52,6 +53,18 @@ internal static class OidcAccountLinker
 
         // Replace the IdP's own claims with JNotes' own shape — downstream code (ICurrentUserContext,
         // [Authorize(Roles = ...)]) can't tell OIDC and password logins apart afterward.
-        context.Principal = ClaimsPrincipalFactory.Create(user, context.Scheme.Name);
+        // The sign-in time is the IdP's auth_time, clamped to now; an SSO reuse reports the original, older
+        // auth_time, so only a real re-prompt makes it fresh. Without a usable auth_time, it's now.
+        var now = context.HttpContext.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow();
+        var authenticatedAt = now;
+        if (long.TryParse(principal.FindFirst("auth_time")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var authTimeSeconds)
+            && authTimeSeconds >= DateTimeOffset.MinValue.ToUnixTimeSeconds()
+            && authTimeSeconds <= DateTimeOffset.MaxValue.ToUnixTimeSeconds())
+        {
+            var reported = DateTimeOffset.FromUnixTimeSeconds(authTimeSeconds);
+            authenticatedAt = reported < now ? reported : now;
+        }
+
+        context.Principal = ClaimsPrincipalFactory.Create(user, context.Scheme.Name, authenticatedAt);
     }
 }

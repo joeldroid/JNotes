@@ -26,7 +26,10 @@ public interface IUserRepository
 
     Task LinkOidcSubjectAsync(Guid userId, string subject, CancellationToken cancellationToken = default);
 
-    /// <summary>Used for both an admin resetting someone's password and a user changing their own.</summary>
+    /// <summary>
+    /// Used for both an admin resetting someone's password and a user changing their own. Also rotates the
+    /// security stamp, which signs the account out of every existing session.
+    /// </summary>
     Task SetPasswordAsync(Guid userId, string newPassword, CancellationToken cancellationToken = default);
 
     /// <summary>Hard-deletes the account row (cascades its settings and NoteShares rows — as owner and as recipient) — callers that also need to preserve the user's files should archive them first, see <c>IUserManagementService</c>.</summary>

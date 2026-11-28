@@ -69,4 +69,27 @@ public sealed class UserManagementService : IUserManagementService
 
         await _userRepository.UpdateProfileAsync(targetUserId, firstName, lastName, email, cancellationToken);
     }
+
+    public async Task ResetPasswordAsync(Guid targetUserId, Guid requestingUserId, string newPassword, CancellationToken cancellationToken = default)
+    {
+        var requester = await _userRepository.GetUserByIdAsync(requestingUserId, cancellationToken);
+        if (requester?.Role != UserRole.Admin)
+        {
+            throw new InvalidOperationException("Only an admin can reset a password.");
+        }
+
+        if (targetUserId == requestingUserId)
+        {
+            throw new InvalidOperationException("Change your own password from My Account.");
+        }
+
+        if (newPassword is null || newPassword.Length < PasswordRules.MinLength)
+        {
+            throw new PasswordPolicyException($"New password must be at least {PasswordRules.MinLength} characters.");
+        }
+
+        // Rotates the target's security stamp, so every session they have is signed out. A target that is
+        // already gone is a no-op.
+        await _userRepository.SetPasswordAsync(targetUserId, newPassword, cancellationToken);
+    }
 }
