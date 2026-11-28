@@ -1,0 +1,130 @@
+using System.Text.RegularExpressions;
+using JNotes.Core.Data;
+using JNotes.Core.Users;
+using JNotes.UiTests.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Playwright;
+using static Microsoft.Playwright.Assertions;
+
+namespace JNotes.UiTests;
+
+/// <summary>
+/// My Account and Change Password run in the browser (WebAssembly) over <c>/api/account</c>. Each test uses a throwaway
+/// user created through <see cref="IUserRepository"/> and signs in through the real <c>/login</c> form, because
+/// changing a password or a name on the shared <c>admin</c>/<c>bob</c> accounts would break every other test.
+/// </summary>
+[Collection(UiCollection.Name)]
+public sealed class AccountTests(UiAppFixture app, ITestOutputHelper output)
+{
+    [UiFact]
+    public async Task Profile_save_reloads_with_the_new_name_and_the_password_change_works_end_to_end()
+    {
+        var user = await CreateUserAsync();
+        const string newPassword = "a-brand-new-password";
+
+        await using var s = await UiSession.StartAsync(app, Ui.Anonymous, output, viewport: new() { Width = 1280, Height = 800 });
+        await using var fresh = await UiSession.StartAsync(app, Ui.Anonymous, output, viewport: new() { Width = 1280, Height = 800 });
+        await UiSession.RunAsync(async () =>
+        {
+            var sockets = new List<string>();
+            s.Page.WebSocket += (_, ws) => sockets.Add(ws.Url);
+
+            await SignInAsync(s.Page, user.Username, user.Password);
+
+            // --- My Account: edit the first name; the save forces a full reload so the app bar picks it up.
+            await s.GotoInteractiveAsync("/account");
+            await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "My Account", Level = 1 })).ToBeVisibleAsync();
+            await Expect(s.Page.GetByLabel("Email")).ToBeDisabledAsync(); // a Member can't change their email
+            await s.Page.GetByLabel("First name").FillAsync("Carol");
+            await s.Page.GetByRole(AriaRole.Button, new() { Name = "Save profile" }).ClickAsync();
+            await Expect(s.Page.Locator(".jn-account-toggle-appbar .jn-account-name")).ToHaveTextAsync("Carol");
+            await Expect(s.Page.GetByLabel("First name")).ToHaveValueAsync("Carol");
+
+            // --- Change Password: wrong current, too short, mismatch, then success.
+            s.Allow(@"http 400: POST .*/api/account/password");
+            s.Allow(@"console\.error: Failed to load resource: the server responded with a status of 400");
+            await s.Page.GetByRole(AriaRole.Link, new() { Name = "Change password" }).ClickAsync();
+            await s.Page.WaitForURLAsync(new Regex("/account/change-password$"));
+            await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "Change Password", Level = 1 })).ToBeVisibleAsync();
+
+            var current = s.Page.GetByLabel("Current password", new() { Exact = true });
+            var next = s.Page.GetByLabel("New password", new() { Exact = true });
+            var confirm = s.Page.GetByLabel("Confirm new password", new() { Exact = true });
+            var submit = s.Page.GetByRole(AriaRole.Button, new() { Name = "Change password" });
+
+            await current.FillAsync("not the current password");
+            await next.FillAsync(newPassword);
+            await confirm.FillAsync(newPassword);
+            await submit.ClickAsync();
+            await Expect(s.Page.GetByText("Current password is incorrect.")).ToBeVisibleAsync();
+
+            await current.FillAsync(user.Password);
+            await next.FillAsync("short");
+            await confirm.FillAsync("short");
+            await submit.ClickAsync();
+            await Expect(s.Page.GetByText("New password must be at least 8 characters.")).ToBeVisibleAsync();
+
+            await next.FillAsync(newPassword);
+            await confirm.FillAsync(newPassword + "x");
+            await submit.ClickAsync();
+            await Expect(s.Page.GetByText("New passwords don't match.")).ToBeVisibleAsync();
+
+            await confirm.FillAsync(newPassword);
+            await submit.ClickAsync();
+            await s.Page.WaitForURLAsync(new Regex("/account$"));
+            await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "My Account", Level = 1 })).ToBeVisibleAsync();
+
+            // Neither account page opened a circuit: they run in the browser.
+            Assert.DoesNotContain(sockets, url => url.Contains("/_blazor", StringComparison.Ordinal));
+
+            // --- A fresh browser context signs in with the new password.
+            await SignInAsync(fresh.Page, user.Username, newPassword);
+            await fresh.GotoInteractiveAsync("/account");
+            await Expect(fresh.Page.Locator(".jn-account-toggle-appbar .jn-account-name")).ToHaveTextAsync("Carol");
+        }, s, fresh);
+    }
+
+    [UiFact]
+    public async Task Administration_and_My_Account_link_to_each_other_across_render_modes()
+    {
+        await using var s = await UiSession.StartAsync(app, app.Admin, output, viewport: new() { Width = 1280, Height = 800 });
+        await UiSession.RunAsync(async () =>
+        {
+            await s.GotoInteractiveAsync("/settings");
+            await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "Administration", Level = 1 })).ToBeVisibleAsync();
+
+            // Server circuit -> WebAssembly page: a full page load into the other mode.
+            await s.Page.Locator(".jn-account-toggle-appbar").ClickAsync();
+            await s.Page.Locator(".mud-popover-open").GetByText("My Account", new() { Exact = true }).ClickAsync();
+            await s.Page.WaitForURLAsync(new Regex("/account$"));
+            await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "My Account", Level = 1 })).ToBeVisibleAsync();
+            await Expect(s.Page.GetByLabel("Email")).ToBeEnabledAsync(); // the admin may edit their own email
+
+            // WebAssembly -> Server circuit.
+            await s.Page.Locator(".jn-account-toggle-appbar").ClickAsync();
+            await s.Page.Locator(".mud-popover-open").GetByText("Administration", new() { Exact = true }).ClickAsync();
+            await s.Page.WaitForURLAsync(new Regex("/settings$"));
+            await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "Administration", Level = 1 })).ToBeVisibleAsync();
+        }, s);
+    }
+
+    private async Task<UiUser> CreateUserAsync()
+    {
+        var username = "carol" + Ui.Token();
+        var password = "pw-" + Guid.NewGuid().ToString("N");
+        await using var scope = app.Services.CreateAsyncScope();
+        var account = await scope.ServiceProvider.GetRequiredService<IUserRepository>().CreateUserAsync(username, UserRole.Member, null, password);
+        return new UiUser(account.Id, username, password, StorageState: null);
+    }
+
+    // The real static-SSR /login form, as a person would use it.
+    private static async Task SignInAsync(IPage page, string username, string password)
+    {
+        await page.GotoAsync("/login");
+        await page.GetByLabel("Username").FillAsync(username);
+        await page.GetByLabel("Password").FillAsync(password);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Sign in" }).ClickAsync();
+        await page.WaitForURLAsync(url => !url.Contains("/login", StringComparison.Ordinal));
+        await Expect(page.GetByRole(AriaRole.Link, new() { Name = "New Note" })).ToBeVisibleAsync();
+    }
+}

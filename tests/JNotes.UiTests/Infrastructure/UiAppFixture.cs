@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Security.Cryptography;
 using JNotes.Core.Data;
 using JNotes.Core.Indexing;
-using JNotes.Core.Models;
 using JNotes.Core.Storage;
 using JNotes.Core.Users;
 using JNotes.Tests.Infrastructure;
@@ -51,6 +50,9 @@ public sealed class UiAppFixture : IAsyncLifetime
         {
             return; // every test is skipped; start nothing
         }
+
+        // The first WebAssembly boot of a Debug build can take longer than Playwright's 5 s default for an assertion.
+        Assertions.SetDefaultExpectTimeout(15_000);
 
         if (!UiSettings.SkipBrowserInstall)
         {

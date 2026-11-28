@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using System.Text;
-using JNotes.Core.Models;
 using JNotes.Core.Serialization;
 using JNotes.Core.Settings;
 

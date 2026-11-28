@@ -1,5 +1,4 @@
 using JNotes.Core.Images;
-using JNotes.Core.Models;
 using JNotes.Core.Settings;
 using JNotes.Tests.Images;
 using Microsoft.Extensions.DependencyInjection;

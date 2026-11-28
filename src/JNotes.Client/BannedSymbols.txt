@@ -1,0 +1,4 @@
+T:System.IO.File;The browser has no filesystem — go through the API (JNotesApiClient).
+T:System.IO.Directory;The browser has no filesystem — go through the API (JNotesApiClient).
+T:System.IO.FileStream;The browser has no filesystem — go through the API (JNotesApiClient).
+T:System.Net.Http.IHttpClientFactory;WASM handler scopes don't see the app's NavigationManager; inject JNotesApiClient.

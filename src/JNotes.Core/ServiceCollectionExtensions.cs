@@ -25,7 +25,9 @@ namespace JNotes.Core;
 /// this (plus <see cref="HostExtensions"/>) — it never registers a <see cref="DbContext"/> or
 /// file-store implementation itself, which is what keeps Web from having a reason to reach past
 /// <c>INoteService</c>/<c>ISettingsService</c>/<c>INoteIndexReconciler</c>/<c>IUserRepository</c>/
-/// <c>IUserManagementService</c>/<c>IImageService</c>/<c>INoteExportService</c>/<c>INoteAutoTagger</c>/<c>INoteSharingService</c> into Core's internals.
+/// <c>IUserManagementService</c>/<c>IImageService</c>/<c>INoteExportService</c>/<c>INoteAutoTagger</c>/<c>INoteSharingService</c>/<c>IAccountService</c>/<c>INoteImageReader</c> into Core's internals.
+/// (<c>INoteService</c>, <c>INoteSharingService</c>, <c>IImageUploadService</c> and <c>IAccountService</c> are declared in <c>JNotes.Contracts</c>, which the
+/// browser-side client implements over HTTP.)
 /// Two deliberate exceptions: <c>ICurrentUserContext</c> and <c>IPdfExportAssetSource</c> are declared
 /// in Core but registered by <c>JNotes.Web</c> itself, not here — the former's only implementation
 /// needs <c>IHttpContextAccessor</c>, an ASP.NET Core hosting type Core has never depended on; the
@@ -146,18 +148,21 @@ public static class ServiceCollectionExtensions
         });
 
         services.AddSingleton<INoteMarkdownSerializer, NoteMarkdownSerializer>();
-        services.AddSingleton<IMarkdownRenderer, MarkdownRenderer>();
         services.AddSingleton<IAppTimeZoneProvider, AppTimeZoneProvider>();
         services.AddScoped<ISettingsService, SettingsService>();
         services.AddScoped<INoteFileStore, FileSystemNoteFileStore>();
         services.AddScoped<IImageStore, FileSystemImageStore>();
         services.AddScoped<IImageService, ImageService>();
+        services.AddScoped<IImageUploadService>(sp => sp.GetRequiredService<IImageService>());
         // Scoped like IAllUsersIndexReconciler: the singleton background service that drives it makes a scope per check.
         services.AddScoped<IImageCleanupService, ImageCleanupService>();
         // Singleton like the Redis repository it replaces — it creates a JNotesDbContext per call
         // through the singleton IDbContextFactory, exactly as SettingsService/EfUserRepository do.
         services.AddSingleton<INoteIndexRepository, PostgresNoteIndexRepository>();
-        services.AddScoped<INoteService, NoteService>();
+        // One NoteService instance per scope behind both interfaces (INoteImageReader is the server-only image half).
+        services.AddScoped<NoteService>();
+        services.AddScoped<INoteService>(sp => sp.GetRequiredService<NoteService>());
+        services.AddScoped<INoteImageReader>(sp => sp.GetRequiredService<NoteService>());
         // Not derived from the files, unlike the NoteIndex* tables — see NoteShare.
         services.AddSingleton<INoteShareRepository, PostgresNoteShareRepository>();
         services.AddScoped<INoteSharingService, NoteSharingService>();
@@ -168,6 +173,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<PasswordHasher<UserAccount>>();
         services.AddScoped<IUserRepository, EfUserRepository>();
         services.AddScoped<IUserManagementService, UserManagementService>();
+        // The signed-in user's own profile/password (implicit current user, like NoteService).
+        services.AddScoped<IAccountService, AccountService>();
         services.AddSingleton<SetupStateProvider>();
         services.AddSingleton<ISetupStateProvider>(sp => sp.GetRequiredService<SetupStateProvider>());
         // ICurrentUserContext is intentionally NOT registered here — see the class doc comment.

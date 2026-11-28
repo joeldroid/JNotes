@@ -2,10 +2,26 @@
 
   <ItemGroup>
     <ProjectReference Include="..\JNotes.Core\JNotes.Core.csproj" />
+    <ProjectReference Include="..\JNotes.Client\JNotes.Client.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- ApiErrorMapper (internal) is unit-tested directly. -->
+    <InternalsVisibleTo Include="JNotes.ApiTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="JNotes.Contracts.Notes" />
+    <Using Include="JNotes.Contracts.Sharing" />
+    <Using Include="JNotes.Contracts.Images" />
+    <Using Include="JNotes.Contracts.Users" />
+    <Using Include="JNotes.Contracts.Time" />
+    <Using Include="JNotes.Markdown" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.12" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.15" />
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>

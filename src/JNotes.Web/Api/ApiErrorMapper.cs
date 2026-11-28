@@ -1,0 +1,26 @@
+using JNotes.Contracts.Api;
+
+namespace JNotes.Web.Api;
+
+/// <summary>
+/// Maps the domain exceptions Core throws to an HTTP status and a stable <see cref="ApiErrorCodes"/> value. Pure, so it's
+/// unit-tested directly. <see cref="InvalidOperationException"/> and <see cref="IOException"/> are deliberately not
+/// mapped here: their meaning depends on the endpoint (an <c>InvalidOperationException</c> is a user-facing 400 on the
+/// profile and share endpoints but a bug anywhere else), so those endpoints catch them locally.
+/// </summary>
+internal static class ApiErrorMapper
+{
+    /// <summary>The status and code for <paramref name="exception"/>, or <c>null</c> when it isn't a known domain exception.</summary>
+    public static (int Status, string Code)? Map(Exception exception) => exception switch
+    {
+        NoteNotFoundException => (StatusCodes.Status404NotFound, ApiErrorCodes.NoteNotFound),
+        NoteAccessDeniedException => (StatusCodes.Status403Forbidden, ApiErrorCodes.NoteAccessDenied),
+        UnsupportedImageException => (StatusCodes.Status415UnsupportedMediaType, ApiErrorCodes.UnsupportedImage),
+        ImageTooLargeException => (StatusCodes.Status413PayloadTooLarge, ApiErrorCodes.ImageTooLarge),
+        DuplicateEmailException => (StatusCodes.Status409Conflict, ApiErrorCodes.DuplicateEmail),
+        InvalidEmailException => (StatusCodes.Status400BadRequest, ApiErrorCodes.InvalidEmail),
+        IncorrectPasswordException => (StatusCodes.Status400BadRequest, ApiErrorCodes.IncorrectPassword),
+        PasswordPolicyException => (StatusCodes.Status400BadRequest, ApiErrorCodes.PasswordPolicy),
+        _ => null,
+    };
+}

@@ -1,0 +1,76 @@
+using JNotes.Contracts.Notes;
+
+namespace JNotes.Contracts.Api;
+
+/// <summary>
+/// The <c>/api</c> URLs, as relative URLs (no leading slash) for the browser client's <c>HttpClient.BaseAddress</c>.
+/// The server maps the same templates; keeping both ends here stops them drifting.
+/// </summary>
+public static class ApiRoutes
+{
+    public const string Session = "api/session";
+    public const string Account = "api/account";
+    public const string AccountProfile = "api/account/profile";
+    public const string AccountPassword = "api/account/password";
+    public const string Notes = "api/notes";
+    public const string NoteTags = "api/notes/tags";
+    public const string NoteTagSuggestions = "api/notes/tag-suggestions";
+    public const string Trash = "api/trash";
+    public const string Images = "api/images";
+
+    public static string NoteList(NoteSearchQuery query)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrEmpty(query.SearchText))
+        {
+            parts.Add("q=" + Uri.EscapeDataString(query.SearchText));
+        }
+
+        if (!string.IsNullOrEmpty(query.Tag))
+        {
+            parts.Add("tag=" + Uri.EscapeDataString(query.Tag));
+        }
+
+        if (query.Scope != NoteListScope.All)
+        {
+            parts.Add("scope=" + query.Scope);
+        }
+
+        if (query.Limit is { } limit)
+        {
+            parts.Add("limit=" + limit);
+        }
+
+        return parts.Count == 0 ? Notes : Notes + "?" + string.Join('&', parts);
+    }
+
+    public static string TagSuggestions(string? term, IEnumerable<string> exclude, int limit)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrEmpty(term))
+        {
+            parts.Add("term=" + Uri.EscapeDataString(term));
+        }
+
+        parts.AddRange(exclude.Select(e => "exclude=" + Uri.EscapeDataString(e)));
+        parts.Add("limit=" + limit);
+        return NoteTagSuggestions + "?" + string.Join('&', parts);
+    }
+
+    public static string Note(Guid id) => $"api/notes/{id}";
+
+    public static string NoteImages(Guid id) => $"api/notes/{id}/images";
+
+    public static string NoteShares(Guid id) => $"api/notes/{id}/shares";
+
+    public static string NoteShare(Guid id, Guid userId) => $"api/notes/{id}/shares/{userId}";
+
+    public static string NoteShareCandidates(Guid id, string? term, int limit) =>
+        $"api/notes/{id}/share-candidates?term={Uri.EscapeDataString(term ?? "")}&limit={limit}";
+
+    public static string NoteLeave(Guid id) => $"api/notes/{id}/leave";
+
+    public static string TrashRestore(Guid id) => $"api/trash/{id}/restore";
+
+    public static string TrashItem(Guid id) => $"api/trash/{id}";
+}

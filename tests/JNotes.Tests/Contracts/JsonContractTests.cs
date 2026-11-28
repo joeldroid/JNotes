@@ -1,0 +1,96 @@
+using System.Text.Json;
+using JNotes.Contracts.Api;
+
+namespace JNotes.Tests.Contracts;
+
+public class JsonContractTests
+{
+    private static readonly Guid Owner = Guid.Parse("11111111-1111-1111-1111-111111111111");
+
+    private static T RoundTrip<T>(T value, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> info) =>
+        JsonSerializer.Deserialize(JsonSerializer.Serialize(value, info), info)!;
+
+    [Fact]
+    public void NoteSummary_round_trips_its_init_only_sharing_properties()
+    {
+        var summary = new NoteSummary(Guid.NewGuid(), "Title", ["a", "b"], DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow)
+        {
+            OwnerUserId = Owner,
+            SharedWithMe = new SharedNoteInfo(Owner, "Olivia Owner", NoteSharePermission.Edit),
+            OutgoingShareCount = 3,
+        };
+
+        var back = RoundTrip<IReadOnlyList<NoteSummary>>([summary], JNotesJsonContext.Default.IReadOnlyListNoteSummary).Single();
+
+        Assert.Equal(summary.Id, back.Id);
+        Assert.Equal(["a", "b"], back.Tags);
+        Assert.Equal(summary.UpdatedAt, back.UpdatedAt);
+        Assert.Equal(Owner, back.OwnerUserId);
+        Assert.Equal(summary.SharedWithMe, back.SharedWithMe);
+        Assert.Equal(3, back.OutgoingShareCount);
+    }
+
+    [Fact]
+    public void Note_round_trips_including_its_required_members()
+    {
+        var note = new Note
+        {
+            Id = Guid.NewGuid(),
+            Title = "T",
+            Tags = ["x"],
+            CreatedAt = DateTimeOffset.UtcNow.AddHours(-2),
+            UpdatedAt = DateTimeOffset.UtcNow,
+            Body = "# body",
+        };
+
+        var back = RoundTrip(note, JNotesJsonContext.Default.Note);
+
+        Assert.Equal(note.Id, back.Id);
+        Assert.Equal("T", back.Title);
+        Assert.Equal(["x"], back.Tags);
+        Assert.Equal(note.CreatedAt, back.CreatedAt);
+        Assert.Equal(note.UpdatedAt, back.UpdatedAt);
+        Assert.Equal("# body", back.Body);
+    }
+
+    [Fact]
+    public void NoteWithAccess_recomputes_IsOwner_and_CanEditBody_and_writes_enums_as_names()
+    {
+        var note = new Note { Id = Guid.NewGuid(), Title = "T", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow, Body = "" };
+        var value = new NoteWithAccess(note, new NoteAccess(NoteAccessLevel.Read, Owner, "Olivia"));
+
+        var json = JsonSerializer.Serialize(value, JNotesJsonContext.Default.NoteWithAccess);
+        var back = JsonSerializer.Deserialize(json, JNotesJsonContext.Default.NoteWithAccess)!;
+
+        Assert.Contains("\"level\":\"Read\"", json);
+        Assert.Equal(NoteAccessLevel.Read, back.Access.Level);
+        Assert.False(back.Access.IsOwner);
+        Assert.False(back.Access.CanEditBody);
+        Assert.Equal("Olivia", back.Access.OwnerDisplayName);
+    }
+
+    [Fact]
+    public void Requests_use_camel_case_and_string_enums()
+    {
+        var note = new Note { Id = Guid.NewGuid(), Title = "T", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow, Body = "b" };
+        var json = JsonSerializer.Serialize(new AutosaveNoteRequest(note, NoteSaveScope.ContentOnly), JNotesJsonContext.Default.AutosaveNoteRequest);
+
+        Assert.Contains("\"scope\":\"ContentOnly\"", json);
+        Assert.Contains("\"note\":{", json);
+
+        var share = JsonSerializer.Serialize(new SetShareRequest(NoteSharePermission.Edit), JNotesJsonContext.Default.SetShareRequest);
+        Assert.Equal("{\"permission\":\"Edit\"}", share);
+    }
+
+    [Fact]
+    public void ApiProblem_reads_a_ProblemDetails_body_with_a_code_extension()
+    {
+        const string json = """{"type":"about:blank","title":"Not Found","status":404,"detail":"nope","code":"note_not_found"}""";
+
+        var problem = JsonSerializer.Deserialize(json, JNotesJsonContext.Default.ApiProblem)!;
+
+        Assert.Equal(404, problem.Status);
+        Assert.Equal("nope", problem.Detail);
+        Assert.Equal(ApiErrorCodes.NoteNotFound, problem.Code);
+    }
+}

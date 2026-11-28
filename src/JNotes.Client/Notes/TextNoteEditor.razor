@@ -1,0 +1,143 @@
+@implements IAsyncDisposable
+@inject IImageUploadService ImageService
+@inject IJSRuntime JSRuntime
+@inject ILogger<TextNoteEditor> Logger
+
+@if (_imageError is not null)
+{
+    <MudAlert Severity="Severity.Error" Dense="true" ShowCloseIcon="true" CloseIconClicked="() => _imageError = null" Class="mb-2">@_imageError</MudAlert>
+}
+
+<div class="jn-editor-toolbar-row">
+    <MarkdownToolbar GetTargetTextarea="() => _textareaRef" ImageBusy="_uploading" OnImageSelected="OnImageSelectedAsync" />
+    <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => _showPreview = !_showPreview">
+        @(_showPreview ? "Hide preview" : "Show preview")
+    </MudButton>
+</div>
+
+<div class="jn-editor-split @(_showPreview ? "jn-editor-split-two" : "")">
+    <div>
+        <textarea @ref="_textareaRef" class="note-editor-textarea" aria-label="Note body"
+                  value="@Body" @oninput="OnInput"></textarea>
+    </div>
+    @if (_showPreview)
+    {
+        <div>
+            <MudPaper Outlined="true" Class="note-editor-preview">
+                <MarkdownPreview Markdown="@Body" ImagesNoteId="ImagesNoteId" />
+            </MudPaper>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Body { get; set; } = "";
+    [Parameter] public EventCallback<string> BodyChanged { get; set; }
+
+    /// <summary>Set when the editor's user isn't the note's owner: the preview then reads images through the note-scoped route.</summary>
+    [Parameter] public Guid? ImagesNoteId { get; set; }
+
+    /// <summary>
+    /// Stores an uploaded image for this note and returns its stored name. The page supplies it for a shared note (the
+    /// image goes to the owner's folder via <c>INoteService.SaveImageAsync</c>); when null the editor saves to the user's own folder.
+    /// </summary>
+    [Parameter] public Func<Stream, CancellationToken, Task<string>>? SaveImage { get; set; }
+
+    private bool _showPreview = true;
+    private ElementReference _textareaRef;
+
+    private bool _uploading;
+    private string? _imageError;
+    private DotNetObjectReference<TextNoteEditor>? _selfReference;
+    private IJSObjectReference? _toolbarModule;
+    private IJSObjectReference? _pasteModule;
+
+    private Task OnInput(ChangeEventArgs e) => BodyChanged.InvokeAsync(e.Value?.ToString() ?? "");
+
+    // Uses this component's own _textareaRef rather than one handed down from a parent: a parent's
+    // @ref is only assigned after the render that passes it down, but by the time this child's first
+    // OnAfterRenderAsync runs its own ref is set.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        _selfReference = DotNetObjectReference.Create(this);
+        _pasteModule = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/image-paste.js");
+        await _pasteModule.InvokeVoidAsync("attach", _textareaRef, _selfReference);
+    }
+
+    private async Task OnImageSelectedAsync(IBrowserFile file) =>
+        await UploadAndInsertAsync(file.Size, file.Name, () => ValueTask.FromResult(file.OpenReadStream(ImageFormat.MaxBytes)));
+
+    [JSInvokable]
+    public async Task OnImagePastedAsync(IJSStreamReference stream, string fileName, long length) =>
+        await UploadAndInsertAsync(length, fileName, () => stream.OpenReadStreamAsync(ImageFormat.MaxBytes));
+
+    // The one path for both the Image button and paste: upload, then drop the link in at the cursor
+    // through markdown-toolbar.js's insertAtCursor, which fires a real input event — so Body and the
+    // autosave debounce pick it up exactly like typing, with no extra plumbing.
+    private async Task UploadAndInsertAsync(long length, string fileName, Func<ValueTask<Stream>> openStream)
+    {
+        if (_uploading)
+        {
+            return;
+        }
+
+        // Checked up front so an oversized file is refused without opening (and streaming) it.
+        if (length > ImageFormat.MaxBytes)
+        {
+            _imageError = new ImageTooLargeException().Message;
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        _uploading = true;
+        _imageError = null;
+        await InvokeAsync(StateHasChanged);
+
+        try
+        {
+            await using var stream = await openStream();
+            var storedFileName = SaveImage is null
+                ? await ImageService.SaveAsync(stream)
+                : await SaveImage(stream, CancellationToken.None);
+
+            _toolbarModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/markdown-toolbar.js");
+            await _toolbarModule.InvokeVoidAsync("insertAtCursor", _textareaRef, ImageLinks.ToMarkdown(fileName, storedFileName));
+        }
+        catch (Exception ex) when (ex is UnsupportedImageException or ImageTooLargeException or NoteAccessDeniedException or NoteNotFoundException)
+        {
+            _imageError = ex.Message;
+        }
+        catch (ApiException ex) when (ex.IsUnauthorized)
+        {
+            // Session lost: the unauthorized handler is already sending the browser to /login.
+        }
+        catch (ApiException ex)
+        {
+            Logger.LogWarning(ex, "Saving an uploaded image failed.");
+            _imageError = "The image couldn't be saved. Please try again.";
+        }
+        finally
+        {
+            _uploading = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _selfReference?.Dispose();
+
+        foreach (var module in new[] { _pasteModule, _toolbarModule })
+        {
+            if (module is not null)
+            {
+                await module.DisposeAsync();
+            }
+        }
+    }
+}

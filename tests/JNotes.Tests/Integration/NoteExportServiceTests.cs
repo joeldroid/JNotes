@@ -1,6 +1,5 @@
 using JNotes.Core.Export;
 using JNotes.Core.Images;
-using JNotes.Core.Models;
 using JNotes.Core.Storage;
 using JNotes.Tests.Images;
 using JNotes.Tests.TestDoubles;

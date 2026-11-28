@@ -1,4 +1,3 @@
-using JNotes.Core.Models;
 using JNotes.Core.Notes;
 using JNotes.Core.Serialization;
 
@@ -281,7 +280,7 @@ public class NoteServiceTests : IAsyncLifetime
         _fixture.ActAsUserB();
         var userBListing = await _fixture.NoteService.ListAsync(new NoteSearchQuery());
         Assert.Empty(userBListing);
-        await Assert.ThrowsAsync<JNotes.Core.Storage.NoteNotFoundException>(() => _fixture.NoteService.GetAsync(userANote.Id));
+        await Assert.ThrowsAsync<NoteNotFoundException>(() => _fixture.NoteService.GetAsync(userANote.Id));
 
         // And each user's file genuinely lives under their own subfolder, not a shared one.
         Assert.True(File.Exists(Path.Combine(_fixture.NotesFolder, _fixture.UserAId.ToString(), $"{userANote.Id}.md")));

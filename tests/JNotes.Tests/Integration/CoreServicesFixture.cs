@@ -97,6 +97,8 @@ internal sealed class CoreServicesFixture : IAsyncDisposable
 
     public INoteIndexRepository IndexRepository => _scope.ServiceProvider.GetRequiredService<INoteIndexRepository>();
 
+    public IAccountService Account => _scope.ServiceProvider.GetRequiredService<IAccountService>();
+
     public INoteSharingService NoteSharing => _scope.ServiceProvider.GetRequiredService<INoteSharingService>();
 
     public INoteShareRepository ShareRepository => _scope.ServiceProvider.GetRequiredService<INoteShareRepository>();

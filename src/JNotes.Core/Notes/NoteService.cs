@@ -1,6 +1,5 @@
 using JNotes.Core.Images;
 using JNotes.Core.Indexing;
-using JNotes.Core.Models;
 using JNotes.Core.Serialization;
 using JNotes.Core.Sharing;
 using JNotes.Core.Storage;
@@ -9,7 +8,7 @@ using JNotes.Core.Users;
 namespace JNotes.Core.Notes;
 
 /// <inheritdoc cref="INoteService"/>
-public sealed class NoteService : INoteService
+public sealed class NoteService : INoteService, INoteImageReader
 {
     // How often a recipient's compare-and-swap write is retried when the owner's file changed under it.
     private const int MaxReplaceAttempts = 3;

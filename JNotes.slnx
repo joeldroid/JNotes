@@ -1,9 +1,13 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/JNotes.Contracts/JNotes.Contracts.csproj" />
+    <Project Path="src/JNotes.Markdown/JNotes.Markdown.csproj" />
     <Project Path="src/JNotes.Core/JNotes.Core.csproj" />
+    <Project Path="src/JNotes.Client/JNotes.Client.csproj" />
     <Project Path="src/JNotes.Web/JNotes.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/JNotes.ApiTests/JNotes.ApiTests.csproj" />
     <Project Path="tests/JNotes.Tests/JNotes.Tests.csproj" />
     <Project Path="tests/JNotes.UiTests/JNotes.UiTests.csproj" />
   </Folder>

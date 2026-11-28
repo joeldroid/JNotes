@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <NoDefaultLaunchSettingsFile>true</NoDefaultLaunchSettingsFile>
+    <StaticWebAssetProjectMode>Default</StaticWebAssetProjectMode>
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Never JNotes.Core: it drags EF Core, Npgsql and YamlDotNet into the browser, and the browser is untrusted. -->
+    <ProjectReference Include="..\JNotes.Contracts\JNotes.Contracts.csproj" />
+    <ProjectReference Include="..\JNotes.Markdown\JNotes.Markdown.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.12" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Authorization" Version="10.0.12" />
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="MudBlazor" Version="9.10.0" />
+    <AdditionalFiles Include="BannedSymbols.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="JNotes.Contracts.Notes" />
+    <Using Include="JNotes.Contracts.Sharing" />
+    <Using Include="JNotes.Contracts.Images" />
+    <Using Include="JNotes.Contracts.Users" />
+    <Using Include="JNotes.Contracts.Time" />
+    <Using Include="JNotes.Contracts.Api" />
+    <Using Include="JNotes.Markdown" />
+  </ItemGroup>
+
+</Project>

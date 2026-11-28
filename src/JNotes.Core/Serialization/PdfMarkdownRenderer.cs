@@ -21,7 +21,7 @@ public static class PdfMarkdownRenderer
 
     public static PdfMarkdownResult Render(string markdown)
     {
-        var document = Markdown.Parse(markdown, Pipeline);
+        var document = Markdig.Markdown.Parse(markdown, Pipeline);
         var imageFileNames = new List<string>();
 
         foreach (var link in document.Descendants<LinkInline>().ToList())

@@ -7,6 +7,7 @@ namespace JNotes.Core.Export;
 /// <inheritdoc cref="INoteExportService"/>
 public sealed class NoteExportService(
     INoteService notes,
+    INoteImageReader imageReader,
     IPdfRenderer renderer,
     IPdfExportAssetSource assetSource,
     IAppTimeZoneProvider timeZone,
@@ -48,7 +49,7 @@ public sealed class NoteExportService(
             {
                 // A missing image just renders broken, as it does in the app.
                 // Through the note, so a recipient's images come from the owner's folder under the same access rules as the app.
-                if (await notes.OpenImageAsync(noteId, imageName, cancellationToken) is { } image)
+                if (await imageReader.OpenImageAsync(noteId, imageName, cancellationToken) is { } image)
                 {
                     assets.Add(new PdfRenderAsset(imageName, image.Stream));
                 }

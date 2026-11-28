@@ -6,6 +6,9 @@ WORKDIR /src
 COPY JNotes.slnx Directory.Build.props global.json .
 COPY src/JNotes.Web/JNotes.Web.csproj src/JNotes.Web/
 COPY src/JNotes.Core/JNotes.Core.csproj src/JNotes.Core/
+COPY src/JNotes.Contracts/JNotes.Contracts.csproj src/JNotes.Contracts/
+COPY src/JNotes.Markdown/JNotes.Markdown.csproj src/JNotes.Markdown/
+COPY src/JNotes.Client/JNotes.Client.csproj src/JNotes.Client/
 COPY tests/JNotes.Tests/JNotes.Tests.csproj tests/JNotes.Tests/
 RUN dotnet restore src/JNotes.Web/JNotes.Web.csproj
 

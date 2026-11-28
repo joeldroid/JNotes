@@ -8,6 +8,12 @@ dotnet run --project src/JNotes.Web
 dotnet watch --project src/JNotes.Web run
 ```
 
+The notes UI is Blazor WebAssembly, so the **first page load downloads the .NET runtime** (several MB; the browser caches it
+afterwards) and shows "Loading JNotes…" for a moment before the app appears. Administration (`/settings`) runs on Blazor Server
+instead and opens a websocket. To debug the client code in the browser, run the app from the launch profile (both profiles set
+`inspectUri`, which lets Chrome/Edge attach to the WebAssembly runtime through the dev server's debugging proxy) or use your
+IDE's WebAssembly debugging.
+
 All configuration is environment variables only — there is no `appsettings.json`, and command-line
 arguments are not a configuration source. For local development the launch profiles in
 `src/JNotes.Web/Properties/launchSettings.json` set the variables for you (`dotnet run`,

@@ -5,22 +5,32 @@
 ```
 JNotes.slnx
 src/
-  JNotes.Web/     Blazor Server UI + composition root (Program.cs)
-  JNotes.Core/     Domain models, markdown/front-matter serialization, file storage, note indexing, EF Core/PostgreSQL
+  JNotes.Contracts/  DTOs, the page-facing service interfaces and the JSON source-generation context shared by browser and server (no runtime packages)
+  JNotes.Markdown/   Markdown rendering (Markdig): runs in the browser for the preview and on the server for PDF export
+  JNotes.Client/     Blazor WebAssembly UI: pages, layout, components, and the HttpClient-based services that call /api
+  JNotes.Core/       Domain models, front-matter serialization, file storage, note indexing, EF Core/PostgreSQL
+  JNotes.Web/        Composition root (Program.cs): the /api endpoints, login/setup, the Administration (Blazor Server) page
 tests/
-  JNotes.Tests/    xUnit tests for JNotes.Core
-  JNotes.UiTests/  Opt-in Playwright browser tests (drive the real app in-process)
+  JNotes.Tests/      xUnit tests for JNotes.Core
+  JNotes.ApiTests/   xUnit tests of the /api endpoints and the client services (run by default; need PostgreSQL)
+  JNotes.UiTests/    Opt-in Playwright browser tests (drive the real app in-process)
 ```
+
+The notes UI runs **in the browser**, so `JNotes.Client` can't reach PostgreSQL or the notes folder: it talks to a private
+same-origin REST API under `/api` (in `JNotes.Web/Api/`) through `Http*` implementations of the interfaces declared in
+`JNotes.Contracts`, and Core implements those same interfaces on the server. Core still makes every access check; the client is
+untrusted. `JNotes.Client` never references `JNotes.Core` (a test pins this). Administration (`/settings`) stays a Blazor Server page,
+so it can use Core's services directly.
 
 `JNotes.Web` never touches the filesystem or EF Core/PostgreSQL directly — it only consumes
 `INoteService`, `ISettingsService`, `INoteIndexReconciler`, `IUserRepository`,
-`IUserManagementService`, `IImageService`, `IImageCleanupService`, `INoteExportService`, `INoteAutoTagger`, and `INoteSharingService` from `JNotes.Core`. This is enforced at build time via
-`Microsoft.CodeAnalysis.BannedApiAnalyzers` (`src/JNotes.Web/BannedSymbols.txt`).
+`IUserManagementService`, `IAccountService`, `IImageService`, `IImageCleanupService`, `INoteExportService`, `INoteAutoTagger`, and `INoteSharingService` (declared in `JNotes.Contracts` or `JNotes.Core`). This is enforced at build time via
+`Microsoft.CodeAnalysis.BannedApiAnalyzers` (`src/JNotes.Web/BannedSymbols.txt`; the Client, Contracts and Markdown projects have their own).
 
 ### Styling
 
 The UI is built with [MudBlazor](https://mudblazor.com), pulled in as a NuGet package; its colours come
-from the theme in `src/JNotes.Web/Theme/JNotesTheme.cs`. JNotes's own CSS is plain, modern CSS —
+from the theme in `src/JNotes.Client/Theme/JNotesTheme.cs`. JNotes's own CSS is plain, modern CSS —
 hand-authored files served directly from `src/JNotes.Web/wwwroot/css/`, no build step, no Node.js, no CSS
 preprocessor — covering only what MudBlazor doesn't. `variables.css` defines app-wide custom properties
 (`:root { --note-editor-height: 60vh; ... }`); `note-editor.css`, `note-list.css`, `nav-menu.css` and the
@@ -41,11 +51,13 @@ contains a diagram, so JNotes still works with no internet access.
 dotnet test JNotes.slnx
 # a single test:
 dotnet test tests/JNotes.Tests --filter "FullyQualifiedName~NoteGroupingTests"
+# the /api endpoints and the browser-side services:
+dotnet test tests/JNotes.ApiTests
 ```
 
-The integration and `Users` suites need a **real PostgreSQL** (same `docker run` line as above;
+The integration and `Users` suites, and `JNotes.ApiTests`, need a **real PostgreSQL** (same `docker run` line as above;
 override with `JNOTES_TEST_POSTGRES_CONNECTION_STRING`). Each test class creates and drops its own
-`jnotes_test_<guid>` database, so the configured user needs `CREATEDB` (the official image's
+`jnotes_test_<guid>` (or `jnotes_api_<guid>`) database, so the configured user needs `CREATEDB` (the official image's
 `POSTGRES_USER` is a superuser, so the documented `docker run` just works).
 
 ### Browser tests (opt-in)
@@ -73,8 +85,10 @@ on macOS); later runs reuse it. Test-only variables:
 | `JNOTES_UI_ARTIFACTS` | `<test output>/ui-artifacts` | Where a failing test writes its screenshot, Playwright trace and problem list. |
 | `JNOTES_UI_SKIP_BROWSER_INSTALL` | unset | `1` skips the automatic Chromium install (e.g. you installed it yourself). |
 
-The suite deliberately leaves out what a browser script can't judge: clipboard image paste, how the exported PDF
-looks, and dark-theme legibility are still checked by hand.
+The notes UI is WebAssembly, so the first page load in a run downloads and starts the .NET runtime (a few seconds in a Debug
+build); the tests wait for the app layout rather than for a network event. The suite deliberately leaves out what a browser
+script can't judge: clipboard image paste, how the exported PDF looks, dark-theme legibility, the "Leave site?" prompt on closing
+a tab with unsaved edits, and the first-load size are still checked by hand.
 
 ## Other commands
 

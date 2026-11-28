@@ -1,0 +1,3 @@
+T:System.IO.File;JNotes.Contracts is shared with the browser — no filesystem access.
+T:System.IO.Directory;JNotes.Contracts is shared with the browser — no filesystem access.
+T:System.IO.FileStream;JNotes.Contracts is shared with the browser — no filesystem access.

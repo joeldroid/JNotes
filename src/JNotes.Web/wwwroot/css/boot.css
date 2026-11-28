@@ -1,0 +1,10 @@
+/* Placeholder App.razor renders for the interactive pages (prerender is off, so nothing else shows until the
+   WebAssembly runtime or the Server circuit starts). Hidden as soon as the interactive layout exists. */
+.jn-boot {
+    padding: 2rem;
+    color: var(--mud-palette-text-secondary, #aaa);
+}
+
+body:has(.mud-layout) .jn-boot {
+    display: none;
+}

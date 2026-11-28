@@ -15,7 +15,7 @@ public sealed class SmokeTests(UiAppFixture app, ITestOutputHelper output)
         await UiSession.RunAsync(async () =>
         {
             // Fails fast and clearly if the in-process host can't find Web's static web assets manifest.
-            foreach (var asset in new[] { "/_framework/blazor.web.js", "/_content/MudBlazor/MudBlazor.min.css", "/css/app.css" })
+            foreach (var asset in new[] { "/_framework/blazor.web.js", "/_framework/dotnet.js", "/_content/MudBlazor/MudBlazor.min.css", "/css/app.css" })
             {
                 var response = await s.Context.APIRequest.GetAsync(asset);
                 Assert.True(response.Status == 200, $"GET {asset} returned {response.Status}.");

@@ -57,7 +57,7 @@
         @if (_oidc.IsConfigured)
         {
             <a class="auth-secondary-action mud-button-root mud-button mud-button-outlined mud-button-outlined-default mud-button-full-width"
-               href="@($"/login/oidc?returnUrl={Uri.EscapeDataString(ReturnUrl ?? "/")}")">
+               href="@($"/login/oidc?returnUrl={Uri.EscapeDataString(LocalUrl.OrHome(ReturnUrl))}")">
                 <span class="mud-button-label">Sign in with @_oidc.DisplayName</span>
             </a>
         }
@@ -104,7 +104,7 @@
         await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal,
             new AuthenticationProperties { IsPersistent = true });
 
-        Navigation.NavigateTo(string.IsNullOrEmpty(ReturnUrl) ? "/" : ReturnUrl, forceLoad: true);
+        Navigation.NavigateTo(LocalUrl.OrHome(ReturnUrl), forceLoad: true);
     }
 
     private sealed class LoginModel

@@ -1,4 +1,3 @@
-using JNotes.Core.Models;
 using JNotes.Core.Notes;
 
 namespace JNotes.Tests.Notes;
@@ -12,13 +11,16 @@ public class NoteGroupingTests
     /// A reference "now", chosen fresh from the real clock but nudged onto a Wednesday, so the
     /// start of the current week (Monday) always lands at least two days before "today" —
     /// otherwise a test run on a Monday or Tuesday could make "This week"'s boundary collide with
-    /// "Today"/"Yesterday" and produce a flaky, date-dependent false failure.
+    /// "Today"/"Yesterday" and produce a flaky, date-dependent false failure. The time of day is
+    /// pinned to 12:00 UTC, so tests that step back a few hours stay on the same calendar day
+    /// whenever they run.
     /// </summary>
     private static DateTimeOffset MidWeekNow()
     {
         var now = DateTimeOffset.UtcNow;
-        var daysSinceMonday = ((int)now.DayOfWeek + 6) % 7;
-        return now.AddDays(2 - daysSinceMonday);
+        var noon = new DateTimeOffset(now.Year, now.Month, now.Day, 12, 0, 0, TimeSpan.Zero);
+        var daysSinceMonday = ((int)noon.DayOfWeek + 6) % 7;
+        return noon.AddDays(2 - daysSinceMonday);
     }
 
     /// <summary>

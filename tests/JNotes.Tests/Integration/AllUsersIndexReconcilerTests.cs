@@ -1,5 +1,4 @@
 using JNotes.Core.Indexing;
-using JNotes.Core.Models;
 using JNotes.Core.Notes;
 using Microsoft.Extensions.Logging.Abstractions;
 

@@ -1,4 +1,3 @@
-using JNotes.Core.Models;
 using JNotes.Core.Serialization;
 using JNotes.Core.Storage;
 using JNotes.Tests.TestDoubles;
