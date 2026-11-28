@@ -381,7 +381,9 @@
 
     private async Task<bool> IsCurrentUserAdminAsync()
     {
+#pragma warning disable BL0013 // deliberately read fresh at the moment of each action (defense in depth), not cached from a subscription
         var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+#pragma warning restore BL0013
         return authState.User.IsInRole(nameof(UserRole.Admin));
     }
 

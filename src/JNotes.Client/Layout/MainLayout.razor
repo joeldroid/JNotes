@@ -67,7 +67,9 @@
         // Guarded on IsAuthenticated (not just wrapped in <AuthorizeView> in the markup) —
         // MainLayout is also used by NotFound ([AllowAnonymous]), so this can run for a signed-out
         // visitor too, and the services must only be *called* after an auth check.
+#pragma warning disable BL0013 // a point-in-time check before the services are called; the principal is revalidated server-side
         var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+#pragma warning restore BL0013
         if (authState.User.Identity?.IsAuthenticated == true)
         {
             try

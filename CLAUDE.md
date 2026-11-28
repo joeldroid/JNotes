@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-JNotes is a self-hosted, multi-user note-taking app: a Blazor Web App (.NET 10) on MudBlazor. The notes UI
+JNotes is a self-hosted, multi-user note-taking app: a Blazor Web App (.NET 11) on MudBlazor. The notes UI
 (list, search, view, editor, trash, sharing, My Account, the layout) runs in the browser as **Blazor WebAssembly**
 over a private same-origin cookie-authenticated REST API (`/api`), while Administration (`/settings`) stays on
 **Blazor Server**. Notes are stored as portable markdown files on disk (each a readable `.md` with YAML front
@@ -25,9 +25,9 @@ JNOTES_UI_TESTS=1 dotnet test tests/JNotes.UiTests   # opt-in Playwright browser
 dotnet format JNotes.slnx
 dotnet format JNotes.slnx --verify-no-changes    # CI-style check
 
-# Run locally (needs .NET 10 SDK; data under src/JNotes.Web/App_Data/, gitignored)
+# Run locally (needs .NET 11 SDK; data under src/JNotes.Web/App_Data/, gitignored)
 dotnet run --project src/JNotes.Web
-dotnet watch --project src/JNotes.Web run       # live-reloads C#, Razor, and wwwroot/css/*.css (a page load downloads the WASM runtime; both profiles carry an `inspectUri` for browser debugging of the client)
+dotnet watch --project src/JNotes.Web run       # live-reloads C#, Razor, and wwwroot/css/*.css (a page load downloads the WASM runtime; debug the client from the IDE — .NET 11 dropped `UseWebAssemblyDebugging`/`inspectUri`)
 # Both use the FIRST launch profile (`http`, Properties/launchSettings.json), which points at the real
 # `jnotes` database and App_Data/notes — see "Tests" for throwaway-database rules.
 
@@ -63,10 +63,12 @@ docker compose up --build   # production-shaped: what Docker actually runs, not 
   real Kestrel port and drives it with Chromium (see Tests).
 
 Package pins worth knowing: every ASP.NET Core / EF Core / `Microsoft.Extensions.*` package and the `dotnet-ef` local tool are on
-the same 10.0.x patch (10.0.15) — keep them together, since a mismatched patch (e.g. `WebAssembly.Server` ahead of the rest) is how
-this drifted before. The 11.0.x packages on NuGet target .NET 11 and don't run on this net10.0 app, so "latest" for the
-Microsoft/Npgsql packages means the newest 10.0.x (Npgsql and the EF provider 10.0.4). MudBlazor 9.14.0 (Web and Client), Markdig 1.6.0
-(Markdown).
+the same patch of the target framework (11.0.0, `net11.0` in `Directory.Build.props`, SDK 11.0.100 in `global.json`, the 11.0 images in the
+Dockerfile) — keep them together, since a mismatched patch (e.g. `WebAssembly.Server` ahead of the rest) is how this drifted before. Npgsql and
+the EF provider are 11.0.0 too. MudBlazor 9.14.0 (Web and Client), Markdig 1.6.0 (Markdown). .NET 11 is an STS release (24 months of support);
+a 10.0 LTS runtime cannot run these packages. Two analyzer notes from the move: `BL0016` (JS interop without a `JSDisconnectedException` guard) is
+off for JNotes.Client because its pages are WASM-only, so a *dual-mode* component that uses JS must keep its guard by hand, and `BL0013` is
+suppressed in place at the two deliberate one-off `GetAuthenticationStateAsync` calls.
 
 **Web never touches the filesystem or EF Core/PostgreSQL directly** — only Core's interfaces
 (`INoteService`, `ISettingsService`, `INoteIndexReconciler`, `IUserRepository`,
@@ -200,7 +202,7 @@ for future per-user preferences. PDF export is light via its own `note-pdf.css`,
   `MudThemeProvider` is fine there (it only emits the CSS variables). Rendering-only components
   (`MudText`) work anywhere.
 - **`MudBlazor` 9's API differs from 7/8 in places** (e.g. `MudFileUpload` has `CustomContent`, not
-  `ActivatorContent`). Check parameter names against `~/.nuget/packages/mudblazor/<ver>/lib/net10.0/MudBlazor.xml`,
+  `ActivatorContent`). Check parameter names against `~/.nuget/packages/mudblazor/<ver>/lib/net11.0/MudBlazor.xml`,
   not memory.
 - **MudBlazor inputs keep their own state.** After a server-side refusal, a `MudSwitch`/`MudCheckBox`
   stays where the user clicked unless it's rebuilt — bump an `@key` (`_securityVersion` in `Settings.razor`).
