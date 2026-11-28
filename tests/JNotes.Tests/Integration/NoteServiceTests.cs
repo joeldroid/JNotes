@@ -124,6 +124,60 @@ public class NoteServiceTests : IAsyncLifetime
         Assert.Equal(["autosaved"], reloaded.Tags);
     }
 
+    [Theory]
+    [InlineData(NoteSaveScope.ContentOnly)]
+    [InlineData(NoteSaveScope.Metadata)]
+    public async Task AutosaveAsync_by_the_owner_keeps_the_stored_CreatedAt(NoteSaveScope scope)
+    {
+        var created = await _fixture.NoteService.CreateAsync("Original", [], "body");
+        var storedCreatedAt = (await _fixture.NoteService.GetAsync(created.Id)).CreatedAt;
+
+        var tampered = new Note
+        {
+            Id = created.Id,
+            Title = "Original",
+            Tags = [],
+            CreatedAt = new DateTimeOffset(2001, 1, 1, 0, 0, 0, TimeSpan.Zero),
+            UpdatedAt = created.UpdatedAt,
+            Body = "edited body",
+        };
+
+        var returned = await _fixture.NoteService.AutosaveAsync(tampered, scope);
+
+        Assert.Equal(storedCreatedAt, returned.CreatedAt);
+        var reloaded = await _fixture.NoteService.GetAsync(created.Id);
+        Assert.Equal(storedCreatedAt, reloaded.CreatedAt);
+        Assert.Equal("edited body", reloaded.Body);
+        if (scope == NoteSaveScope.Metadata)
+        {
+            var summary = Assert.Single(await _fixture.NoteService.ListAsync(new NoteSearchQuery()));
+            Assert.Equal(storedCreatedAt, summary.CreatedAt);
+        }
+    }
+
+    [Fact]
+    public async Task AutosaveAsync_by_the_owner_still_rewrites_a_note_with_corrupted_front_matter()
+    {
+        var created = await _fixture.NoteService.CreateAsync("Original", [], "body");
+        await File.WriteAllTextAsync(PathForUserA(created.Id), "---\ntitle: [unclosed\n---\nbody");
+
+        var replacement = new Note
+        {
+            Id = created.Id,
+            Title = "Repaired",
+            Tags = [],
+            CreatedAt = created.CreatedAt,
+            UpdatedAt = created.UpdatedAt,
+            Body = "new body",
+        };
+
+        await _fixture.NoteService.AutosaveAsync(replacement, NoteSaveScope.Metadata);
+
+        var reloaded = await _fixture.NoteService.GetAsync(created.Id);
+        Assert.Equal("new body", reloaded.Body);
+        Assert.Equal("Repaired", reloaded.Title);
+    }
+
     [Fact]
     public async Task TrashAsync_moves_the_file_to_the_trash_folder_and_removes_the_index_entry()
     {

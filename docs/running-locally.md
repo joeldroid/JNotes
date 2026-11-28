@@ -9,7 +9,7 @@ dotnet watch --project src/JNotes.Web run
 ```
 
 The notes UI is Blazor WebAssembly, so the **first page load downloads the .NET runtime** (several MB; the browser caches it
-afterwards) and shows "Loading JNotes…" for a moment before the app appears. Administration (`/settings`) runs on Blazor Server
+afterwards) and shows "Loading JNotes…" for a moment before the app appears. If the server can't be reached at that point, the placeholder turns into a message with a Retry button. Administration (`/settings`) runs on Blazor Server
 instead and opens a websocket. To debug the client code in the browser, use your IDE's WebAssembly debugging (Visual Studio or VS Code launch the
 browser and attach themselves; .NET 11 removed the old `inspectUri` debugging proxy).
 

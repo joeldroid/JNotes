@@ -64,6 +64,92 @@ public class ImageApiTests(ApiAppFixture app)
         await ApiTestClient.AssertProblemAsync(HttpStatusCode.RequestEntityTooLarge, ApiErrorCodes.ImageTooLarge, response);
     }
 
+    /// <summary>
+    /// A stream that can't report its length, so <see cref="StreamContent"/> sends no <c>Content-Length</c> and the endpoint's
+    /// early refusal can't answer: only the streaming cut-off in the image store can.
+    /// </summary>
+    private sealed class NonSeekableStream(byte[] bytes) : Stream
+    {
+        private readonly MemoryStream _inner = new(bytes);
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => _inner.Read(buffer, offset, count);
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _inner.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+    }
+
+    private static StreamContent Chunked(byte[] bytes)
+    {
+        var content = new StreamContent(new NonSeekableStream(bytes));
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        Assert.Null(content.Headers.ContentLength); // precondition: no Content-Length, so the early 413 can't answer
+        return content;
+    }
+
+    private string[] ImageFiles(Guid ownerId)
+    {
+        var folder = Path.Combine(app.NotesPath, ownerId.ToString(), "images");
+        return Directory.Exists(folder) ? [.. Directory.GetFiles(folder).Order()] : [];
+    }
+
+    [Fact]
+    public async Task A_chunked_upload_over_the_cap_is_413_and_leaves_no_partial_file()
+    {
+        var alice = await ApiTestClient.SignInAsync(app, app.Alice);
+        var before = ImageFiles(app.Alice.Id);
+
+        var response = await alice.SendAsync(HttpMethod.Post, "/api/images", Chunked(Png(ImageFormat.MaxBytes + 1)));
+
+        await ApiTestClient.AssertProblemAsync(HttpStatusCode.RequestEntityTooLarge, ApiErrorCodes.ImageTooLarge, response);
+        Assert.Equal(before, ImageFiles(app.Alice.Id));
+    }
+
+    [Fact]
+    public async Task A_chunked_note_scoped_upload_over_the_cap_is_413_and_leaves_no_partial_file_in_the_owners_folder()
+    {
+        var alice = await ApiTestClient.SignInAsync(app, app.Alice);
+        var bob = await ApiTestClient.SignInAsync(app, app.Bob);
+        var note = await alice.CreateNoteAsync(Unique("image-chunked-"));
+        await alice.ShareAsync(note.Id, app.Bob, NoteSharePermission.Edit);
+        var before = ImageFiles(app.Alice.Id);
+
+        var response = await bob.SendAsync(HttpMethod.Post, $"/api/notes/{note.Id}/images", Chunked(Png(ImageFormat.MaxBytes + 1)));
+
+        await ApiTestClient.AssertProblemAsync(HttpStatusCode.RequestEntityTooLarge, ApiErrorCodes.ImageTooLarge, response);
+        Assert.Equal(before, ImageFiles(app.Alice.Id));
+    }
+
     [Fact]
     public async Task Upload_without_the_antiforgery_header_is_400()
     {

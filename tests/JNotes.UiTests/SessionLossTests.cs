@@ -78,6 +78,31 @@ public sealed class SessionLossTests(UiAppFixture app, ITestOutputHelper output)
         }, s);
     }
 
+    [UiFact]
+    public async Task Saving_a_draft_after_the_account_is_deleted_goes_to_login_without_the_discard_dialog()
+    {
+        var user = await CreateUserAsync();
+        var title = Ui.Unique("Draft session loss");
+        await using var s = await StartSignedInAsync(user);
+        await UiSession.RunAsync(async () =>
+        {
+            // The draft has content, so the browser's "Leave site?" prompt also guards the redirect; accept it like a user would.
+            s.Page.Dialog += async (_, dialog) => await dialog.AcceptAsync();
+
+            await s.GotoInteractiveAsync("/notes/new");
+            await s.Page.GetByLabel("Title").FillAsync(title);
+            AllowSessionLoss(s);
+            s.Allow(@"http 401: POST .*/api/notes");
+            await DeleteUserAsync(user);
+
+            await s.Page.GetByRole(AriaRole.Button, new() { Name = "Save" }).ClickAsync();
+
+            // Not stalled by the editor's own "Discard this new note?" dialog.
+            await Expect(s.Page).ToHaveURLAsync(new Regex("/login\\?returnUrl=%2Fnotes%2Fnew$"));
+            await Expect(s.Page.GetByRole(AriaRole.Button, new() { Name = "Sign in" })).ToBeVisibleAsync();
+        }, s);
+    }
+
     // Only the deliberate 401 request lines; any other problem (notably a console "crit") still fails the test.
     private static void AllowSessionLoss(UiSession s)
     {
