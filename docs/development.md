@@ -110,11 +110,11 @@ are needed and nothing is pushed. A pull request that only touches docs, tests o
 doesn't start the workflow.
 
 Publishing is manual and driven by GitHub Releases. Publishing a release (not a draft, and not marked
-*pre-release*) whose tag is named `release-X.Y.Z` (for example `release-1.0.1`; the release UI can create the tag)
+*pre-release*) whose tag contains a version `X.Y.Z` (for example `1.0.1` or `v1.0.1`; the release UI can create the tag)
 repeats the build and tests and, only if they pass, publishes
 `joeldroid/jnotes` to Docker Hub and `ghcr.io/joeldroid/jnotes` to the GitHub Container Registry
-(`linux/amd64` only, the same tags on both) with the Docker tags `X.Y.Z`, `X` and `latest`: `release-1.0.1` becomes
-`1.0.1`, `1` and `latest` (a `release-0.x.y` tag gets no bare `0` tag). Pre-releases publish nothing. A tag that isn't exactly `release-<n>.<n>.<n>`
+(`linux/amd64` only, the same tags on both) with the Docker tags `X.Y.Z`, `X` and `latest`: a `1.0.1` or `v1.0.1` tag becomes
+`1.0.1`, `1` and `latest` (a `0.x.y` tag gets no bare `0` tag). Pre-releases publish nothing. A tag with no `<n>.<n>.<n>` version
 fails the run before anything is pushed. Pushes to `main` and bare tag pushes publish nothing. Publishing needs the repository variable
 `DOCKERHUB_USERNAME` and the secret `DOCKERHUB_TOKEN` (a Docker Hub access token with Read & Write).
 The GitHub Container Registry push needs no extra

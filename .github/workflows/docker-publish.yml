@@ -1,7 +1,7 @@
-# Releases: publish a (non-pre-release) GitHub Release whose tag is release-X.Y.Z (e.g. release-1.0.1) to build, test,
+# Releases: publish a (non-pre-release) GitHub Release whose tag contains a version X.Y.Z (e.g. 1.0.1 or v1.0.1) to build, test,
 # smoke-check and publish the image to Docker Hub. Needs repository variable DOCKERHUB_USERNAME and secret DOCKERHUB_TOKEN (a Docker Hub PAT, Read & Write).
 # The same tags are also pushed to the GitHub Container Registry (ghcr.io), using the built-in GITHUB_TOKEN.
-# release-1.0.1 publishes the Docker tags 1.0.1, 1 and latest (no bare major for 0.x). Pushes to main publish nothing.
+# A release tagged 1.0.1 publishes the Docker tags 1.0.1, 1 and latest (no bare major for 0.x). Pushes to main publish nothing.
 name: Build, test and publish
 
 on:
@@ -28,11 +28,11 @@ jobs:
   docker:
     name: Build and push image
     needs: build-test
-    # Only the real repo (forks have no Docker Hub credentials), and only a published release on a release-* tag
-    # (pre-releases are skipped; a workflow_dispatch on a branch builds and tests but never pushes).
+    # Only the real repo (forks have no Docker Hub credentials), and only a published release
+    # (pre-releases are skipped; a workflow_dispatch builds and tests but never pushes).
     if: >-
       github.repository == 'joeldroid/JNotes' &&
-      startsWith(github.ref, 'refs/tags/release-') &&
+      github.event_name == 'release' &&
       github.event.release.prerelease != true
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -47,15 +47,15 @@ jobs:
         with:
           persist-credentials: false
 
-      # release-1.0.1 -> version 1.0.1, major 1. Anything not exactly release-<n>.<n>.<n> fails the run before a push.
+      # 1.0.1 or v1.0.1 -> version 1.0.1, major 1. A tag without an <n>.<n>.<n> version fails the run before a push.
       - name: Parse release tag
         id: version
         env:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          if ! [[ "$TAG" =~ ^release-([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
-            echo "::error::Tag '${TAG}' must look like release-1.0.1"
+          if ! [[ "$TAG" =~ ^[^0-9]*([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::Tag '${TAG}' must contain a version like 1.0.1"
             exit 1
           fi
           echo "version=${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}" >> "$GITHUB_OUTPUT"
