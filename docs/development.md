@@ -104,10 +104,10 @@ once after cloning if `dotnet ef` isn't found.
 
 ## Continuous integration
 
-GitHub Actions (`.github/workflows/`) runs on pull requests to `main` that change anything under `src/`: it
-builds the solution and runs the full test suite against a `postgres:18-alpine` service container. No secrets
-are needed and nothing is pushed. A pull request that only touches docs, tests or other files outside `src/`
-doesn't start the workflow.
+GitHub Actions (`.github/workflows/`) runs on pull requests to `main`, and pushes to `main`, that change
+anything under `src/`: it builds the solution and runs the full test suite against a `postgres:18-alpine`
+service container. No secrets are needed and nothing is pushed. A change that only touches docs, tests or other
+files outside `src/` doesn't start the workflow; it can also be run by hand (`gh workflow run ci.yml`).
 
 Publishing is manual and driven by GitHub Releases. Publishing a release (not a draft, and not marked
 *pre-release*) whose tag contains a version `X.Y.Z` (for example `1.0.1` or `v1.0.1`; the release UI can create the tag)

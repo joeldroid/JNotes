@@ -1,4 +1,4 @@
-# Reusable build + test job, called by ci.yml (pull requests) and docker-publish.yml (main/tags).
+# Reusable build + test job, called by ci.yml (pull requests, main) and docker-publish.yml (releases).
 # The integration tests need a real PostgreSQL (see CLAUDE.md "Tests"): each test class creates and
 # drops its own jnotes_test_<guid> database, so the user must have CREATEDB — the official image's
 # POSTGRES_USER is a superuser. No concurrency block here on purpose: a called workflow sharing the

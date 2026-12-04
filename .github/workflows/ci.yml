@@ -1,18 +1,24 @@
-# Pull requests into main: build and test only. Uses no secrets (fork PRs don't get any) and pushes nothing.
+# Pull requests into main and pushes to main: build and test only (the push runs keep the README's CI badge
+# current). Uses no secrets (fork PRs don't get any) and pushes nothing.
 name: CI
 
 on:
   pull_request:
     branches: [main]
-    # Only runs when something under src/ changed (docs- or README-only PRs skip it).
+    # Only runs when something under src/ changed (docs- or README-only changes skip it).
     paths:
       - 'src/**'
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
