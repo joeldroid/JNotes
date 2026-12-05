@@ -3,9 +3,11 @@
 //   mobile app switch, and usually just before unload), so the page saves whatever is still in a debounce window then.
 // - Ctrl/Cmd+E switches between Reading and Source.
 
+// By a key .NET chooses: every interop call hands over a new JS object for the same .NET reference, so the reference
+// itself couldn't find the entry again in detach.
 const listeners = new Map();
 
-export function attach(dotNetRef) {
+export function attach(key, dotNetRef) {
     // Best effort in both: the component may already be gone.
     const invoke = method => dotNetRef.invokeMethodAsync(method).catch(() => { });
 
@@ -25,16 +27,16 @@ export function attach(dotNetRef) {
             invoke('ToggleModeFromShortcutAsync');
         }
     };
-    listeners.set(dotNetRef, { onVisibility, onKey });
+    listeners.set(key, { onVisibility, onKey });
     document.addEventListener('visibilitychange', onVisibility);
     document.addEventListener('keydown', onKey);
 }
 
-export function detach(dotNetRef) {
-    const entry = listeners.get(dotNetRef);
+export function detach(key) {
+    const entry = listeners.get(key);
     if (entry) {
         document.removeEventListener('visibilitychange', entry.onVisibility);
         document.removeEventListener('keydown', entry.onKey);
-        listeners.delete(dotNetRef);
+        listeners.delete(key);
     }
 }

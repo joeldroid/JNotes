@@ -31,6 +31,7 @@
     private DotNetObjectReference<TextNoteEditor>? _selfReference;
     private IJSObjectReference? _toolbarModule;
     private IJSObjectReference? _pasteModule;
+    private bool _disposed;
 
     private Task OnInput(ChangeEventArgs e) => BodyChanged.InvokeAsync(e.Value?.ToString() ?? "");
 
@@ -44,9 +45,17 @@
             return;
         }
 
+        var module = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/image-paste.js");
+        if (_disposed)
+        {
+            // Removed while the import was in flight: there is no textarea to attach to.
+            await module.DisposeAsync();
+            return;
+        }
+
+        _pasteModule = module;
         _selfReference = DotNetObjectReference.Create(this);
-        _pasteModule = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/image-paste.js");
-        await _pasteModule.InvokeVoidAsync("attach", _textareaRef, _selfReference);
+        await module.InvokeVoidAsync("attach", _textareaRef, _selfReference);
     }
 
     /// <summary>Puts the caret on the given 0-based line and scrolls it into view (the outline, in Source mode).</summary>
@@ -120,6 +129,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         _selfReference?.Dispose();
 
         foreach (var module in new[] { _pasteModule, _toolbarModule })

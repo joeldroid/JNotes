@@ -13,13 +13,14 @@
         return prefersDark.matches ? 'dark' : 'light';
     }
 
-    // MainLayout's .NET references: its theme button shows the theme in use.
-    const watchers = new Set();
+    // MainLayout's .NET references (its theme button shows the theme in use), by a key it chooses: every interop call
+    // hands over a new JS object for the same .NET reference, so the reference itself couldn't be removed again.
+    const watchers = new Map();
 
     function apply(pref) {
         root.dataset.themePref = pref;
         root.dataset.theme = resolve(pref);
-        for (const watcher of watchers) {
+        for (const watcher of watchers.values()) {
             // Best effort: the component may already be gone.
             watcher.invokeMethodAsync('OnThemeChanged', root.dataset.theme).catch(() => { });
         }
@@ -47,12 +48,12 @@
     window.jnotesTheme = {
         apply,
         resolved: () => root.dataset.theme,
-        watch(dotNetRef) {
-            watchers.add(dotNetRef);
+        watch(key, dotNetRef) {
+            watchers.set(key, dotNetRef);
             return root.dataset.theme;
         },
-        unwatch(dotNetRef) {
-            watchers.delete(dotNetRef);
+        unwatch(key) {
+            watchers.delete(key);
         },
     };
 

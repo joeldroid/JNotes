@@ -10,9 +10,11 @@
 @* .jn-shell is the "interactive" marker: only this layout renders it, and with prerender off this layout exists only once
    a renderer has started (boot.css and the UI tests rely on that). AuthLayout must never use the class.
 
-   The ribbon duplicates the sidebar's links. All of them are plain hrefs, so the router force-loads across render modes. *@
-<div class="jn-shell @(_leftCollapsed ? "jn-no-left" : null) @(_rightCollapsed ? "jn-no-right" : null) @(_mobileNavOpen ? "jn-m-left" : null) @(_mobileRightOpen ? "jn-m-right" : null)"
-     @onkeydown="OnShellKeyDown">
+   The ribbon duplicates the sidebar's links. All of them are plain hrefs, so the router force-loads across render modes.
+
+   Escape closes the narrow-screen overlays through ui.js, which clicks the scrim: no key handler here, since it would run
+   (and re-render the layout) on every key typed anywhere. *@
+<div class="jn-shell @(_leftCollapsed ? "jn-no-left" : null) @(_rightCollapsed ? "jn-no-right" : null) @(_mobileNavOpen ? "jn-m-left" : null) @(_mobileRightOpen ? "jn-m-right" : null)">
     <nav class="jn-ribbon" aria-label="Ribbon">
         <AuthorizeView Context="auth">
             <button type="button" class="jn-icon-btn" aria-label="Toggle left sidebar" title="Toggle left sidebar"
@@ -97,6 +99,8 @@
     // <html data-theme> as theme.js resolved it; null until the first render has asked.
     private string? _theme;
     private DotNetObjectReference<MainLayout>? _selfReference;
+    // Names this layout's watcher in theme.js, for unwatch.
+    private readonly string _themeWatchKey = Guid.NewGuid().ToString("N");
 
     private IconName ThemeIcon => _theme == "light" ? IconName.Sun : IconName.Moon;
     private string ThemeTitle => _theme == "light" ? "Switch to dark theme" : "Switch to light theme";
@@ -164,7 +168,7 @@
         _selfReference = DotNetObjectReference.Create(this);
         try
         {
-            _theme = await JS.InvokeAsync<string>("jnotesTheme.watch", _selfReference);
+            _theme = await JS.InvokeAsync<string>("jnotesTheme.watch", _themeWatchKey, _selfReference);
             StateHasChanged();
         }
         catch (JSDisconnectedException)
@@ -322,14 +326,6 @@
         _mobileRightOpen = false;
     }
 
-    private void OnShellKeyDown(KeyboardEventArgs e)
-    {
-        if (e.Key == "Escape")
-        {
-            CloseMobileOverlays();
-        }
-    }
-
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
@@ -345,7 +341,7 @@
         {
             try
             {
-                await JS.InvokeVoidAsync("jnotesTheme.unwatch", _selfReference);
+                await JS.InvokeVoidAsync("jnotesTheme.unwatch", _themeWatchKey);
             }
             catch (JSDisconnectedException)
             {

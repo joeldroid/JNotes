@@ -86,6 +86,91 @@ public sealed class ShellTests(UiAppFixture app, ITestOutputHelper output)
     }
 
     [UiFact]
+    public async Task Keys_stay_in_the_browser_and_Escape_closes_the_sidebar_overlay_in_the_circuit()
+    {
+        await using var s = await UiSession.StartAsync(app, app.Admin, output, viewport: new() { Width = 1280, Height = 800 });
+
+        // Every event Blazor Server dispatches to .NET is a websocket frame naming this method.
+        var dispatched = 0;
+        s.Page.WebSocket += (_, socket) => socket.FrameSent += (_, frame) =>
+        {
+            if (frame.Binary is { } bytes && bytes.AsSpan().IndexOf("DispatchEventAsync"u8) >= 0)
+            {
+                Interlocked.Increment(ref dispatched);
+            }
+        };
+
+        await UiSession.RunAsync(async () =>
+        {
+            await s.GotoInteractiveAsync("/settings");
+            var input = s.Page.Locator("#new-username");
+            await input.FocusAsync();
+            await s.Page.WaitForTimeoutAsync(500);
+
+            // Shift raises keydown and keyup only, and with no overlay open Escape has nothing to close.
+            var before = Volatile.Read(ref dispatched);
+            for (var i = 0; i < 5; i++)
+            {
+                await s.Page.Keyboard.PressAsync("Shift");
+            }
+
+            await s.Page.Keyboard.PressAsync("Escape");
+            await s.Page.WaitForTimeoutAsync(1000);
+            Assert.Equal(before, Volatile.Read(ref dispatched));
+
+            // The count does see events.
+            await s.Page.GetByRole(AriaRole.Button, new() { Name = "Toggle left sidebar" }).ClickAsync();
+            await Expect(s.Page.Locator(".jn-sidebar")).ToBeHiddenAsync();
+            Assert.True(Volatile.Read(ref dispatched) > before, "No dispatched event was seen for a click.");
+
+            await s.Page.SetViewportSizeAsync(800, 900);
+            await s.GotoInteractiveAsync("/settings");
+            await ExpectEscapeClosesAsync(s.Page, "Open sidebar", s.Page.Locator(".jn-sidebar"));
+        }, s);
+    }
+
+    [UiFact]
+    public async Task Escape_closes_both_narrow_overlays_without_taking_it_from_a_dialog()
+    {
+        var id = await app.SeedNoteAsync(app.Admin, Ui.Unique("Overlays"), "body");
+
+        await using var s = await UiSession.StartAsync(app, app.Admin, output, viewport: new() { Width = 800, Height = 900 });
+        await UiSession.RunAsync(async () =>
+        {
+            await s.GotoInteractiveAsync($"/notes/{id}");
+            var left = s.Page.Locator(".jn-sidebar");
+            var right = s.Page.Locator(".jn-right");
+            await ExpectEscapeClosesAsync(s.Page, "Open sidebar", left);
+            await ExpectEscapeClosesAsync(s.Page, "Toggle right sidebar", right);
+
+            // From the search box, which handles keys of its own.
+            await s.Page.GetByRole(AriaRole.Button, new() { Name = "Open sidebar" }).ClickAsync();
+            await left.GetByLabel("Search notes").ClickAsync();
+            await s.Page.Keyboard.PressAsync("Escape");
+            await Expect(left).ToBeHiddenAsync();
+
+            // With a dialog opened from the overlay, one Escape closes both.
+            await s.Page.GetByRole(AriaRole.Button, new() { Name = "Toggle right sidebar" }).ClickAsync();
+            await right.GetByRole(AriaRole.Button, new() { Name = "Manage sharing" }).ClickAsync();
+            var dialog = s.Page.Locator("dialog[open]");
+            await Expect(dialog).ToHaveCountAsync(1);
+            await s.Page.Keyboard.PressAsync("Escape");
+            await Expect(dialog).ToHaveCountAsync(0);
+            await Expect(right).ToBeHiddenAsync();
+            await Expect(s.Page.Locator(".jn-scrim")).ToBeHiddenAsync();
+        }, s);
+    }
+
+    private static async Task ExpectEscapeClosesAsync(IPage page, string opener, ILocator overlay)
+    {
+        await page.GetByRole(AriaRole.Button, new() { Name = opener }).ClickAsync();
+        await Expect(overlay).ToBeVisibleAsync();
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(overlay).ToBeHiddenAsync();
+        await Expect(page.Locator(".jn-scrim")).ToBeHiddenAsync();
+    }
+
+    [UiFact]
     public async Task Administration_dialogs_open_in_the_circuit()
     {
         await using var s = await UiSession.StartAsync(app, app.Admin, output, viewport: new() { Width = 1280, Height = 800 });

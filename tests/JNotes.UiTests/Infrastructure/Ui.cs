@@ -42,6 +42,25 @@ public static partial class Ui
     public static ILocator MenuItem(IPage page, string name) =>
         page.GetByRole(AriaRole.Menuitem, new() { Name = name, Exact = true });
 
+    /// <summary>
+    /// Holds back every request with this method and a matching URL until the returned source is completed, so a test can
+    /// act on the page while it is still waiting.
+    /// </summary>
+    public static async Task<TaskCompletionSource> HoldRequestsAsync(IPage page, string method, Regex url)
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await page.RouteAsync(url, async route =>
+        {
+            if (route.Request.Method == method)
+            {
+                await release.Task;
+            }
+
+            await route.FallbackAsync();
+        });
+        return release;
+    }
+
     public static Task<string> ListStyleAsync(ILocator element) =>
         element.EvaluateAsync<string>("e => getComputedStyle(e).listStyleType");
 

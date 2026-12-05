@@ -1,6 +1,6 @@
 // Classic script (not a module): App.razor loads it for both interactive modes. The DOM behaviour behind the components
-// in JNotes.Client/Components (Dialog, PopoverMenu, Combobox). Listeners are delegated; the only per-element one is a
-// dialog's close listener. Nothing here builds markup.
+// in JNotes.Client/Components (Dialog, PopoverMenu, Combobox), and Escape for the layout's narrow-screen overlays.
+// Listeners are delegated; the only per-element one is a dialog's close listener. Nothing here builds markup.
 (function () {
     // dialog element -> { ref, listener }
     const dialogs = new WeakMap();
@@ -161,6 +161,17 @@
         event.preventDefault();
         items[next]?.focus();
     }
+
+    // ---- The layout's narrow-screen overlays: Escape closes them ----
+
+    // Here, not as an @onkeydown on the layout, which would call into .NET (a round trip on /settings) for every key typed.
+    // Only with an overlay open, by clicking MainLayout's scrim. The key itself is left alone, so a dialog, menu or
+    // combobox still gets it.
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+            document.querySelector('.jn-shell:is(.jn-m-left, .jn-m-right) > .jn-scrim')?.click();
+        }
+    });
 
     // ---- Comboboxes ----
 

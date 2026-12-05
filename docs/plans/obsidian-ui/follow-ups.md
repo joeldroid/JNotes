@@ -15,3 +15,17 @@ Neither is part of those two plans.
 - In Reading below 900px, picking an outline entry closes the overlay and keyboard focus falls back to the page body.
 - The README screenshots and captions still show the old UI.
 - A comment in `src/JNotes.Core/Data/JNotesDbContext.cs` still says "Rescan Now".
+
+## From the code review before the pull request (2026-12-06), not fixed
+
+- Typing done while an autosave request is in flight can be lost if the user leaves the note before the next debounce:
+  the finished save clears `_hasUnsavedChanges`, so nothing is flushed. Older than this work; found by reading the code,
+  not reproduced.
+- Move to Trash drops typing still in a debounce window (older than this work), and navigates to the list even if
+  another note was opened while the request was running.
+- Restoring from Trash doesn't refresh the tag tree or its counts straight away.
+- Each pause while typing a title reloads the whole note list to rebuild the tag tree.
+- An image upload still running when the shown note is swapped can lose its link.
+- Leaving the editor can briefly render the outgoing note in Reading.
+- A few comments still name removed or changed things (`NoteView` in the export code, the BL0016 note in
+  `JNotes.Client.csproj`).

@@ -44,6 +44,10 @@ public partial class NotePage
     private bool _isDeleting;
     private bool _hasUnsavedChanges;
     private bool _draftSaved;
+    // The draft whose create is running and still wanted. Cleared when the user discards it, while the request carries on.
+    private Note? _creatingDraft;
+    // Completed once the latest "Discard this new note?" question has been answered and acted on.
+    private TaskCompletionSource? _leaveQuestion;
     private int _draftVersion;
     private string? _saveError;
     private string? _titleError;
@@ -63,12 +67,15 @@ public partial class NotePage
     // Content and metadata autosave debounce independently (typing in the body shouldn't wait on
     // title/tags edits or vice versa), but both ultimately write the same file, so the actual save
     // execution is serialized through one gate rather than risking two overlapping writes.
+    // The gate is never disposed: a note load or a save can still hold it, or be waiting for it, after DisposeAsync.
     private readonly AutosaveDebouncer _contentDebouncer;
     private readonly AutosaveDebouncer _metadataDebouncer;
     private readonly SemaphoreSlim _saveGate = new(1, 1);
 
     // Bumped (under _saveGate) whenever the page swaps to a different note or a fresh draft; see SwapNoteAsync.
     private int _noteGeneration;
+    // The swaps running or waiting for the gate.
+    private int _pendingSwaps;
 
     // The outline. While typing it is recomputed after a pause; see CurrentHeadings.
     private readonly AutosaveDebouncer _outlineDebouncer;
@@ -80,6 +87,8 @@ public partial class NotePage
     private int _wordCount;
 
     private IJSObjectReference? _lifecycleModule;
+    // Names this page's listeners in editor-lifecycle.js, for detach.
+    private readonly string _lifecycleKey = Guid.NewGuid().ToString("N");
     private IJSObjectReference? _outlineModule;
     private DotNetObjectReference<NotePage>? _selfReference;
     private bool _disposed;
@@ -99,6 +108,10 @@ public partial class NotePage
 
     // What the markup shows is decided by the note on screen, which lags the route while another note is loading.
     private bool IsDraft => _note is { } note && note.Id == Guid.Empty;
+
+    // The note on screen is about to be replaced (another one is loading, or this draft is being created), so anything
+    // typed into it now would be lost: the editor is made inert and the draft can't be saved (again).
+    private bool IsBeingReplaced => _pendingSwaps > 0 || (IsDraft && (ReferenceEquals(_creatingDraft, _note) || _draftSaved));
 
     // The browser's "Leave site?" prompt: a draft with content, or an existing note with edits still in a debounce window or in flight.
     private bool ConfirmExternal => HasDraftContent || (!IsNew && !_accessLost && (_hasUnsavedChanges || _isSaving));
@@ -187,7 +200,7 @@ public partial class NotePage
 
         _lifecycleModule = module;
         _selfReference = DotNetObjectReference.Create(this);
-        await module.InvokeVoidAsync("attach", _selfReference);
+        await module.InvokeVoidAsync("attach", _lifecycleKey, _selfReference);
     }
 
     [JSInvokable]
@@ -206,6 +219,12 @@ public partial class NotePage
     [JSInvokable]
     public Task ToggleModeFromShortcutAsync() => InvokeAsync(() =>
     {
+        // The listener lives on while DisposeAsync's final save runs; toggling then would navigate back to the note.
+        if (_disposed)
+        {
+            return;
+        }
+
         ToggleMode();
         StateHasChanged();
     });
@@ -332,12 +351,14 @@ public partial class NotePage
     /// _accessLost; another note: a stale save of its unchanged body), and its last edit would be lost. So: cancel
     /// them, flush that note under the save gate (same best-effort Metadata flush as DisposeAsync), and swap while
     /// still holding the gate. <c>_noteGeneration</c> makes a save that was already queued behind the gate for the
-    /// outgoing note skip itself instead of running against the replacement.
+    /// outgoing note skip itself instead of running against the replacement. The outgoing note stays on screen until
+    /// then, but takes no more typing (<see cref="IsBeingReplaced"/>).
     /// </summary>
     private async Task SwapNoteAsync(Note? unsavedNote, Func<Task> swap)
     {
         _contentDebouncer.Cancel();
         _metadataDebouncer.Cancel();
+        _pendingSwaps++;
         await _saveGate.WaitAsync();
         try
         {
@@ -360,6 +381,7 @@ public partial class NotePage
         }
         finally
         {
+            _pendingSwaps--;
             _saveGate.Release();
         }
     }
@@ -371,6 +393,13 @@ public partial class NotePage
             var result = await NoteService.GetWithAccessAsync(id);
             var shares = result.Access.IsOwner ? await SharingService.ListSharesAsync(id) : [];
 
+            // Left the page, or asked for something else, while this was loading: there is nothing to show it in, and
+            // EnforceAccessOnMode must not navigate on its behalf.
+            if (IsSuperseded(id))
+            {
+                return;
+            }
+
             _note = result.Note;
             _access = result.Access;
             _shares = shares;
@@ -379,6 +408,10 @@ public partial class NotePage
             _hasUnsavedChanges = false;
             _notFound = false;
             EnforceAccessOnMode();
+        }
+        catch (Exception) when (IsSuperseded(id))
+        {
+            // As above: a load nobody is waiting for any more must not take the app down.
         }
         catch (NoteNotFoundException)
         {
@@ -389,6 +422,8 @@ public partial class NotePage
             // Session lost: the unauthorized handler is already sending the browser to /login; stay in the loading state.
         }
     }
+
+    private bool IsSuperseded(Guid id) => _disposed || _targetId != id;
 
     private void OnContentEdited()
     {
@@ -518,16 +553,17 @@ public partial class NotePage
     /// <summary>
     /// The only place a new note is written. An empty (or whitespace) title is refused so nobody
     /// ends up with an accidental untitled note; on success the draft becomes a real note and the
-    /// page shows it in Reading mode.
+    /// page shows it in Reading mode. A draft discarded while its create is running still becomes a
+    /// note, but that create then leaves the page, and whatever it shows by now, alone.
     /// </summary>
     private async Task SaveNewAsync()
     {
-        if (_note is null || _isSaving)
+        if (_note is not { } draft || _isSaving || IsBeingReplaced)
         {
             return;
         }
 
-        var title = _note.Title?.Trim() ?? "";
+        var title = draft.Title?.Trim() ?? "";
         if (title.Length == 0)
         {
             // The message sits under the title field, which only Source mode has.
@@ -537,15 +573,29 @@ public partial class NotePage
         }
 
         _isSaving = true;
+        _creatingDraft = draft;
         _saveError = null;
         try
         {
-            var created = await NoteService.CreateAsync(title, _note.Tags, _note.Body);
+            var created = await NoteService.CreateAsync(title, draft.Tags, draft.Body);
+            // The note exists now, whatever has become of the draft.
+            RefreshTree();
 
-            // Cleared before navigating so the leave-guard doesn't block Save's own navigation.
+            // An open "Discard?" question decides what happens next: navigating now would override the answer.
+            while (_leaveQuestion is { Task.IsCompleted: false } question)
+            {
+                await question.Task;
+            }
+
+            if (!IsStillWanted(draft))
+            {
+                return;
+            }
+
+            // Set before navigating so the leave-guard doesn't block Save's own navigation. It also keeps this draft,
+            // which stays on screen until the saved note has loaded, from being created a second time.
             _draftSaved = true;
             _hasUnsavedChanges = false;
-            RefreshTree();
             NavigationManager.NavigateTo($"/notes/{created.Id}");
         }
         catch (ApiException ex) when (ex.IsUnauthorized)
@@ -554,13 +604,24 @@ public partial class NotePage
         }
         catch (Exception ex)
         {
-            _saveError = $"Couldn't save note: {ex.Message}";
+            if (IsStillWanted(draft))
+            {
+                _saveError = $"Couldn't save note: {ex.Message}";
+            }
         }
         finally
         {
-            _isSaving = false;
+            // A discarded draft's flags were cleared then; by now they may belong to a newer draft or another note.
+            if (ReferenceEquals(_creatingDraft, draft))
+            {
+                _creatingDraft = null;
+                _isSaving = false;
+            }
         }
     }
+
+    // False once the user has discarded the draft or left the page.
+    private bool IsStillWanted(Note draft) => !_disposed && ReferenceEquals(_creatingDraft, draft);
 
     // A fresh, empty in-memory draft. _draftVersion keys TagInput and TextNoteEditor so the combobox (which keeps its
     // own typed text) and the textarea (its undo history) are rebuilt too.
@@ -587,20 +648,35 @@ public partial class NotePage
             return;
         }
 
-        // true = "Discard"; anything else (Keep editing, Esc, backdrop click) stays on the draft.
-        var discard = await _confirm.ConfirmAsync("Discard this new note?", "It hasn't been saved.", "Discard", "Keep editing");
-        if (!discard)
+        var question = _leaveQuestion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
         {
-            context.PreventNavigation();
-            return;
-        }
+            // true = "Discard"; anything else (Keep editing, Esc, backdrop click) stays on the draft.
+            var discard = await _confirm.ConfirmAsync("Discard this new note?", "It hasn't been saved.", "Discard", "Keep editing");
+            if (!discard)
+            {
+                context.PreventNavigation();
+                return;
+            }
 
-        // New Note while already on /notes/new is a same-URL navigation: the router hands this mounted instance
-        // identical parameters, so OnParametersSetAsync never runs and the old draft would stay on screen after
-        // "Discard". Reset it here. A confirmed navigation anywhere else replaces the draft anyway.
-        if (IsNew && IsNewNoteRoute(context.TargetLocation))
+            // A create still running for this draft no longer has a say here (see SaveNewAsync).
+            if (_creatingDraft is not null)
+            {
+                _creatingDraft = null;
+                _isSaving = false;
+            }
+
+            // New Note while already on /notes/new is a same-URL navigation: the router hands this mounted instance
+            // identical parameters, so OnParametersSetAsync never runs and the old draft would stay on screen after
+            // "Discard". Reset it here. A confirmed navigation anywhere else replaces the draft anyway.
+            if (IsNew && IsNewNoteRoute(context.TargetLocation))
+            {
+                ResetDraft();
+            }
+        }
+        finally
         {
-            ResetDraft();
+            question.SetResult();
         }
     }
 
@@ -660,7 +736,7 @@ public partial class NotePage
         catch (Exception ex)
         {
             _actionError = $"Couldn't delete the note: {ex.Message}";
-            if (_hasUnsavedChanges)
+            if (_hasUnsavedChanges && !_disposed)
             {
                 _metadataDebouncer.Trigger();
             }
@@ -674,7 +750,10 @@ public partial class NotePage
         }
 
         RefreshTree();
-        NavigationManager.NavigateTo("/");
+        if (!_disposed)
+        {
+            NavigationManager.NavigateTo("/");
+        }
     }
 
     private async Task LeaveAsync()
@@ -727,7 +806,10 @@ public partial class NotePage
         }
 
         RefreshTree();
-        NavigationManager.NavigateTo("/shared");
+        if (!_disposed)
+        {
+            NavigationManager.NavigateTo("/shared");
+        }
     }
 
     private void OpenShare()
@@ -893,7 +975,7 @@ public partial class NotePage
         // In-app navigation keeps the runtime alive, so the flush above completes; JS cleanup afterwards.
         if (_lifecycleModule is not null)
         {
-            await _lifecycleModule.InvokeVoidAsync("detach", _selfReference);
+            await _lifecycleModule.InvokeVoidAsync("detach", _lifecycleKey);
             await _lifecycleModule.DisposeAsync();
         }
 
@@ -903,6 +985,5 @@ public partial class NotePage
         }
 
         _selfReference?.Dispose();
-        _saveGate.Dispose();
     }
 }

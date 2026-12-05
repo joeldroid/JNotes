@@ -47,7 +47,7 @@ else
     <SectionContent SectionName="@ShellSections.ViewActions">
         @if (IsDraft)
         {
-            <button type="button" class="jn-btn jn-btn-primary" disabled="@_isSaving" @onclick="SaveNewAsync">Save</button>
+            <button type="button" class="jn-btn jn-btn-primary" disabled="@(_isSaving || IsBeingReplaced)" @onclick="SaveNewAsync">Save</button>
             <a class="jn-btn jn-btn-danger" href="/" title="Discard this new note">Discard</a>
             <button type="button" class="jn-icon-btn" aria-label="@ModeToggleLabel" title="@ModeToggleTitle" @onclick="ToggleMode">
                 <SvgIcon Name="@ModeToggleIcon" />
@@ -102,7 +102,9 @@ else
         }
     </SectionContent>
 
-    <div class="@(_mode == NoteMode.Reading ? "note-view" : "note-source")">
+    @* inert: a note on its way out takes no typing (it would be lost). Only in Source, where there is something to type
+       into; an inert heading in Reading couldn't take FocusOnNavigate's focus. *@
+    <div class="@(_mode == NoteMode.Reading ? "note-view" : "note-source")" inert="@(_mode == NoteMode.Source && IsBeingReplaced)">
         @if (_mode == NoteMode.Source && IsOwner)
         {
             <input class="jn-title-input" placeholder="Untitled note" aria-label="Title"
