@@ -2,27 +2,26 @@
 @attribute [Authorize]
 @inject INoteService NoteService
 @inject IAppTimeZoneProvider TimeZoneProvider
-@inject IDialogService DialogService
 
 <PageTitle>Trash</PageTitle>
 
-<MudText Typo="Typo.h5" HtmlTag="h1" Class="mb-1">Trash</MudText>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">Notes here can be restored or permanently deleted.</MudText>
+<h1 class="jn-page-title">Trash</h1>
+<p class="jn-muted jn-page-intro">Notes here can be restored or permanently deleted.</p>
 
 @if (_trashedNotes is null)
 {
-    <MudText Color="Color.Secondary">Loading…</MudText>
+    <p class="jn-loading">Loading…</p>
 }
 else if (_trashedNotes.Count == 0)
 {
-    <MudText Color="Color.Secondary">Trash is empty.</MudText>
+    <p class="jn-muted">Trash is empty.</p>
 }
 else
 {
     <div class="jn-note-list">
         @foreach (var note in _trashedNotes)
         {
-            <MudPaper Outlined="true" Class="jn-trash-item">
+            <div class="jn-trash-item">
                 <div class="jn-note-main">
                     <div class="jn-note-title">
                         <strong>@(string.IsNullOrWhiteSpace(note.Title) ? "Untitled note" : note.Title)</strong>
@@ -32,23 +31,31 @@ else
                         <div class="jn-tags">
                             @foreach (var tag in note.Tags)
                             {
-                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@tag</MudChip>
+                                <span class="jn-tag">@tag</span>
                             }
                         </div>
                     }
-                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-1">Deleted @TimeZoneProvider.ToAppTimeZone(note.TrashedAt).DateTime.ToString("g")</MudText>
+                    <div class="jn-note-deleted">Deleted @TimeZoneProvider.ToAppTimeZone(note.TrashedAt).DateTime.ToString("g")</div>
                 </div>
-                <MudStack Row="true" Spacing="2" Class="flex-shrink-0">
-                    <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => RestoreAsync(note.Id)">Restore</MudButton>
-                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error" OnClick="() => PurgeAsync(note)">Delete forever</MudButton>
-                </MudStack>
-            </MudPaper>
+                <div class="jn-button-row">
+                    <button type="button" class="jn-btn" @onclick="() => RestoreAsync(note.Id)">Restore</button>
+                    <button type="button" class="jn-btn jn-btn-danger" @onclick="() => PurgeAsync(note)">Delete forever</button>
+                </div>
+            </div>
         }
     </div>
 }
 
+@if (_trashedNotes is not null)
+{
+    <SectionContent SectionName="@ShellSections.Status"><span>@(_trashedNotes.Count == 1 ? "1 note" : $"{_trashedNotes.Count} notes")</span></SectionContent>
+}
+
+<ConfirmDialog @ref="_confirm" />
+
 @code {
     private IReadOnlyList<TrashedNoteSummary>? _trashedNotes;
+    private ConfirmDialog _confirm = default!;
 
     protected override async Task OnInitializedAsync() => await RefreshAsync();
 
@@ -83,12 +90,8 @@ else
         var name = string.IsNullOrWhiteSpace(note.Title) ? "Untitled note" : note.Title;
 
         // true = "Delete forever"; anything else (Cancel, Esc, backdrop click) leaves the note alone.
-        var confirmed = await DialogService.ShowMessageBoxAsync(
-            $"Permanently delete \"{name}\"?",
-            "This can't be undone.",
-            yesText: "Delete forever",
-            cancelText: "Cancel");
-        if (confirmed != true)
+        var confirmed = await _confirm.ConfirmAsync($"Permanently delete \"{name}\"?", "This can't be undone.", "Delete forever");
+        if (!confirmed)
         {
             return;
         }

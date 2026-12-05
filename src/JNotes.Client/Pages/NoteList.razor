@@ -11,6 +11,11 @@
 
 <NoteListView Query="@Query" Groups="_groups" />
 
+@if (_groups is not null)
+{
+    <SectionContent SectionName="@ShellSections.Status"><span>@StatusText</span></SectionContent>
+}
+
 @code {
     [SupplyParameterFromQuery(Name = "q")]
     public string? Query { get; set; }
@@ -21,11 +26,21 @@
     // list was empty.
     private IReadOnlyList<NoteGroup>? _groups;
 
+    private string StatusText
+    {
+        get
+        {
+            var count = _groups?.Sum(g => g.Notes.Count) ?? 0;
+            var noun = string.IsNullOrWhiteSpace(Query) ? "note" : "result";
+            return count == 1 ? $"1 {noun}" : $"{count} {noun}s";
+        }
+    }
+
     protected override async Task OnParametersSetAsync()
     {
         // Fires on first load and again whenever Query changes (the sidebar search box navigates
         // to /?q=... without leaving this page) — the single place RefreshAsync needs to be
-        // triggered from for anything driven by the URL, same reasoning NoteEditor.razor's Id
+        // triggered from for anything driven by the URL, same reasoning NotePage.razor's Id
         // route parameter uses OnParametersSetAsync instead of OnInitializedAsync for.
         await RefreshAsync();
     }

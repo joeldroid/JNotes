@@ -11,4 +11,7 @@ public interface IMarkdownRenderer
     /// <c>/notes/{noteScopedImagesFor}/images/{file}</c> — for a viewer who isn't the note's owner.
     /// </summary>
     string RenderToHtml(string markdown, Guid noteScopedImagesFor);
+
+    /// <summary>The headings of <paramref name="markdown"/> in document order, with the ids the rendered HTML gives them.</summary>
+    IReadOnlyList<MarkdownHeading> ExtractHeadings(string markdown);
 }

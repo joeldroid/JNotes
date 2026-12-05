@@ -10,7 +10,7 @@ namespace JNotes.UiTests;
 public sealed class EditorTests(UiAppFixture app, ITestOutputHelper output)
 {
     [UiFact]
-    public async Task Edit_autosave_Close_persists()
+    public async Task Edit_autosave_Read_persists()
     {
         var title = Ui.Unique("Autosave");
         var id = await app.SeedNoteAsync(app.Admin, title, "original body");
@@ -25,7 +25,7 @@ public sealed class EditorTests(UiAppFixture app, ITestOutputHelper output)
             await body.FillAsync("original body\n\n" + marker);
             await Ui.WaitForAutosaveAsync(s.Page);
 
-            await s.Page.GetByRole(AriaRole.Link, new() { Name = "Close" }).ClickAsync();
+            await s.Page.GetByRole(AriaRole.Link, new() { Name = "Read", Exact = true }).ClickAsync();
             await s.Page.WaitForURLAsync(new Regex($"/notes/{id}$"));
             await Expect(s.Page.Locator(".markdown-preview")).ToContainTextAsync(marker);
 

@@ -1,0 +1,569 @@
+/* The controls our own components and pages are built from. Class-scoped; element defaults are in base.css. */
+
+/* Inline SVG icons (SvgIcon.razor). */
+.jn-svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex: none;
+}
+
+/* Buttons, and links dressed as buttons. */
+.jn-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    box-sizing: border-box;
+    min-height: 32px;
+    margin: 0;
+    padding: 0 14px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-s);
+    background: var(--bg-raised);
+    color: var(--text);
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+
+    &:hover {
+        background: color-mix(in srgb, var(--text) 7%, var(--bg-raised));
+    }
+
+    &.jn-btn-primary {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: var(--on-accent);
+
+        &:hover {
+            background: color-mix(in srgb, #000 12%, var(--accent));
+        }
+    }
+
+    &.jn-btn-danger {
+        color: var(--danger);
+    }
+
+    &.jn-btn-quiet {
+        border-color: transparent;
+        background: transparent;
+
+        &:hover {
+            background: var(--hover);
+        }
+    }
+
+    &:disabled {
+        opacity: .5;
+        cursor: default;
+    }
+}
+
+.jn-icon-btn {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    box-sizing: border-box;
+    width: 30px;
+    height: 30px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-s);
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+
+    &:hover {
+        background: var(--hover);
+        color: var(--text);
+    }
+
+    &[aria-pressed="true"] {
+        background: var(--active);
+        color: var(--text);
+    }
+
+    &:disabled {
+        opacity: .5;
+        cursor: default;
+    }
+}
+
+.jn-avatar {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    box-sizing: border-box;
+    width: 28px;
+    height: 28px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--on-accent);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+/* Text, password and number inputs, and <select>. */
+.jn-field {
+    box-sizing: border-box;
+    min-width: 0;
+    height: 32px;
+    margin: 0;
+    padding: 0 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-s);
+    background: var(--bg-input);
+    color: var(--text);
+    font: inherit;
+
+    &:focus {
+        border-color: var(--link);
+    }
+
+    &[aria-invalid="true"] {
+        border-color: var(--danger);
+    }
+
+    &:disabled {
+        opacity: .6;
+    }
+}
+
+.jn-field-label {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.jn-field-error {
+    margin: 4px 0 0;
+    color: var(--danger);
+    font-size: 12px;
+}
+
+.jn-help {
+    margin: 4px 0 0;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.jn-switch {
+    position: relative;
+    appearance: none;
+    flex: none;
+    width: 38px;
+    height: 22px;
+    margin: 0;
+    border-radius: 99px;
+    background: var(--border-strong);
+    cursor: pointer;
+
+    &::after {
+        content: "";
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #fff;
+        transition: left .12s;
+    }
+
+    &:checked {
+        background: var(--accent);
+    }
+
+    &:checked::after {
+        left: 19px;
+    }
+
+    &:disabled {
+        opacity: .5;
+        cursor: default;
+    }
+}
+
+/* Tags, and the outlined chip used for sharing state. */
+.jn-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 10px;
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    color: var(--link);
+    font-size: 12px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.jn-tag-remove {
+    display: inline-grid;
+    place-items: center;
+    margin: 0 -4px 0 0;
+    padding: 2px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+
+    &:hover {
+        background: var(--hover);
+    }
+
+    & .jn-svg {
+        width: 12px;
+        height: 12px;
+    }
+}
+
+.jn-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 8px;
+    border: 1px solid color-mix(in srgb, var(--info) 45%, transparent);
+    border-radius: 99px;
+    color: var(--info);
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.5;
+
+    & .jn-svg {
+        width: 13px;
+        height: 13px;
+    }
+}
+
+/* Alerts (Alert.razor). */
+.jn-alert {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 8px 0;
+    padding: 8px 12px;
+    border: 1px solid color-mix(in srgb, currentColor 50%, transparent);
+    border-radius: var(--r-s);
+
+    & .jn-alert-body {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    & .jn-icon-btn {
+        width: 22px;
+        height: 22px;
+        color: inherit;
+    }
+}
+
+.jn-alert-error {
+    color: var(--danger);
+}
+
+.jn-alert-warning {
+    color: var(--warning);
+}
+
+.jn-alert-success {
+    color: var(--success);
+}
+
+.jn-alert-info {
+    color: var(--info);
+}
+
+.jn-table {
+    width: 100%;
+    border-collapse: collapse;
+
+    & th,
+    & td {
+        padding: 6px 10px;
+        border-bottom: 1px solid var(--border);
+        text-align: left;
+        vertical-align: middle;
+    }
+
+    & th {
+        color: var(--muted);
+        font-weight: 600;
+    }
+
+    & tbody tr:hover {
+        background: var(--hover);
+    }
+}
+
+/* Dialogs (Dialog.razor): a native <dialog>. The padding is on the inner box, and overflow is visible so a combobox list
+   inside isn't clipped; a scrollable region inside a dialog sets its own max-height and overflow. */
+.jn-dialog {
+    box-sizing: border-box;
+    margin: auto;
+    padding: 0;
+    overflow: visible;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-m);
+    background: var(--bg-raised);
+    color: var(--text);
+    box-shadow: var(--shadow);
+
+    &::backdrop {
+        background: rgba(0, 0, 0, .5);
+    }
+
+    & .jn-dialog-content {
+        padding: 18px;
+    }
+
+    & .jn-dialog-title {
+        margin: 0 0 8px;
+        font-size: 17px;
+        line-height: 1.3;
+        overflow-wrap: anywhere;
+    }
+
+    & .jn-dialog-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 18px;
+
+        &:empty {
+            display: none;
+        }
+    }
+
+    /* Focus targets that only exist so opening a dialog doesn't focus (and open) a field. */
+    & [tabindex="-1"]:focus {
+        outline: none;
+    }
+}
+
+.jn-confirm-message {
+    margin: 0;
+}
+
+/* Menus (PopoverMenu.razor): a native popover, positioned by ui.js. No display here, or it would never close. */
+.jn-menu {
+    position: fixed;
+    inset: auto;
+    box-sizing: border-box;
+    min-width: 190px;
+    margin: 0;
+    padding: 4px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-m);
+    background: var(--bg-raised);
+    color: var(--text);
+    box-shadow: var(--shadow);
+}
+
+.jn-menu-header {
+    padding: 4px 8px 6px;
+    color: var(--muted);
+    font-weight: 600;
+    max-width: 16rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.jn-menu-item {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 28px;
+    margin: 0;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: var(--r-s);
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+        background: var(--hover);
+    }
+}
+
+.jn-menu-sep {
+    margin: 4px 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+}
+
+/* Autocomplete (Combobox.razor). */
+.jn-combobox {
+    position: relative;
+
+    & .jn-combobox-input {
+        width: 100%;
+    }
+}
+
+.jn-combobox-list {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: 30;
+    box-sizing: border-box;
+    max-height: 260px;
+    margin: 4px 0 0;
+    padding: 4px;
+    overflow: auto;
+    list-style: none;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-m);
+    background: var(--bg-raised);
+    color: var(--text);
+    box-shadow: var(--shadow);
+}
+
+.jn-combobox-option {
+    padding: 6px 8px;
+    border-radius: var(--r-s);
+    cursor: pointer;
+    overflow-wrap: anywhere;
+
+    &:hover {
+        background: var(--hover);
+    }
+
+    &[aria-selected="true"] {
+        background: var(--active);
+    }
+}
+
+/* Page furniture. */
+.jn-loading,
+.jn-muted {
+    color: var(--muted);
+}
+
+.jn-danger {
+    color: var(--danger);
+}
+
+.jn-page-title {
+    margin: 0 0 18px;
+    font-size: 22px;
+    line-height: 1.3;
+    letter-spacing: -.01em;
+}
+
+/* Buttons side by side. */
+.jn-button-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+/* A setting row: label and explanation on the left, control on the right. */
+.jn-setrow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 20px;
+    padding: 13px 0;
+    border-top: 1px solid var(--border);
+
+    & > :first-child {
+        flex: 1 1 16rem;
+        min-width: 0;
+    }
+
+    & p {
+        margin: 2px 0 0;
+        color: var(--muted);
+        font-size: 12px;
+    }
+}
+
+/* A label dressed as a button around a visually hidden file input (the image button). */
+.jn-file-btn {
+    position: relative;
+
+    &:has(input:focus-visible) {
+        outline: 2px solid var(--link);
+        outline-offset: 1px;
+    }
+
+    &:has(input:disabled) {
+        opacity: .5;
+        cursor: default;
+    }
+}
+
+.jn-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
+.jn-btn,
+.jn-icon-btn,
+.jn-avatar,
+.jn-field,
+.jn-switch,
+.jn-tag-remove,
+.jn-menu-item,
+.jn-combobox-input {
+    &:focus-visible {
+        outline: 2px solid var(--link);
+        outline-offset: 1px;
+    }
+}
+
+@media (max-width: 900px) {
+    .jn-icon-btn {
+        min-width: 40px;
+        min-height: 40px;
+    }
+
+    .jn-menu-item {
+        min-height: 40px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .jn-btn,
+    .jn-icon-btn,
+    .jn-switch,
+    .jn-switch::after {
+        transition: none !important;
+    }
+}

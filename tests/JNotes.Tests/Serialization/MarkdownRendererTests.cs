@@ -206,4 +206,50 @@ public class MarkdownRendererTests
         Assert.DoesNotContain("<input", html);
         Assert.Contains("&lt;input", html);
     }
+
+    private static readonly string ThreeHeadings = "# One\n\ntext\n\n## A *b* `c`\n\n> ### [Three](https://example.com) &amp; more\n";
+
+    [Fact]
+    public void Headings_get_positional_ids_in_both_render_overloads()
+    {
+        foreach (var html in new[] { _renderer.RenderToHtml(ThreeHeadings), _renderer.RenderToHtml(ThreeHeadings, Guid.NewGuid()) })
+        {
+            Assert.Contains("<h1 id=\"jn-h-0\">One</h1>", html);
+            Assert.Contains("<h2 id=\"jn-h-1\">", html);
+            Assert.Contains("<h3 id=\"jn-h-2\">", html);
+        }
+    }
+
+    [Fact]
+    public void ExtractHeadings_returns_the_same_ids_with_levels_plain_text_and_lines()
+    {
+        var headings = _renderer.ExtractHeadings(ThreeHeadings);
+
+        Assert.Equal(
+        [
+            new MarkdownHeading(1, "One", "jn-h-0", 0),
+            new MarkdownHeading(2, "A b c", "jn-h-1", 4),
+            new MarkdownHeading(3, "Three & more", "jn-h-2", 6),
+        ], headings);
+    }
+
+    [Fact]
+    public void ExtractHeadings_is_empty_without_headings_and_ignores_fenced_code()
+    {
+        Assert.Empty(_renderer.ExtractHeadings(""));
+        Assert.Empty(_renderer.ExtractHeadings("```\n# not a heading\n```"));
+    }
+
+    [Fact]
+    public void A_heading_with_html_stays_escaped_and_gets_only_the_positional_id()
+    {
+        const string markdown = "## <script>alert('x')</script> blazor-error-ui {#blazor-error-ui}";
+
+        var html = _renderer.RenderToHtml(markdown);
+
+        Assert.DoesNotContain("<script>", html);
+        Assert.Contains("<h2 id=\"jn-h-0\">&lt;script&gt;", html);
+        Assert.DoesNotContain("id=\"blazor-error-ui\"", html);
+        Assert.Contains("<script>", Assert.Single(_renderer.ExtractHeadings(markdown)).Text);
+    }
 }

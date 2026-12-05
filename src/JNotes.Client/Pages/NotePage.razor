@@ -1,0 +1,218 @@
+@page "/notes/{Id:guid}"
+@page "/notes/{Id:guid}/edit"
+@page "/notes/new"
+@attribute [Authorize]
+@implements IAsyncDisposable
+@inject INoteService NoteService
+@inject INoteSharingService SharingService
+@inject NavigationManager NavigationManager
+@inject IAppTimeZoneProvider TimeZoneProvider
+@inject IMarkdownRenderer MarkdownRenderer
+@inject IJSRuntime JSRuntime
+@inject ClientSession Session
+
+@* One page, and one instance, for every note route: reading (/notes/{id}), source (/notes/{id}/edit) and the unsaved
+   draft (/notes/new, which has no reading route: its toggle flips the mode in place). The code is in NotePage.razor.cs.
+   The breadcrumb, the view actions, the right sidebar and the status bar fill MainLayout's outlets (ShellSections). *@
+
+<PageTitle>@PageTitleText</PageTitle>
+
+@if (_notFound)
+{
+    <Alert Severity="AlertSeverity.Warning">This note couldn't be found — it may have been deleted.</Alert>
+    <a class="jn-btn" href="/">Back to notes</a>
+}
+else if (_note is null)
+{
+    <p class="jn-loading">Loading…</p>
+}
+else
+{
+    @* A new note is an in-memory draft until Save, so leaving the page is the only way to lose it (in-app: the Discard
+       prompt in ConfirmLeaveAsync). For an existing note the browser's own "Leave site?" prompt covers edits that
+       haven't reached the server yet (nothing flushes on tab close any more - there is no circuit teardown). *@
+    <NavigationLock OnBeforeInternalNavigation="ConfirmLeaveAsync" ConfirmExternalNavigation="ConfirmExternal" />
+
+    <SectionContent SectionName="@ShellSections.Crumb">
+        @if (IsDraft)
+        {
+            <b>New note</b>
+        }
+        else
+        {
+            @CrumbFolders<b>@DisplayTitle</b>
+        }
+    </SectionContent>
+
+    <SectionContent SectionName="@ShellSections.ViewActions">
+        @if (IsDraft)
+        {
+            <button type="button" class="jn-btn jn-btn-primary" disabled="@(_isSaving || IsBeingReplaced)" @onclick="SaveNewAsync">Save</button>
+            <a class="jn-btn jn-btn-danger" href="/" title="Discard this new note">Discard</a>
+            <button type="button" class="jn-icon-btn" aria-label="@ModeToggleLabel" title="@ModeToggleTitle" @onclick="ToggleMode">
+                <SvgIcon Name="@ModeToggleIcon" />
+            </button>
+        }
+        else if (_access is not null)
+        {
+            @if (_access.CanEditBody)
+            {
+                @* A real link: it can be opened in a new tab, and Back toggles back. *@
+                <a class="jn-icon-btn" href="@(_mode == NoteMode.Reading ? $"/notes/{_note.Id}/edit" : $"/notes/{_note.Id}")"
+                   aria-label="@ModeToggleLabel" title="@ModeToggleTitle">
+                    <SvgIcon Name="@ModeToggleIcon" />
+                </a>
+            }
+            <PopoverMenu TriggerClass="jn-icon-btn" AriaLabel="More actions" TriggerTitle="More actions" Placement="bottom-end">
+                <TriggerContent>
+                    <SvgIcon Name="IconName.Ellipsis" />
+                </TriggerContent>
+                <ChildContent>
+                    @if (_access.IsOwner)
+                    {
+                        <button type="button" role="menuitem" class="jn-menu-item" @onclick="OpenShare">
+                            <SvgIcon Name="IconName.UserPlus" />Share
+                        </button>
+                    }
+                    @if (Session.Current.PdfExportEnabled)
+                    {
+                        @* A plain new-tab anchor to /notes/{id}/pdf (not an @onclick): the PDF reflects the file at click time. *@
+                        <a role="menuitem" class="jn-menu-item" href="@($"/notes/{_note.Id}/pdf")" target="_blank" rel="noopener">
+                            <SvgIcon Name="IconName.FileDown" />Export PDF
+                        </a>
+                    }
+                    @if (_access.IsOwner || Session.Current.PdfExportEnabled)
+                    {
+                        <hr class="jn-menu-sep" />
+                    }
+                    @if (_access.IsOwner)
+                    {
+                        <button type="button" role="menuitem" class="jn-menu-item jn-danger" disabled="@_isDeleting" @onclick="TrashAsync">
+                            <SvgIcon Name="IconName.Trash" />Move to Trash
+                        </button>
+                    }
+                    else
+                    {
+                        <button type="button" role="menuitem" class="jn-menu-item jn-danger" disabled="@_isDeleting" @onclick="LeaveAsync">
+                            <SvgIcon Name="IconName.DoorOpen" />Leave
+                        </button>
+                    }
+                </ChildContent>
+            </PopoverMenu>
+        }
+    </SectionContent>
+
+    @* inert: a note on its way out takes no typing (it would be lost). Only in Source, where there is something to type
+       into; an inert heading in Reading couldn't take FocusOnNavigate's focus. *@
+    <div class="@(_mode == NoteMode.Reading ? "note-view" : "note-source")" inert="@(_mode == NoteMode.Source && IsBeingReplaced)">
+        @if (_mode == NoteMode.Source && IsOwner)
+        {
+            <input class="jn-title-input" placeholder="Untitled note" aria-label="Title"
+                   aria-invalid="@(_titleError is not null ? "true" : "false")" aria-describedby="@(_titleError is not null ? "jn-title-error" : null)"
+                   @bind="_note.Title" @bind:event="oninput" @bind:after="OnMetadataEdited" />
+            @if (_titleError is not null)
+            {
+                <p id="jn-title-error" class="jn-field-error">@_titleError</p>
+            }
+            <div class="jn-props">
+                <span>Tags</span>
+                <TagInput @key="(_note.Id, _draftVersion)" Tags="_note.Tags" TagsChanged="OnTagsChanged" SuggestTags="SuggestTagsAsync" />
+            </div>
+        }
+        else
+        {
+            <h1 class="jn-note-title">@DisplayTitle</h1>
+            @if (_note.Tags.Count > 0)
+            {
+                <div class="jn-props">
+                    <span>Tags</span>
+                    <div class="jn-tags">
+                        @foreach (var tag in _note.Tags)
+                        {
+                            <span class="jn-tag">@tag</span>
+                        }
+                    </div>
+                </div>
+            }
+            @if (_mode == NoteMode.Source)
+            {
+                @* An Edit recipient changes the body only: title and tags are read-only text, and TagInput (which has no
+                   Disabled parameter) isn't rendered at all, so OnMetadataEdited can never fire for them. *@
+                <p class="jn-help jn-readonly-help">
+                    Shared by @_access?.OwnerDisplayName — you can edit the body; only the owner can change the title or tags.
+                </p>
+            }
+        }
+
+        @if (_actionError is not null)
+        {
+            <Alert Severity="AlertSeverity.Error">@_actionError</Alert>
+        }
+        @if (_saveError is not null)
+        {
+            <Alert Severity="AlertSeverity.Error">@_saveError</Alert>
+        }
+
+        @* Rendered only while reading, so typing doesn't pay for a preview nobody sees. *@
+        @if (_mode == NoteMode.Reading)
+        {
+            <MarkdownPreview @key="_note.Id" Markdown="@_note.Body" ImagesNoteId="ImagesNoteId" />
+        }
+
+        @* Hidden rather than removed while reading: the textarea keeps its undo history, caret and scroll position. *@
+        @if (CanEditBody)
+        {
+            <div hidden="@(_mode != NoteMode.Source)">
+                <TextNoteEditor @ref="_textEditor" @key="(_note.Id, _draftVersion)" @bind-Body="_note.Body" @bind-Body:after="OnContentEdited"
+                                SaveImage="SharedImageSaver" />
+            </div>
+        }
+    </div>
+
+    <SectionContent SectionName="@ShellSections.RightSidebar">
+        <div class="jn-right-panels">
+            <NoteOutlinePanel Headings="CurrentHeadings()" OnSelect="SelectHeadingAsync" />
+            <NoteDetailsPanel Updated="@(IsDraft ? null : FormatTime(_note.UpdatedAt))"
+                              Created="@(IsDraft ? null : FormatTime(_note.CreatedAt))"
+                              Access="@AccessText" />
+            @if (!IsDraft && _access is not null)
+            {
+                <NoteSharingPanel IsOwner="_access.IsOwner" Shares="_shares" OwnerDisplayName="@_access.OwnerDisplayName"
+                                  CanEdit="_access.CanEditBody" Busy="_isDeleting" OnManage="OpenShare" OnLeave="LeaveAsync" />
+            }
+        </div>
+    </SectionContent>
+
+    <SectionContent SectionName="@ShellSections.Status">
+        <span>@SaveStatusText</span>
+        <span>@WordCountText</span>
+    </SectionContent>
+
+    @if (_access?.IsOwner == true)
+    {
+        @* Rendered only for the owner, so a recipient never sees this dialog (the UI gating is
+           secondary — the API re-checks ownership on every call). *@
+        <Dialog Open="_shareOpen" OpenChanged="OnShareVisibleChanged" Width="min(37.5rem, 92vw)" Class="jn-share-dialog">
+            <TitleContent>Share “@DisplayTitle”</TitleContent>
+            <ChildContent>
+                @if (_shareError is not null)
+                {
+                    <Alert Severity="AlertSeverity.Error">@_shareError</Alert>
+                }
+                @* autofocus: otherwise opening the dialog focuses the people search, which opens its list. *@
+                <p class="jn-muted" tabindex="-1" autofocus>
+                    People you share with can read this note; with “Can edit” they can also change its text.
+                    Only you can rename, retag, share or delete it.
+                </p>
+                <NoteSharePanel Shares="_shares" SearchRecipients="SearchRecipientsAsync" Disabled="_sharesBusy" Version="_sharesVersion"
+                                OnShare="SetShareAsync" OnPermissionChanged="SetShareAsync" OnRemove="RemoveShareAsync" />
+            </ChildContent>
+            <Actions>
+                <button type="button" class="jn-btn" @onclick="CloseShare">Done</button>
+            </Actions>
+        </Dialog>
+    }
+}
+
+@* Outside the @if chain: ConfirmLeaveAsync awaits it, whatever the page is rendering meanwhile. *@
+<ConfirmDialog @ref="_confirm" />

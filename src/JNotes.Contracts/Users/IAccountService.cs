@@ -28,4 +28,7 @@ public interface IAccountService
     /// The account has no password and did not sign in within RecentAuthentication.MaxAge (10 minutes).
     /// </exception>
     Task ChangeMyPasswordAsync(string? currentPassword, string newPassword, CancellationToken cancellationToken = default);
+
+    /// <summary>Stores the current user's colour theme choice.</summary>
+    Task SetMyThemeAsync(ThemePreference theme, CancellationToken cancellationToken = default);
 }

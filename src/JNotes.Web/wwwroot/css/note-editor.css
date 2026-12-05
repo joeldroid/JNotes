@@ -1,110 +1,169 @@
-/* JNotes's own note-editor styles: the two-pane split, the raw-markdown textarea, the preview
-   pane and the toolbar row. The preview's *content* styling is in
-   markdown-preview.css. */
-.jn-editor-toolbar-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    margin-bottom: 0.5rem;
+/* The Source mode of a note (NotePage.razor, TextNoteEditor.razor, TagInput.razor): the title field, the formatting
+   toolbar and the raw-markdown textarea. */
+.jn-title-input {
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0 0 14px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -.015em;
+    outline: 0;
 
-    &.jn-editor-toolbar-end {
-        justify-content: flex-end;
+    &[aria-invalid="true"] {
+        box-shadow: 0 1px 0 var(--danger);
     }
+}
+
+.jn-title-input + .jn-field-error {
+    margin: -8px 0 12px;
+}
+
+/* An Edit recipient's note: title and tags are text, and this says why. */
+.jn-readonly-help {
+    margin: -12px 0 18px;
 }
 
 .jn-toolbar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem;
+    gap: 2px;
+    margin: 0 0 14px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
 
-    /* MudFileUpload's wrapper is a taller flex column than the button it holds, which throws off
-       align-items: center. Dissolve it so the Image button is a direct flex item, and match the
-       button groups' 13px text so the heights agree. */
-    & .mud-file-upload {
-        display: contents;
+    & .jn-toolbar-group {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px;
 
-        & .mud-button-root {
-            font-size: 0.8125rem;
-            line-height: 1.75;
+        & + .jn-toolbar-group {
+            padding-left: 8px;
+            border-left: 1px solid var(--border);
         }
+
+        &:not(:last-child) {
+            padding-right: 6px;
+        }
+    }
+
+    /* Toolbar buttons carry text, so they size to it. */
+    & .jn-toolbar-group .jn-icon-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        width: auto;
+        min-width: 28px;
+        height: 28px;
+        padding: 0 8px;
     }
 }
 
-.jn-editor-fields {
-    min-width: min(15rem, 100%);
+/* Straight under the properties row, the toolbar moves up into its margin. */
+.jn-props + div > .jn-toolbar:first-child {
+    margin-top: -12px;
 }
 
+.jn-toolbar .jn-file-btn {
+    min-height: 28px;
+    padding: 0 8px;
+    border-color: transparent;
+    background: transparent;
+    color: var(--muted);
+
+    &:hover {
+        background: var(--hover);
+        color: var(--text);
+    }
+}
+
+/* Inside the properties row the chips and the field share one line, and the field has no box. */
 .jn-tag-input {
     display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
 
-    & .jn-tags:empty {
-        display: none;
+    & .jn-tags {
+        display: contents;
     }
-}
 
-.jn-editor-actions {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 0.25rem;
-    flex-shrink: 0;
-    padding-top: 4px;
-}
+    & .jn-combobox {
+        flex: 1 1 8rem;
+    }
 
-/* One column by default; two equal panes from MudBlazor's md breakpoint up. min-width: 0 on the
-   children stops a wide code block or table from stretching its pane. */
-.jn-editor-split {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1rem;
+    & .jn-combobox-input {
+        height: 26px;
+        padding: 0 4px;
+        border-color: transparent;
+        background: transparent;
 
-    &.jn-editor-split-two {
-        @media (min-width: 960px) {
-            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        &:focus {
+            border-color: var(--link);
         }
     }
+
+    & .jn-help {
+        flex-basis: 100%;
+        margin: 0;
+    }
 }
 
-/* The raw markdown editor: a real <textarea> (markdown-toolbar.js and image-paste.js drive it directly),
-   dressed to match MudBlazor's outlined inputs. */
+/* In the properties row the field's placeholder says enough; the key help stays for screen readers. */
+.jn-props .jn-tag-input .jn-help {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/* The raw markdown editor: a real <textarea> (markdown-toolbar.js and image-paste.js drive it directly). */
 .note-editor-textarea {
     display: block;
     box-sizing: border-box;
     width: 100%;
-    height: var(--note-editor-height);
-    padding: 0.75rem;
-    border: 1px solid var(--mud-palette-lines-inputs);
-    border-radius: var(--mud-default-borderradius);
+    min-height: 60vh;
+    margin: 0;
+    padding: 0;
+    border: 0;
     background: transparent;
-    color: var(--mud-palette-text-primary);
-    font-family: var(--jnotes-font-mono);
-    font-size: 0.9rem;
-    line-height: 1.5;
-    /* No manual resize: the textarea and preview pane must stay the same height, and a
-       user-resized textarea would drift out of sync with the (fixed-height) preview next to it. */
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 14px;
+    line-height: 1.75;
     resize: none;
+    outline: 0;
 
-    &:hover {
-        border-color: var(--mud-palette-text-primary);
-    }
-
-    &:focus {
-        outline: none;
-        border-color: var(--mud-palette-primary);
-        box-shadow: 0 0 0 1px var(--mud-palette-primary);
+    /* Grows with the text where supported, so the page scrolls rather than a box inside it. */
+    @supports (field-sizing: content) {
+        field-sizing: content;
     }
 }
 
-.note-editor-preview {
-    box-sizing: border-box;
-    height: var(--note-editor-height);
-    padding: 1rem;
-    /* Content taller than the fixed height scrolls internally rather than growing the pane out
-       of sync with the textarea. */
-    overflow: auto;
+@media (max-width: 900px) {
+    .jn-toolbar .jn-toolbar-group .jn-icon-btn,
+    .jn-toolbar .jn-file-btn {
+        height: 40px;
+    }
+
+    .jn-tag-input .jn-combobox-input {
+        height: 40px;
+    }
+
+    /* The groups wrap here, where a divider would start a line. */
+    .jn-toolbar .jn-toolbar-group + .jn-toolbar-group {
+        padding-left: 0;
+        border-left: 0;
+    }
 }

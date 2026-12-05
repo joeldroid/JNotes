@@ -15,6 +15,10 @@ public sealed class SettingsService : ISettingsService
     private const string ImageCleanupIntervalDaysKey = "ImageCleanupIntervalDays";
     private const string ImageCleanupLastRunKey = "ImageCleanupLastRunUtc";
 
+    // A per-user key (UserSettings). Deliberately not "Theme": rows under that name are left over from a removed
+    // toggle, so everyone starts on System.
+    private const string ThemeKey = "ThemePreference";
+
     private readonly IDbContextFactory<JNotesDbContext> _dbContextFactory;
     private readonly JNotesOptions _options;
     private readonly OidcOptions _oidcOptions;
@@ -115,6 +119,29 @@ public sealed class SettingsService : ISettingsService
 
     public Task SetImageCleanupLastRunUtcAsync(DateTimeOffset whenUtc, CancellationToken cancellationToken = default) =>
         SetAppSettingAsync(ImageCleanupLastRunKey, whenUtc.UtcDateTime.ToString("O", CultureInfo.InvariantCulture), cancellationToken);
+
+    public async Task<ThemePreference> GetUserThemeAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var entry = await db.UserSettings.FindAsync([userId, ThemeKey], cancellationToken);
+        // TryParse also accepts numbers, hence IsDefined.
+        return entry is not null && Enum.TryParse<ThemePreference>(entry.Value, ignoreCase: true, out var theme) && Enum.IsDefined(theme)
+            ? theme
+            : ThemePreference.System;
+    }
+
+    public async Task SetUserThemeAsync(Guid userId, ThemePreference theme, CancellationToken cancellationToken = default)
+    {
+        await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var value = theme.ToString();
+        // One statement: two quick saves for a user with no row yet must not both try to insert it.
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO "UserSettings" ("UserId", "Key", "Value") VALUES ({userId}, {ThemeKey}, {value})
+            ON CONFLICT ("UserId", "Key") DO UPDATE SET "Value" = EXCLUDED."Value"
+            """,
+            cancellationToken);
+    }
 
     private async Task SetAppSettingAsync(string key, string value, CancellationToken cancellationToken)
     {

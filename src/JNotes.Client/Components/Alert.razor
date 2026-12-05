@@ -1,0 +1,27 @@
+@* An inline message. Errors and warnings are announced assertively. *@
+<div class="jn-alert @SeverityClass" role="@(Severity is AlertSeverity.Error or AlertSeverity.Warning ? "alert" : "status")">
+    <div class="jn-alert-body">@ChildContent</div>
+    @if (OnClose.HasDelegate)
+    {
+        <button type="button" class="jn-icon-btn" aria-label="Dismiss" @onclick="() => OnClose.InvokeAsync()">
+            <SvgIcon Name="IconName.X" />
+        </button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public AlertSeverity Severity { get; set; }
+
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+
+    /// <summary>When set, the alert shows a dismiss button.</summary>
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private string SeverityClass => Severity switch
+    {
+        AlertSeverity.Error => "jn-alert-error",
+        AlertSeverity.Warning => "jn-alert-warning",
+        AlertSeverity.Success => "jn-alert-success",
+        _ => "jn-alert-info",
+    };
+}

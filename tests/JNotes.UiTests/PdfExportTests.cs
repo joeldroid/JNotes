@@ -19,7 +19,8 @@ public sealed class PdfExportTests(UiAppFixture app, ITestOutputHelper output)
         await UiSession.RunAsync(async () =>
         {
             await admin.GotoInteractiveAsync($"/notes/{id}");
-            var link = admin.Page.GetByRole(AriaRole.Link, new() { Name = "Export PDF" });
+            await Ui.MoreActionsAsync(admin.Page);
+            var link = Ui.MenuItem(admin.Page, "Export PDF");
             await Expect(link).ToHaveAttributeAsync("href", $"/notes/{id}/pdf");
             await Expect(link).ToHaveAttributeAsync("target", "_blank");
 

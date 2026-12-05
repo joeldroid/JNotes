@@ -1,0 +1,27 @@
+@* The right sidebar's outline: the note's headings. Injects nothing; the page extracts them and does the scrolling. *@
+
+<section class="jn-panel">
+    <h2>Outline</h2>
+    @if (Headings.Count == 0)
+    {
+        <p class="jn-panel-empty">No headings</p>
+    }
+    else
+    {
+        var shallowest = Headings.Min(h => h.Level);
+        @foreach (var heading in Headings)
+        {
+            var current = heading;
+            <button type="button" class="jn-row jn-outline-d@(current.Level - shallowest + 1)" @key="current.Id" title="@current.Text"
+                    @onclick="() => OnSelect.InvokeAsync(current)">
+                <span class="jn-row-name">@current.Text</span>
+            </button>
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<MarkdownHeading> Headings { get; set; } = [];
+
+    [Parameter] public EventCallback<MarkdownHeading> OnSelect { get; set; }
+}

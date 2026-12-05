@@ -1,0 +1,75 @@
+@implements IDisposable
+
+@* A yes/no question over Dialog. Page-local (held with @ref) rather than a layout-level service: the layout is shared
+   with the /settings circuit, where a browser-only service wouldn't exist. Cancel has the initial focus, so a stray
+   Enter never confirms. *@
+<Dialog @ref="_dialog" Open="_open" OpenChanged="open => _open = open" Title="@_title" Width="min(26rem, 92vw)">
+    <ChildContent>
+        <p class="jn-confirm-message">@_message</p>
+    </ChildContent>
+    <Actions>
+        <button type="button" class="jn-btn" autofocus @onclick="() => Complete(false)">@_cancelText</button>
+        <button type="button" class="jn-btn @(_danger ? "jn-btn-danger" : "jn-btn-primary")" @onclick="() => Complete(true)">@_confirmText</button>
+    </Actions>
+</Dialog>
+
+@code {
+    private Dialog? _dialog;
+    private TaskCompletionSource<bool>? _pending;
+    private bool _open;
+    private string _title = "";
+    private string _message = "";
+    private string _confirmText = "";
+    private string _cancelText = "";
+    private bool _danger;
+
+    /// <summary>
+    /// Asks the question. <c>true</c> only for the confirm button; Cancel, Esc and a backdrop click are <c>false</c>, as
+    /// is a question that a newer one replaced.
+    /// </summary>
+    public Task<bool> ConfirmAsync(string title, string message, string confirmText, string cancelText = "Cancel", bool danger = true)
+    {
+        var previous = _pending;
+        var next = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pending = next;
+        previous?.TrySetResult(false);
+
+        _title = title;
+        _message = message;
+        _confirmText = confirmText;
+        _cancelText = cancelText;
+        _danger = danger;
+        _open = true;
+        StateHasChanged();
+        return next.Task;
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender && _dialog is not null)
+        {
+            _dialog.Closed += OnDialogClosed;
+        }
+    }
+
+    // Esc and backdrop clicks end here; after one of the buttons there is nothing left pending.
+    private void OnDialogClosed(string returnValue) => Complete(false);
+
+    private void Complete(bool result)
+    {
+        _open = false;
+        var pending = _pending;
+        _pending = null;
+        pending?.TrySetResult(result);
+    }
+
+    public void Dispose()
+    {
+        if (_dialog is not null)
+        {
+            _dialog.Closed -= OnDialogClosed;
+        }
+
+        _pending?.TrySetResult(false);
+    }
+}

@@ -27,12 +27,12 @@ public sealed class BootFailureTests(UiAppFixture app, ITestOutputHelper output)
             await Expect(s.Page.GetByText("JNotes couldn't reach the server.")).ToBeVisibleAsync(new() { Timeout = 30_000 });
             var retry = s.Page.GetByRole(AriaRole.Button, new() { Name = "Retry" });
             await Expect(retry).ToBeVisibleAsync();
-            await Expect(s.Page.Locator(".mud-layout")).ToHaveCountAsync(0);
+            await Expect(s.Page.Locator(".jn-shell")).ToHaveCountAsync(0);
 
             await s.Page.UnrouteAsync("**/api/session");
             await retry.ClickAsync();
 
-            await s.Page.Locator(".mud-layout").WaitForAsync(new() { Timeout = 30_000 });
+            await s.Page.Locator(".jn-shell").WaitForAsync(new() { Timeout = 30_000 });
             await Expect(Ui.NewNoteButton(s.Page)).ToBeVisibleAsync();
         }, s);
     }

@@ -1,0 +1,9 @@
+@* A decorative inline icon (16px, currentColor). The markup comes from IconPaths: trusted constants, never input.
+   An icon-only button or link gets its name from its own aria-label. *@
+<svg class="jn-svg @Class" viewBox="0 0 24 24" aria-hidden="true" focusable="false">@((MarkupString)IconPaths.For(Name))</svg>
+
+@code {
+    [Parameter, EditorRequired] public IconName Name { get; set; }
+
+    [Parameter] public string? Class { get; set; }
+}

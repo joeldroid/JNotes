@@ -1,8 +1,7 @@
 namespace JNotes.Core.Data;
 
 /// <summary>
-/// One per-user preference row. No keys are currently in use; the table is kept for future per-user
-/// preferences. A separate table from the global <see cref="SettingEntry"/> key-value store — that one
+/// One per-user preference row (today only the theme, see <c>SettingsService</c>). A separate table from the global <see cref="SettingEntry"/> key-value store — that one
 /// holds installation-wide settings (notes folder path override, etc.) that have nothing to do with any
 /// particular user.
 /// </summary>

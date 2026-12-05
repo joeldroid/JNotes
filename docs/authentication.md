@@ -2,15 +2,15 @@
 
 **First run:** with no users yet, every page redirects to a setup screen where you choose the
 admin's username and password. That account can then manage everyone else from
-**Administration** in the username menu in the header (only visible to admins) — create additional users,
+**Administration** in the account menu or the gear at the bottom of the left ribbon (only visible to admins) — create additional users,
 reset a password, or delete an account. Deleting a user never deletes their notes: the folder is
 moved to `notes/deleted/<user-id>/` rather than removed, and the account itself is deleted. There's
 no "restore" button yet — put the folder back and re-create the account by hand if you need to.
 
 **Each user needs a password, an email (for OIDC), or both** — set when they're created. There's
 no self-service password reset or invite email (JNotes has no mail-sending capability); an admin
-sets or resets a password directly, and anyone can change their own from **My Account** (click your name in the header).
-An admin can't reset their own password from Administration (the button is disabled on their own row); they change it from My Account like everyone else.
+sets or resets a password directly, and anyone can change their own from **My account** (click your initials at the bottom of the left ribbon, or your name in the sidebar on a narrow screen).
+An admin can't reset their own password from Administration (the button is disabled on their own row); they change it from My account like everyone else.
 
 **If an admin forgets their password:**
 

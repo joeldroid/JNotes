@@ -1,18 +1,16 @@
 @inject IAppTimeZoneProvider TimeZoneProvider
 
-<MudPaper Outlined="true" Class="jn-note-item">
+<div class="jn-note-item">
     <a class="jn-note-link" href="@($"/notes/{Note.Id}")">
         <div class="jn-note-main">
             <div class="jn-note-title">
                 @if (Note.SharedWithMe is { } shared)
                 {
-                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info" Class="jn-share-chip"
-                             Icon="@Icons.Material.Outlined.People">Shared by @shared.OwnerDisplayName · @(shared.Permission == NoteSharePermission.Edit ? "Can edit" : "View only")</MudChip>
+                    <span class="jn-chip jn-share-chip"><SvgIcon Name="IconName.Users" />Shared by @shared.OwnerDisplayName · @(shared.Permission == NoteSharePermission.Edit ? "Can edit" : "View only")</span>
                 }
                 else if (Note.OutgoingShareCount > 0)
                 {
-                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info" Class="jn-share-chip"
-                             Icon="@Icons.Material.Outlined.People">Shared · @Note.OutgoingShareCount</MudChip>
+                    <span class="jn-chip jn-share-chip"><SvgIcon Name="IconName.Users" />Shared · @Note.OutgoingShareCount</span>
                 }
                 <strong>@(string.IsNullOrWhiteSpace(Note.Title) ? "Untitled note" : Note.Title)</strong>
             </div>
@@ -21,14 +19,14 @@
                 <div class="jn-tags">
                     @foreach (var tag in Note.Tags)
                     {
-                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@tag</MudChip>
+                        <span class="jn-tag">@tag</span>
                     }
                 </div>
             }
         </div>
-        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="jn-note-time">@TimeZoneProvider.ToAppTimeZone(Note.UpdatedAt).DateTime.ToString("g")</MudText>
+        <time class="jn-note-time">@TimeZoneProvider.ToAppTimeZone(Note.UpdatedAt).DateTime.ToString("g")</time>
     </a>
-</MudPaper>
+</div>
 
 @code {
     [Parameter, EditorRequired] public NoteSummary Note { get; set; } = null!;

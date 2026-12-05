@@ -156,7 +156,7 @@ public sealed class UiAppFixture : IAsyncLifetime
         await page.GetByLabel("Password").FillAsync(user.Password);
         await page.GetByRole(AriaRole.Button, new() { Name = "Sign in" }).ClickAsync();
         await page.WaitForURLAsync(url => !url.Contains("/login", StringComparison.Ordinal));
-        await Assertions.Expect(page.GetByRole(AriaRole.Link, new() { Name = "New Note" })).ToBeVisibleAsync();
+        await Assertions.Expect(Ui.NewNoteButton(page)).ToBeVisibleAsync();
         return await context.StorageStateAsync();
     }
 

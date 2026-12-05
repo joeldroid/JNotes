@@ -133,4 +133,57 @@ public class AccountApiTests(ApiAppFixture app)
         using var stale = app.CreateClient();
         await Assert.ThrowsAsync<InvalidOperationException>(() => ApiTestClient.LoginAsync(stale, user.Username, user.Password));
     }
+
+    [Fact]
+    public async Task The_theme_defaults_to_System_and_can_be_changed()
+    {
+        var user = await app.CreateThrowawayUserAsync();
+        var client = await ApiTestClient.SignInAsync(app, user);
+
+        Assert.Contains("\"theme\":\"System\"", await (await client.GetAsync("/api/account")).Content.ReadAsStringAsync());
+
+        var response = await client.SendJsonAsync(HttpMethod.Put, "/api/account/theme", new SetThemeRequest(ThemePreference.Dark));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Contains("\"theme\":\"Dark\"", await (await client.GetAsync("/api/account")).Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task An_unknown_theme_is_400_validation_and_changes_nothing()
+    {
+        var user = await app.CreateThrowawayUserAsync();
+        var client = await ApiTestClient.SignInAsync(app, user);
+
+        // A numeric value outside the enum deserializes, so the endpoint has to refuse it itself.
+        var response = await client.SendJsonAsync(HttpMethod.Put, "/api/account/theme", new SetThemeRequest((ThemePreference)7));
+
+        await ApiTestClient.AssertProblemAsync(HttpStatusCode.BadRequest, ApiErrorCodes.Validation, response);
+        var me = await ApiTestClient.ReadAsync<MyAccount>(await client.GetAsync("/api/account"));
+        Assert.Equal(ThemePreference.System, me.Theme);
+    }
+
+    [Fact]
+    public async Task One_users_theme_does_not_change_anothers()
+    {
+        var first = await app.CreateThrowawayUserAsync();
+        var second = await app.CreateThrowawayUserAsync();
+        var firstClient = await ApiTestClient.SignInAsync(app, first);
+        var secondClient = await ApiTestClient.SignInAsync(app, second);
+
+        var response = await firstClient.SendJsonAsync(HttpMethod.Put, "/api/account/theme", new SetThemeRequest(ThemePreference.Light));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var me = await ApiTestClient.ReadAsync<MyAccount>(await secondClient.GetAsync("/api/account"));
+        Assert.Equal(ThemePreference.System, me.Theme);
+    }
+
+    [Fact]
+    public async Task Setting_the_theme_without_the_antiforgery_header_is_400_antiforgery()
+    {
+        var client = await ApiTestClient.SignInAsync(app, app.Alice);
+
+        var response = await client.SendJsonAsync(HttpMethod.Put, "/api/account/theme", new SetThemeRequest(ThemePreference.Dark), csrf: false);
+
+        await ApiTestClient.AssertProblemAsync(HttpStatusCode.BadRequest, ApiErrorCodes.Antiforgery, response);
+    }
 }

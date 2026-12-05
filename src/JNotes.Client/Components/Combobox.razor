@@ -1,0 +1,203 @@
+@typeparam TItem
+@implements IDisposable
+@inject ILogger<Combobox<TItem>> Logger
+
+@* A text input with a list of suggestions (the ARIA combobox pattern: focus stays in the input, aria-activedescendant
+   names the highlighted option). ui.js prevents the default action of the keys handled here. *@
+<div class="jn-combobox">
+    <input @ref="_input" class="jn-field jn-combobox-input" role="combobox" aria-autocomplete="list" autocomplete="off"
+           aria-expanded="@(IsOpen ? "true" : "false")" aria-controls="@_listId"
+           aria-activedescendant="@(IsOpen && _active >= 0 ? OptionId(_active) : null)"
+           placeholder="@Placeholder" aria-label="@AriaLabel" disabled="@Disabled"
+           @bind="_text" @bind:event="oninput" @bind:after="OnTextChangedAsync"
+           @onfocus="OpenAsync" @onclick="OpenIfClosedAsync" @onkeydown="OnKeyDownAsync" @onfocusout="Close" />
+    @* Preventing the mousedown on the list (options and scrollbar) keeps the focus, and so the list, in place. *@
+    <ul id="@_listId" role="listbox" class="jn-combobox-list" hidden="@(!IsOpen)" @onmousedown:preventDefault>
+        @for (var i = 0; i < _items.Count; i++)
+        {
+            var index = i;
+            var item = _items[i];
+            <li id="@OptionId(index)" role="option" class="jn-combobox-option" aria-selected="@(index == _active ? "true" : "false")"
+                @onclick="() => SelectAsync(item)">
+                @if (ItemTemplate is not null)
+                {
+                    @ItemTemplate(item)
+                }
+                else
+                {
+                    @ItemText(item)
+                }
+            </li>
+        }
+    </ul>
+</div>
+
+@code {
+    /// <summary>Suggestions for the typed text. Expected to handle its own cancellation and lost-session cases.</summary>
+    [Parameter, EditorRequired] public Func<string, CancellationToken, Task<IReadOnlyList<TItem>>> Search { get; set; } = default!;
+
+    /// <summary>What the input shows once an item is selected.</summary>
+    [Parameter, EditorRequired] public Func<TItem, string> ItemText { get; set; } = default!;
+
+    [Parameter] public RenderFragment<TItem>? ItemTemplate { get; set; }
+
+    [Parameter] public EventCallback<TItem> OnSelected { get; set; }
+
+    /// <summary>Enter with nothing highlighted, with the typed text.</summary>
+    [Parameter] public EventCallback<string> OnEnterWithoutSelection { get; set; }
+
+    /// <summary>The user emptied the input.</summary>
+    [Parameter] public EventCallback OnTextCleared { get; set; }
+
+    /// <summary>A selection made earlier, shown when the component is created (it was rebuilt with the choice still pending).</summary>
+    [Parameter] public string? InitialText { get; set; }
+
+    [Parameter] public string? Placeholder { get; set; }
+
+    [Parameter, EditorRequired] public string AriaLabel { get; set; } = "";
+
+    [Parameter] public bool Disabled { get; set; }
+
+    [Parameter] public int DebounceMs { get; set; } = 250;
+
+    [Parameter] public int MaxItems { get; set; } = 11;
+
+    private readonly string _listId = "jn-listbox-" + Guid.NewGuid().ToString("N");
+    private ElementReference _input;
+    private string _text = "";
+    // The text a selection put in the input: reopening then lists everything instead of searching for it.
+    private string? _selectedText;
+    private IReadOnlyList<TItem> _items = [];
+    private int _active = -1;
+    private bool _open;
+    private CancellationTokenSource? _searchCts;
+
+    private bool IsOpen => _open && _items.Count > 0;
+
+    protected override void OnInitialized()
+    {
+        if (!string.IsNullOrEmpty(InitialText))
+        {
+            _text = _selectedText = InitialText;
+        }
+    }
+
+    private string OptionId(int index) => $"{_listId}-{index}";
+
+    /// <summary>Empties the input and closes the list.</summary>
+    public Task ClearAsync()
+    {
+        Close();
+        _text = "";
+        _selectedText = null;
+        _items = [];
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    public ValueTask FocusAsync() => _input.FocusAsync();
+
+    private async Task OnTextChangedAsync()
+    {
+        _selectedText = null;
+        if (_text.Length == 0)
+        {
+            await OnTextCleared.InvokeAsync();
+        }
+
+        await OpenAsync();
+    }
+
+    private Task OpenIfClosedAsync() => _open ? Task.CompletedTask : OpenAsync();
+
+    // Debounced; a newer call or Close cancels the one in flight.
+    private async Task OpenAsync()
+    {
+        CancelSearch();
+        var cts = _searchCts = new CancellationTokenSource();
+        var token = cts.Token;
+        var term = _text == _selectedText ? "" : _text;
+        _open = true;
+        _active = -1;
+
+        try
+        {
+            await Task.Delay(DebounceMs, token);
+            var found = await Search(term, token);
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
+
+            _items = found.Take(MaxItems).ToList();
+            // Typed text highlights the first suggestion, so Enter and Tab take it. With nothing typed nothing is
+            // highlighted, so tabbing through an empty input picks nothing.
+            _active = term.Length > 0 && _items.Count > 0 ? 0 : -1;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Loading suggestions failed.");
+            _items = [];
+        }
+    }
+
+    private void Close()
+    {
+        CancelSearch();
+        _open = false;
+        _active = -1;
+    }
+
+    private void CancelSearch()
+    {
+        _searchCts?.Cancel();
+        _searchCts?.Dispose();
+        _searchCts = null;
+    }
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "ArrowDown" when !IsOpen:
+                await OpenAsync();
+                break;
+            case "ArrowDown" when IsOpen:
+                _active = (_active + 1) % _items.Count;
+                break;
+            case "ArrowUp" when IsOpen:
+                _active = _active <= 0 ? _items.Count - 1 : _active - 1;
+                break;
+            case "Enter":
+                if (IsOpen && _active >= 0)
+                {
+                    await SelectAsync(_items[_active]);
+                }
+                else
+                {
+                    await OnEnterWithoutSelection.InvokeAsync(_text);
+                }
+
+                break;
+            case "Tab" when !e.ShiftKey && IsOpen && _active >= 0:
+                await SelectAsync(_items[_active]);
+                break;
+            case "Escape":
+                Close();
+                break;
+        }
+    }
+
+    private async Task SelectAsync(TItem item)
+    {
+        Close();
+        _text = _selectedText = ItemText(item);
+        _items = [];
+        await OnSelected.InvokeAsync(item);
+    }
+
+    public void Dispose() => CancelSearch();
+}

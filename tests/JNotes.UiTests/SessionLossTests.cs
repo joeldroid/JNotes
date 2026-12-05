@@ -28,7 +28,7 @@ public sealed class SessionLossTests(UiAppFixture app, ITestOutputHelper output)
             AllowSessionLoss(s);
             await DeleteUserAsync(user);
 
-            var search = s.Page.GetByPlaceholder("Search", new() { Exact = true });
+            var search = s.Page.GetByRole(AriaRole.Textbox, new() { Name = "Search notes" });
             await search.ClickAsync();
             await search.FillAsync("zz");
             await search.PressAsync("Enter");
@@ -49,7 +49,7 @@ public sealed class SessionLossTests(UiAppFixture app, ITestOutputHelper output)
             AllowSessionLoss(s);
             await DeleteUserAsync(user);
 
-            await s.Page.GetByRole(AriaRole.Link, new() { Name = "All Notes" }).ClickAsync();
+            await Ui.Sidebar(s.Page).GetByRole(AriaRole.Link, new() { Name = "All notes" }).ClickAsync();
 
             await ExpectPlainLoginAsync(s.Page);
         }, s);
@@ -125,7 +125,7 @@ public sealed class SessionLossTests(UiAppFixture app, ITestOutputHelper output)
         await s.Page.GetByLabel("Password").FillAsync(user.Password);
         await s.Page.GetByRole(AriaRole.Button, new() { Name = "Sign in" }).ClickAsync();
         await s.Page.WaitForURLAsync(url => !url.Contains("/login", StringComparison.Ordinal));
-        await Expect(s.Page.GetByRole(AriaRole.Link, new() { Name = "New Note" })).ToBeVisibleAsync();
+        await Expect(Ui.NewNoteButton(s.Page)).ToBeVisibleAsync();
         return s;
     }
 

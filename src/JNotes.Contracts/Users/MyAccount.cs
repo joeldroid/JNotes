@@ -11,4 +11,5 @@ public sealed record MyAccount(
     bool HasPassword,
     string DisplayName,
     string Initials,
-    bool MustReauthenticateToSetPassword);
+    bool MustReauthenticateToSetPassword,
+    ThemePreference Theme);

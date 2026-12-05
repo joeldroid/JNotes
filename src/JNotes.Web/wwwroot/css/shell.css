@@ -1,0 +1,555 @@
+/* The app shell (MainLayout, NavMenu, TagTreeView, AccountMenu): ribbon, left sidebar, the page under its view header,
+   the right sidebar and the status bar; below 900px the sidebars are overlays opened from the view header. The right
+   column exists only while the page provides .jn-right-panels (ShellSections.RightSidebar). */
+.jn-shell {
+    --jn-left-column: var(--left-w);
+    --jn-right-column: 0px;
+    display: grid;
+    grid-template-columns: var(--ribbon-w) var(--jn-left-column) minmax(0, 1fr) var(--jn-right-column);
+    grid-template-rows: minmax(0, 1fr) var(--status-h);
+    height: 100dvh;
+    overflow: hidden;
+
+    &.jn-no-left {
+        --jn-left-column: 0px;
+
+        & .jn-sidebar {
+            display: none;
+        }
+    }
+
+    &:has(.jn-right-panels):not(.jn-no-right) {
+        --jn-right-column: var(--right-w);
+    }
+
+    &:not(:has(.jn-right-panels)) .jn-right-toggle {
+        display: none;
+    }
+}
+
+.jn-grow {
+    flex: 1 1 auto;
+}
+
+.jn-ribbon {
+    grid-column: 1;
+    grid-row: 1 / 3;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 0;
+    border-right: 1px solid var(--border);
+    background: var(--bg-side);
+
+    /* The sidebar is normally open, so its toggle isn't highlighted for being "pressed". */
+    & .jn-icon-btn[aria-pressed="true"]:not(:hover) {
+        background: transparent;
+        color: var(--muted);
+    }
+}
+
+.jn-sidebar {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    border-right: 1px solid var(--border);
+    background: var(--bg-side);
+}
+
+.jn-nav {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.jn-vault {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    height: var(--header-h);
+    padding: 0 8px 0 12px;
+    font-weight: 600;
+
+    & img {
+        width: 18px;
+        height: 18px;
+        border-radius: var(--r-s);
+    }
+}
+
+.jn-search {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    margin: 2px 10px 8px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-s);
+    background: var(--bg-input);
+    color: var(--faint);
+
+    &:focus-within {
+        border-color: var(--link);
+    }
+
+    & input {
+        flex: 1 1 auto;
+        min-width: 0;
+        padding: 0;
+        border: 0;
+        outline: 0;
+        background: none;
+        color: var(--text);
+        font: inherit;
+    }
+}
+
+.jn-tree {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    padding: 0 8px 12px;
+    overflow: auto;
+
+    & > * {
+        flex: none;
+    }
+}
+
+/* The tree's rows (TagTreeView) and the account section's links: folder buttons and links look alike. */
+.jn-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 28px;
+    margin: 0;
+    padding: 2px 8px 2px 4px;
+    border: 0;
+    border-radius: var(--r-s);
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+
+    &:hover {
+        background: var(--hover);
+        color: var(--text);
+    }
+
+    &.active {
+        background: var(--active);
+        color: var(--text);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--link);
+        outline-offset: -2px;
+    }
+
+    /* No chevron: the text lines up with a folder's. */
+    &.jn-leaf {
+        padding-left: 24px;
+    }
+
+    &[aria-expanded="true"] > .jn-row-chevron {
+        transform: rotate(90deg);
+    }
+}
+
+.jn-row-chevron {
+    transition: transform .12s;
+}
+
+.jn-row-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.jn-count {
+    color: var(--faint);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+
+.jn-shared-mark {
+    display: inline-flex;
+    color: var(--faint);
+
+    & .jn-svg {
+        width: 13px;
+        height: 13px;
+    }
+}
+
+.jn-kids {
+    margin-left: 11px;
+    padding-left: 5px;
+    border-left: 1px solid var(--border);
+
+    /* The guide line shows the depth; a note in a folder needs no chevron's worth of indent. */
+    & .jn-leaf {
+        padding-left: 4px;
+    }
+}
+
+.jn-gap {
+    height: 12px;
+}
+
+/* "Recent" is a folder whose heading is a real h2. */
+.jn-nav-recent {
+    min-width: 0;
+
+    & .jn-nav-recent-heading {
+        margin: 0;
+        font: inherit;
+    }
+}
+
+.jn-main {
+    grid-column: 3;
+    grid-row: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+.jn-main > .jn-view-header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    height: var(--header-h);
+    padding: 0 8px;
+}
+
+.jn-crumb {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--muted);
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    & b {
+        color: var(--text);
+        font-weight: 500;
+    }
+}
+
+/* The right sidebar's toggle isn't highlighted for the sidebar simply being open. */
+.jn-view-header .jn-right-toggle.jn-desktop-only[aria-pressed="true"]:not(:hover) {
+    background: transparent;
+    color: var(--muted);
+}
+
+.jn-right {
+    display: none;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    border-left: 1px solid var(--border);
+    background: var(--bg-side);
+}
+
+.jn-status {
+    grid-column: 3 / -1;
+    grid-row: 2;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 16px;
+    min-width: 0;
+    padding: 0 12px;
+    overflow: hidden;
+    border-top: 1px solid var(--border);
+    background: var(--bg-side);
+    color: var(--muted);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+/* The page scrolls across the whole pane; its padding keeps the content in a centred column. */
+.jn-page {
+    --page-measure: var(--measure);
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 20px max(24px, calc((100% - var(--page-measure)) / 2)) 96px;
+    overflow: auto;
+
+    /* The user table needs more than the reading measure. */
+    &:has(.jn-settings-wide) {
+        --page-measure: 1000px;
+    }
+}
+
+.jn-page-message {
+    margin: 0;
+}
+
+.jn-scrim {
+    display: none;
+}
+
+/* The account widget: a popover menu in the ribbon, and below 900px a section at the bottom of the sidebar. */
+.jn-account-menu {
+    min-width: 12rem;
+
+    & form {
+        margin: 0;
+    }
+}
+
+.jn-account {
+    flex: none;
+    padding: 8px;
+    border-top: 1px solid var(--border);
+
+    & .jn-account-row {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    & .jn-account-toggle {
+        display: flex;
+        flex: 1 1 auto;
+        align-items: center;
+        gap: 8px;
+        box-sizing: border-box;
+        min-width: 0;
+        min-height: 40px;
+        padding: 4px;
+        border: 0;
+        border-radius: var(--r-s);
+        background: transparent;
+        color: var(--text);
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+
+        &:hover {
+            background: var(--hover);
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--link);
+            outline-offset: -2px;
+        }
+    }
+
+    & .jn-account-name {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+.jn-chevron {
+    color: var(--muted);
+    transition: transform .15s ease;
+
+    &.jn-chevron-open {
+        transform: rotate(180deg);
+    }
+}
+
+.jn-account-link {
+    gap: 8px;
+    margin-top: 4px;
+    padding-left: 8px;
+}
+
+.jn-signout {
+    margin: 8px 4px 0;
+
+    & .jn-btn {
+        width: 100%;
+    }
+}
+
+/* The right sidebar's panels (NoteOutlinePanel, NoteDetailsPanel, NoteSharingPanel). */
+.jn-panel {
+    padding: 6px 8px 12px;
+    border-bottom: 1px solid var(--border);
+
+    & h2 {
+        margin: 6px 4px;
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    & > .jn-btn {
+        margin: 8px 4px 0;
+    }
+
+    & .jn-row {
+        padding-left: 4px;
+    }
+
+    & .jn-outline-d2 {
+        padding-left: 16px;
+    }
+
+    & .jn-outline-d3 {
+        padding-left: 28px;
+    }
+
+    & .jn-outline-d4 {
+        padding-left: 40px;
+    }
+
+    & .jn-outline-d5 {
+        padding-left: 52px;
+    }
+
+    & .jn-outline-d6 {
+        padding-left: 64px;
+    }
+}
+
+.jn-panel-empty {
+    margin: 0 4px;
+    color: var(--muted);
+}
+
+.jn-kv {
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr);
+    gap: 4px 8px;
+    margin: 0;
+    padding: 0 4px;
+    color: var(--muted);
+
+    & dd {
+        margin: 0;
+        color: var(--text);
+        overflow-wrap: anywhere;
+    }
+}
+
+.jn-person {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 3px 4px;
+    color: var(--muted);
+}
+
+/* 900px and up: the right sidebar is a column. */
+@media not all and (max-width: 900px) {
+    .jn-mobile-only {
+        display: none !important;
+    }
+
+    .jn-shell:has(.jn-right-panels):not(.jn-no-right) .jn-right {
+        grid-column: 4;
+        grid-row: 1;
+        display: block;
+    }
+}
+
+@media (max-width: 900px) {
+    .jn-desktop-only {
+        display: none !important;
+    }
+
+    .jn-shell {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .jn-ribbon {
+        display: none;
+    }
+
+    .jn-main,
+    .jn-status {
+        grid-column: 1;
+    }
+
+    .jn-main > .jn-view-header {
+        height: 48px;
+    }
+
+    .jn-view-header .jn-btn,
+    .jn-right .jn-btn,
+    .jn-account .jn-btn {
+        min-height: 40px;
+    }
+
+    .jn-shell .jn-sidebar,
+    .jn-shell .jn-right {
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        z-index: 10;
+        display: none;
+        width: min(300px, 86vw);
+    }
+
+    .jn-shell .jn-sidebar {
+        left: 0;
+    }
+
+    .jn-shell .jn-right {
+        right: 0;
+    }
+
+    .jn-shell.jn-m-left .jn-sidebar {
+        display: flex;
+    }
+
+    .jn-shell.jn-m-right:has(.jn-right-panels) .jn-right {
+        display: block;
+    }
+
+    .jn-shell.jn-m-left .jn-scrim,
+    .jn-shell.jn-m-right:has(.jn-right-panels) .jn-scrim {
+        position: fixed;
+        inset: 0;
+        z-index: 9;
+        display: block;
+        background: rgba(0, 0, 0, .5);
+    }
+
+    .jn-vault {
+        height: 48px;
+    }
+
+    .jn-search {
+        height: 40px;
+    }
+
+    .jn-row,
+    .jn-icon-btn {
+        min-height: 40px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .jn-chevron,
+    .jn-row-chevron {
+        transition: none;
+    }
+}

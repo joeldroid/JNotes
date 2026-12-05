@@ -188,6 +188,7 @@ public class ApiAuthTests(ApiAppFixture app)
             "DELETE /api/notes/{id}",
             "DELETE /api/trash/{id}",
             "PUT /api/account/profile",
+            "PUT /api/account/theme",
             "PUT /api/notes/{id}/shares/{userId}",
             "POST /api/images",
             "GET /api/session",

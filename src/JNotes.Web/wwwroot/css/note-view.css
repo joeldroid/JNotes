@@ -1,23 +1,46 @@
-/* Caps the read-only note view (NoteView.razor) to a centered column. No media query: a max-width
-   is inert below the cap, so narrow viewports are unaffected. */
-.note-view {
+/* The note's page (NotePage.razor): a centred column, the title, and the tags in a properties row. No media query: a
+   max-width is inert below the cap, so narrow viewports are unaffected. */
+.note-view,
+.note-source {
     max-width: var(--note-view-max-width);
     margin-inline: auto;
 }
 
-.jn-title-block {
-    flex: 1 1 15rem;
-    min-width: 0;
+h1.jn-note-title {
+    margin: 0 0 14px;
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -.015em;
+    overflow-wrap: anywhere;
+
+    /* FocusOnNavigate focuses the heading; it isn't a control, so no ring. */
+    &:focus {
+        outline: none;
+    }
 }
 
-.jn-meta {
-    display: flex;
+.jn-props {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
     align-items: center;
-    gap: 0.5rem;
-    margin-bottom: 1rem;
+    row-gap: 6px;
+    margin-bottom: 22px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted);
+
+    & .jn-tags {
+        margin-top: 0;
+    }
 }
 
-/* Narrow single-column forms (Profile, Settings' password box). */
+/* A note without tags still separates its title from its body. */
+h1.jn-note-title + .markdown-preview {
+    margin-top: 8px;
+}
+
+/* Narrow single-column forms. */
 .jn-form-narrow {
     max-width: 420px;
 }

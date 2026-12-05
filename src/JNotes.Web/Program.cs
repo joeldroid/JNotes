@@ -26,7 +26,6 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.Net.Http.Headers;
-using MudBlazor.Services;
 
 // No args: command-line arguments are deliberately not a configuration source (see EnvironmentOnlyConfiguration).
 var builder = WebApplication.CreateBuilder();
@@ -136,8 +135,6 @@ if (oidcConfigured)
         options.Events = new OpenIdConnectEvents { OnTokenValidated = OidcAccountLinker.OnTokenValidatedAsync };
     });
 }
-
-builder.Services.AddMudServices();
 
 // The /api group validates this header on every non-GET (ApiAntiforgeryFilter); GET /api/session hands out the token.
 builder.Services.AddAntiforgery(options => options.HeaderName = ApiHeaders.Antiforgery);

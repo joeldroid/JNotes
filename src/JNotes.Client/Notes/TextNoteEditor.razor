@@ -5,37 +5,18 @@
 
 @if (_imageError is not null)
 {
-    <MudAlert Severity="Severity.Error" Dense="true" ShowCloseIcon="true" CloseIconClicked="() => _imageError = null" Class="mb-2">@_imageError</MudAlert>
+    <Alert Severity="AlertSeverity.Error" OnClose="() => _imageError = null">@_imageError</Alert>
 }
 
-<div class="jn-editor-toolbar-row">
-    <MarkdownToolbar GetTargetTextarea="() => _textareaRef" ImageBusy="_uploading" OnImageSelected="OnImageSelectedAsync" />
-    <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => _showPreview = !_showPreview">
-        @(_showPreview ? "Hide preview" : "Show preview")
-    </MudButton>
-</div>
+@* The note's source: the formatting toolbar over a native <textarea>. The preview is the page's Reading mode. *@
+<MarkdownToolbar GetTargetTextarea="() => _textareaRef" ImageBusy="_uploading" OnImageSelected="OnImageSelectedAsync" />
 
-<div class="jn-editor-split @(_showPreview ? "jn-editor-split-two" : "")">
-    <div>
-        <textarea @ref="_textareaRef" class="note-editor-textarea" aria-label="Note body"
-                  value="@Body" @oninput="OnInput"></textarea>
-    </div>
-    @if (_showPreview)
-    {
-        <div>
-            <MudPaper Outlined="true" Class="note-editor-preview">
-                <MarkdownPreview Markdown="@Body" ImagesNoteId="ImagesNoteId" />
-            </MudPaper>
-        </div>
-    }
-</div>
+<textarea @ref="_textareaRef" class="note-editor-textarea jn-source" aria-label="Note body"
+          value="@Body" @oninput="OnInput"></textarea>
 
 @code {
     [Parameter, EditorRequired] public string Body { get; set; } = "";
     [Parameter] public EventCallback<string> BodyChanged { get; set; }
-
-    /// <summary>Set when the editor's user isn't the note's owner: the preview then reads images through the note-scoped route.</summary>
-    [Parameter] public Guid? ImagesNoteId { get; set; }
 
     /// <summary>
     /// Stores an uploaded image for this note and returns its stored name. The page supplies it for a shared note (the
@@ -43,7 +24,6 @@
     /// </summary>
     [Parameter] public Func<Stream, CancellationToken, Task<string>>? SaveImage { get; set; }
 
-    private bool _showPreview = true;
     private ElementReference _textareaRef;
 
     private bool _uploading;
@@ -51,6 +31,7 @@
     private DotNetObjectReference<TextNoteEditor>? _selfReference;
     private IJSObjectReference? _toolbarModule;
     private IJSObjectReference? _pasteModule;
+    private bool _disposed;
 
     private Task OnInput(ChangeEventArgs e) => BodyChanged.InvokeAsync(e.Value?.ToString() ?? "");
 
@@ -64,10 +45,28 @@
             return;
         }
 
+        var module = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/image-paste.js");
+        if (_disposed)
+        {
+            // Removed while the import was in flight: there is no textarea to attach to.
+            await module.DisposeAsync();
+            return;
+        }
+
+        _pasteModule = module;
         _selfReference = DotNetObjectReference.Create(this);
-        _pasteModule = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/image-paste.js");
-        await _pasteModule.InvokeVoidAsync("attach", _textareaRef, _selfReference);
+        await module.InvokeVoidAsync("attach", _textareaRef, _selfReference);
     }
+
+    /// <summary>Puts the caret on the given 0-based line and scrolls it into view (the outline, in Source mode).</summary>
+    public async ValueTask RevealLineAsync(int line)
+    {
+        var module = await ToolbarModuleAsync();
+        await module.InvokeVoidAsync("revealLine", _textareaRef, line);
+    }
+
+    private async ValueTask<IJSObjectReference> ToolbarModuleAsync() =>
+        _toolbarModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/markdown-toolbar.js");
 
     private async Task OnImageSelectedAsync(IBrowserFile file) =>
         await UploadAndInsertAsync(file.Size, file.Name, () => ValueTask.FromResult(file.OpenReadStream(ImageFormat.MaxBytes)));
@@ -105,8 +104,8 @@
                 ? await ImageService.SaveAsync(stream)
                 : await SaveImage(stream, CancellationToken.None);
 
-            _toolbarModule ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/markdown-toolbar.js");
-            await _toolbarModule.InvokeVoidAsync("insertAtCursor", _textareaRef, ImageLinks.ToMarkdown(fileName, storedFileName));
+            var module = await ToolbarModuleAsync();
+            await module.InvokeVoidAsync("insertAtCursor", _textareaRef, ImageLinks.ToMarkdown(fileName, storedFileName));
         }
         catch (Exception ex) when (ex is UnsupportedImageException or ImageTooLargeException or NoteAccessDeniedException or NoteNotFoundException)
         {
@@ -130,6 +129,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         _selfReference?.Dispose();
 
         foreach (var module in new[] { _pasteModule, _toolbarModule })

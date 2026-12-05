@@ -1,44 +1,42 @@
-@* The relative-date sections of the notes list (Today/Yesterday/This week/…), as multi-expand
-   MudExpansionPanels. Purely presentational: it renders the NoteGroups it's handed — grouping
-   itself is NoteGrouping.GroupByRelativeDate in Core, called by the page that loads the notes.
+@* The relative-date sections of the notes list (Today/Yesterday/This week/…), each collapsible on its own.
+   Purely presentational: it renders the NoteGroups it's handed — grouping itself is
+   NoteGrouping.GroupByRelativeDate in Core, called by the page that loads the notes.
    It also owns its own loading/empty placeholders on purpose: being rendered unconditionally by
    its parent is what keeps this instance (and _collapsedGroups with it) alive when a filter
    matches nothing. *@
 
 @if (Groups is null)
 {
-    <MudText Color="Color.Secondary">Loading…</MudText>
+    <p class="jn-loading">Loading…</p>
 }
 else if (Groups.Count == 0)
 {
-    <MudText Color="Color.Secondary">
-        @EmptyText
-    </MudText>
+    <p class="jn-muted">@EmptyText</p>
 }
 else
 {
-    <MudExpansionPanels MultiExpansion="true" Elevation="0" Outlined="true" Gutters="false">
-        @foreach (var group in Groups)
-        {
-            var label = group.Label;
-            <MudExpansionPanel @key="label" Expanded="@(!_collapsedGroups.Contains(label))"
-                               ExpandedChanged="@(expanded => SetGroupExpanded(label, expanded))">
-                <TitleContent>
-                    <MudText Typo="Typo.subtitle1" HtmlTag="h2">
-                        @label <span class="jn-group-count">(@group.Notes.Count)</span>
-                    </MudText>
-                </TitleContent>
-                <ChildContent>
-                    <div class="jn-note-list">
-                        @foreach (var note in group.Notes)
-                        {
-                            <NoteListItem Note="note" />
-                        }
-                    </div>
-                </ChildContent>
-            </MudExpansionPanel>
-        }
-    </MudExpansionPanels>
+    @foreach (var group in Groups)
+    {
+        var label = group.Label;
+        var collapsed = _collapsedGroups.Contains(label);
+        var listId = $"{_idPrefix}-{label.Replace(' ', '-')}";
+        <section class="jn-group" @key="label">
+            <h2 class="jn-group-heading">
+                <button type="button" class="jn-group-toggle" aria-expanded="@(collapsed ? "false" : "true")" aria-controls="@listId"
+                        @onclick="() => ToggleGroup(label)">
+                    <SvgIcon Name="@(collapsed ? IconName.ChevronRight : IconName.ChevronDown)" />
+                    <span>@label</span>
+                    <span class="jn-group-count">(@group.Notes.Count)</span>
+                </button>
+            </h2>
+            <div id="@listId" class="jn-note-list" hidden="@collapsed">
+                @foreach (var note in group.Notes)
+                {
+                    <NoteListItem Note="note" />
+                }
+            </div>
+        </section>
+    }
 }
 
 @code {
@@ -48,17 +46,14 @@ else
     /// <summary>Shown when <see cref="Groups"/> is empty — the caller phrases it (search vs. no notes at all).</summary>
     [Parameter] public string EmptyText { get; set; } = "No notes.";
 
-    // Groups the user collapsed. Tracked here (not left to the panel) because the panel's Expanded
-    // parameter would otherwise snap back to open on every re-render, e.g. when a filter changes.
+    private readonly string _idPrefix = "jn-group-" + Guid.NewGuid().ToString("N");
+
+    // Groups the user collapsed. Kept by label, so it survives the groups being replaced, e.g. when a filter changes.
     private readonly HashSet<string> _collapsedGroups = [];
 
-    private void SetGroupExpanded(string label, bool expanded)
+    private void ToggleGroup(string label)
     {
-        if (expanded)
-        {
-            _collapsedGroups.Remove(label);
-        }
-        else
+        if (!_collapsedGroups.Remove(label))
         {
             _collapsedGroups.Add(label);
         }

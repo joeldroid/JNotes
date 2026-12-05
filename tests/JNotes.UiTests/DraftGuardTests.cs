@@ -53,7 +53,7 @@ public sealed class DraftGuardTests(UiAppFixture app, ITestOutputHelper output)
             await s.Page.GetByPlaceholder("Untitled note").FillAsync("Throw-away title");
             await s.Page.GetByPlaceholder("Add a tag…").FillAsync(tag);
             await s.Page.GetByText($"Add new tag “{tag}”").ClickAsync();
-            await Expect(s.Page.Locator(".jn-tag-input .mud-chip")).ToHaveCountAsync(1);
+            await Expect(s.Page.Locator(".jn-tag-input .jn-tag")).ToHaveCountAsync(1);
             await s.Page.GetByLabel("Note body").FillAsync("throw-away draft text");
 
             await Ui.NewNoteButton(s.Page).ClickAsync();
@@ -65,7 +65,7 @@ public sealed class DraftGuardTests(UiAppFixture app, ITestOutputHelper output)
             await Expect(s.Page).ToHaveURLAsync(new Regex("/notes/new$"));
             await Expect(s.Page.GetByLabel("Note body")).ToHaveValueAsync("");
             await Expect(s.Page.GetByPlaceholder("Untitled note")).ToHaveValueAsync("");
-            await Expect(s.Page.Locator(".jn-tag-input .mud-chip")).ToHaveCountAsync(0);
+            await Expect(s.Page.Locator(".jn-tag-input .jn-tag")).ToHaveCountAsync(0);
             await Expect(s.Page.GetByText("Not saved yet")).ToBeVisibleAsync();
 
             // The reset draft behaves like any new one: nothing left to lose, so New Note no longer prompts.

@@ -30,16 +30,46 @@ public static partial class Ui
         return Guid.Parse(match.Groups[1].Value);
     }
 
-    /// <summary>Clicks a button of the open MudBlazor message box / dialog.</summary>
+    /// <summary>Clicks a button of the open modal dialog (a confirmation or any other <c>&lt;dialog&gt;</c>).</summary>
     public static Task ConfirmDialogAsync(IPage page, string buttonName) =>
-        page.Locator(".mud-dialog").GetByRole(AriaRole.Button, new() { Name = buttonName, Exact = true }).ClickAsync();
+        page.Locator("dialog[open]").GetByRole(AriaRole.Button, new() { Name = buttonName, Exact = true }).ClickAsync();
+
+    /// <summary>Opens the note page's "More actions" menu.</summary>
+    public static Task MoreActionsAsync(IPage page) =>
+        page.GetByRole(AriaRole.Button, new() { Name = "More actions" }).ClickAsync();
+
+    /// <summary>An item of the open menu.</summary>
+    public static ILocator MenuItem(IPage page, string name) =>
+        page.GetByRole(AriaRole.Menuitem, new() { Name = name, Exact = true });
+
+    /// <summary>
+    /// Holds back every request with this method and a matching URL until the returned source is completed, so a test can
+    /// act on the page while it is still waiting.
+    /// </summary>
+    public static async Task<TaskCompletionSource> HoldRequestsAsync(IPage page, string method, Regex url)
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await page.RouteAsync(url, async route =>
+        {
+            if (route.Request.Method == method)
+            {
+                await release.Task;
+            }
+
+            await route.FallbackAsync();
+        });
+        return release;
+    }
 
     public static Task<string> ListStyleAsync(ILocator element) =>
         element.EvaluateAsync<string>("e => getComputedStyle(e).listStyleType");
 
-    /// <summary>The sidebar's New Note button (a link to <c>/notes/new</c>).</summary>
+    /// <summary>The left sidebar. The ribbon has links with the same names, so a sidebar link is looked up in here.</summary>
+    public static ILocator Sidebar(IPage page) => page.Locator(".jn-sidebar");
+
+    /// <summary>The sidebar's New note button (a link to <c>/notes/new</c>).</summary>
     public static ILocator NewNoteButton(IPage page) =>
-        page.Locator(".jn-nav-new").GetByRole(AriaRole.Link, new() { Name = "New Note" });
+        page.Locator(".jn-sidebar").GetByRole(AriaRole.Link, new() { Name = "New note", Exact = true });
 
     [GeneratedRegex("/notes/([0-9a-fA-F-]{36})")]
     private static partial Regex NoteIdRegex();

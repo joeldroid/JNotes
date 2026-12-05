@@ -3,13 +3,11 @@
 @* Bare layout for /login and /setup — no sidebar nav, since none of those links are reachable
    before you're signed in (or before the first admin even exists).
 
-   These pages render as static SSR (see App.razor), so nothing here or in @Body may be an
-   interactive MudBlazor component (they need a circuit). MudThemeProvider is fine: it only emits
-   the palette CSS variables, which the plain markup below styles itself with (auth.css).
+   These pages render as static SSR (see App.razor), so nothing here or in @Body may be interactive
+   (there is no circuit): plain forms, styled by auth.css from the static colour tokens. It must never
+   use the .jn-shell class, which marks a page as interactive (MainLayout).
 
-   No top banner: /login and /setup each put the logo inside their own card. *@
-<MudThemeProvider Theme="JNotesTheme.Instance" IsDarkMode="true" />
-
+   No top banner: /login and /setup each put the logo above their own form. *@
 <div class="auth-shell">
     <main class="auth-main">
         @Body
