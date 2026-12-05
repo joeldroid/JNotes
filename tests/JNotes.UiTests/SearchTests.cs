@@ -32,7 +32,7 @@ public sealed class SearchTests(UiAppFixture app, ITestOutputHelper output)
         await UiSession.RunAsync(async () =>
         {
             await s.GotoInteractiveAsync("/");
-            var search = s.Page.GetByPlaceholder("Search", new() { Exact = true });
+            var search = s.Page.GetByRole(AriaRole.Textbox, new() { Name = "Search notes" });
             await search.ClickAsync();
             await search.FillAsync(term);
             await search.PressAsync("Enter");

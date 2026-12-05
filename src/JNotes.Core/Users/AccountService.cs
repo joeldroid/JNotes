@@ -1,3 +1,5 @@
+using JNotes.Core.Settings;
+
 namespace JNotes.Core.Users;
 
 /// <inheritdoc cref="IAccountService"/>
@@ -5,6 +7,7 @@ public sealed class AccountService(
     ICurrentUserContext currentUser,
     IUserRepository userRepository,
     IUserManagementService userManagement,
+    ISettingsService settings,
     TimeProvider timeProvider) : IAccountService
 {
     public async Task<MyAccount?> GetMyAccountAsync(CancellationToken cancellationToken = default)
@@ -25,8 +28,14 @@ public sealed class AccountService(
             user.PasswordHash is not null,
             user.FirstName is { Length: > 0 } firstName ? firstName : user.Username,
             UserInitials.Compute(user.FirstName, user.LastName, user.Username),
-            user.PasswordHash is null && !IsRecentlyAuthenticated());
+            user.PasswordHash is null && !IsRecentlyAuthenticated(),
+            await settings.GetUserThemeAsync(user.Id, cancellationToken));
     }
+
+    public Task SetMyThemeAsync(ThemePreference theme, CancellationToken cancellationToken = default) =>
+        Enum.IsDefined(theme)
+            ? settings.SetUserThemeAsync(currentUser.UserId, theme, cancellationToken)
+            : throw new ArgumentOutOfRangeException(nameof(theme), theme, "Unknown theme.");
 
     public Task UpdateMyProfileAsync(string? firstName, string? lastName, string? email, CancellationToken cancellationToken = default)
     {

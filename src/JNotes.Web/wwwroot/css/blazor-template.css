@@ -1,21 +1,22 @@
-/* Carried over from the Blazor project template's original app.css: focus/validation styling
+/* Carried over from the Blazor project template's original app.css: validation styling
    (the .valid/.invalid rules are for the plain InputText fields on the static /login and /setup pages)
    and the error-boundary banner. Framework-level, not JNotes-specific — kept in its own module so
    it's easy to tell apart from note-editor.css. */
-h1:focus {
-    outline: none;
-}
-
 .valid.modified:not([type='checkbox']) {
-    outline: 1px solid var(--validation-valid-color);
+    outline: 1px solid var(--success);
 }
 
 .invalid {
-    outline: 1px solid var(--validation-invalid-color);
+    outline: 1px solid var(--danger);
 }
 
 .validation-message {
-    color: var(--validation-invalid-color);
+    color: var(--danger);
+}
+
+/* Hidden until Blazor shows it. MainLayout.razor.css styles it; AuthLayout has only this. */
+#blazor-error-ui {
+    display: none;
 }
 
 .blazor-error-boundary {

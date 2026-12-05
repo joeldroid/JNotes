@@ -9,7 +9,7 @@ Prebuilt images are also available from Docker Hub (`docker pull joeldroid/jnote
 The app listens on `http://localhost:8080`. Notes and the Data Protection keys are bind-mounted to
 `./data` on the host (`./data/notes/<user-id>/*.md`, `./data/keys`) — edit note files there
 directly with any editor and they'll be picked up next time the app starts (or via Administration →
-Rescan Now while it's running). The **database is a named Docker volume** (`jnotes-pgdata`), not a
+Rescan now while it's running). The **database is a named Docker volume** (`jnotes-pgdata`), not a
 file under `./data` — deleting `./data` no longer resets accounts, and `docker compose down -v`
 does.
 

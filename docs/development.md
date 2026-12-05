@@ -29,17 +29,21 @@ so it can use Core's services directly.
 
 ### Styling
 
-The UI is built with [MudBlazor](https://mudblazor.com), pulled in as a NuGet package; its colours come
-from the theme in `src/JNotes.Client/Theme/JNotesTheme.cs`. JNotes's own CSS is plain, modern CSS —
-hand-authored files served directly from `src/JNotes.Web/wwwroot/css/`, no build step, no Node.js, no CSS
-preprocessor — covering only what MudBlazor doesn't. `variables.css` defines app-wide custom properties
-(`:root { --note-editor-height: 60vh; ... }`); `note-editor.css`, `note-list.css`, `nav-menu.css` and the
-rest are one file per concern, using native CSS nesting (`&`) instead of a Sass equivalent; `app.css`
-pulls them all together with native `@import`. Add a new concern as its own `.css` file and `@import` it
-from `app.css`.
+The UI is JNotes's own: no UI framework or component library. The shared components (icons, dialogs, menus, combobox,
+alerts) are in `src/JNotes.Client/Components/`, with their small DOM behaviour in `src/JNotes.Web/wwwroot/js/ui.js`; the
+icons are shapes from [Lucide](https://lucide.dev) (ISC, see `LUCIDE-LICENSE.txt` beside them). The CSS is plain, modern
+CSS — hand-authored files served directly from `src/JNotes.Web/wwwroot/css/`, no build step, no Node.js, no CSS
+preprocessor. `tokens.css` holds the design tokens (fonts, sizes, dark and light colours, and the accent), `base.css` the
+element defaults and `controls.css` the shared controls; `variables.css` defines app-specific custom properties
+(`:root { --note-editor-height: 60vh; ... }`); `shell.css`, `note-editor.css`, `note-list.css` and the rest are one file per
+concern, using native CSS nesting (`&`) instead of a Sass equivalent; `app.css` pulls them all together with native
+`@import`. Add a new concern as its own `.css` file and `@import` it from `app.css`.
 
-The Roboto font is vendored under `wwwroot/lib/roboto` (latin subset, SIL OFL 1.1), so the UI makes no
-external font requests.
+Menus and dialogs use the browser's `popover` attribute and `<dialog>` element, which need Chromium 114+, Safari 17+ or
+Firefox 125+.
+
+The UI uses the system font stack and makes no external font requests. The Roboto font vendored under `wwwroot/lib/roboto`
+(latin subset, SIL OFL 1.1) is used only by the PDF export.
 
 [mermaid](https://mermaid.js.org) (diagram rendering) is vendored the same way under
 `wwwroot/lib/mermaid` (pinned to 11.17.2, MIT). The browser only loads it when a note actually
@@ -87,7 +91,7 @@ on macOS); later runs reuse it. Test-only variables:
 
 The notes UI is WebAssembly, so the first page load in a run downloads and starts the .NET runtime (a few seconds in a Debug
 build); the tests wait for the app layout rather than for a network event. The suite deliberately leaves out what a browser
-script can't judge: clipboard image paste, how the exported PDF looks, dark-theme legibility, the "Leave site?" prompt on closing
+script can't judge: clipboard image paste, how the exported PDF looks, legibility in either theme, the "Leave site?" prompt on closing
 a tab with unsaved edits, and the first-load size are still checked by hand.
 
 ## Other commands

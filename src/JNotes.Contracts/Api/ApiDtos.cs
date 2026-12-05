@@ -1,5 +1,6 @@
 using JNotes.Contracts.Notes;
 using JNotes.Contracts.Sharing;
+using JNotes.Contracts.Users;
 
 namespace JNotes.Contracts.Api;
 
@@ -24,6 +25,8 @@ public sealed record SetShareRequest(NoteSharePermission Permission);
 public sealed record UpdateProfileRequest(string? FirstName, string? LastName, string? Email);
 
 public sealed record ChangePasswordRequest(string? CurrentPassword, string NewPassword);
+
+public sealed record SetThemeRequest(ThemePreference Theme);
 
 /// <summary>The error body of every failed <c>/api</c> call (ProblemDetails-shaped, plus a stable <see cref="Code"/>).</summary>
 public sealed record ApiProblem(int Status, string? Title, string? Detail, string? Code);

@@ -1,5 +1,6 @@
 using JNotes.Core.Data;
 using JNotes.Core.Users;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace JNotes.Tests.Integration;
@@ -184,5 +185,47 @@ public class AccountServiceTests : IAsyncLifetime
 
         Assert.NotNull(await Users.VerifyPasswordAsync("changer", "a-new-password"));
         Assert.Null(await Users.VerifyPasswordAsync("changer", "password123"));
+    }
+
+    [Fact]
+    public async Task The_theme_is_stored_per_user_and_starts_as_System()
+    {
+        var first = await CreateAsync("theme-one", UserRole.Member, null, "password123");
+        Assert.Equal(ThemePreference.System, (await Account.GetMyAccountAsync())!.Theme);
+        await Account.SetMyThemeAsync(ThemePreference.Light);
+        await Account.SetMyThemeAsync(ThemePreference.Dark);
+
+        await CreateAsync("theme-two", UserRole.Member, null, "password123");
+        Assert.Equal(ThemePreference.System, (await Account.GetMyAccountAsync())!.Theme);
+
+        _fixture.ActAs(first);
+        Assert.Equal(ThemePreference.Dark, (await Account.GetMyAccountAsync())!.Theme);
+    }
+
+    [Fact]
+    public async Task SetMyThemeAsync_refuses_an_undefined_value()
+    {
+        await CreateAsync("theme-bad", UserRole.Member, null, "password123");
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Account.SetMyThemeAsync((ThemePreference)7));
+    }
+
+    [Theory]
+    [InlineData("Purple")]
+    [InlineData("7")]
+    [InlineData("")]
+    public async Task An_unknown_stored_theme_reads_as_System(string stored)
+    {
+        var id = await CreateAsync("theme-stored", UserRole.Member, null, "password123");
+        var factory = _fixture.Scope.ServiceProvider.GetRequiredService<IDbContextFactory<JNotesDbContext>>();
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            db.UserSettings.Add(new UserSetting { UserId = id, Key = "ThemePreference", Value = stored });
+            // A row left over from the removed dark-mode toggle is ignored.
+            db.UserSettings.Add(new UserSetting { UserId = id, Key = "Theme", Value = "Dark" });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(ThemePreference.System, (await Account.GetMyAccountAsync())!.Theme);
     }
 }

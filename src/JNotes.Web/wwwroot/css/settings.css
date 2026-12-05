@@ -1,59 +1,68 @@
-/* Administration (/settings) and My Account (/account) pages: each section is a bordered card; a few small layout helpers for inline forms. */
-.jn-settings-group {
-    margin-bottom: 2rem;
-}
-
-.jn-settings-card {
+/* Administration (/settings), My account (/account) and Change password: sections of setting rows (.jn-setrow). */
+.jn-settings {
     max-width: 720px;
-    margin-bottom: 1rem;
-    padding: 1.25rem;
 
-    &.jn-settings-card-narrow {
-        max-width: 480px;
+    & h2 {
+        margin: 26px 0 4px;
+        font-size: 15px;
+        line-height: 1.45;
     }
 
-    &.jn-settings-card-wide {
+    & label {
+        cursor: pointer;
+    }
+
+    & .jn-setrow > code,
+    & .jn-setrow > strong {
+        overflow-wrap: anywhere;
+    }
+
+    &.jn-settings-wide {
         max-width: 1000px;
     }
 }
 
-.jn-inline-form {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 0.5rem;
+/* Explanation for a whole section, above its rows. */
+.jn-settings-intro {
+    margin: 0 0 8px;
+    color: var(--muted);
+    font-size: 12px;
+}
 
-    &.jn-inline-form-center {
-        align-items: center;
-    }
+.jn-setrow-control {
+    width: min(18rem, 100%);
 
-    & > .mud-button-root {
-        height: 40px;
-    }
-
-    /* A labelled dense outlined field (e.g. the password box) gets an 8px top margin from
-       MudBlazor's own .mud-input-outlined-with-label rule, which flex-start alone doesn't
-       account for — without this the button sits 8px above the field it's aligned with. */
-    &:not(.jn-inline-form-center) > .mud-button-root {
-        margin-top: 8px;
+    & > .jn-field {
+        width: 100%;
     }
 }
 
-.jn-inline-grow {
-    flex: 1 1 12rem;
+.jn-input-with-button {
+    display: flex;
+    gap: 4px;
+
+    & > .jn-field {
+        flex: 1 1 auto;
+        width: auto;
+    }
+}
+
+.jn-settings-actions {
+    padding-top: 13px;
+    border-top: 1px solid var(--border);
 }
 
 .jn-days-field {
-    flex: 0 0 6rem;
     width: 6rem;
 }
 
 .jn-code {
     padding: 0.1em 0.35em;
-    border-radius: 4px;
-    background-color: var(--mud-palette-background-gray);
-    font-family: var(--jnotes-font-mono);
+    border-radius: var(--r-s);
+    background-color: var(--bg-side);
+    font-family: var(--font-mono);
     font-size: 0.875em;
+    overflow-wrap: anywhere;
 }
 
 .jn-alert-list {
@@ -62,13 +71,53 @@
 }
 
 .jn-alert-detail {
-    font-size: 0.875rem;
+    font-size: 12px;
+}
+
+/* The user list stays a table; on a narrow screen it scrolls sideways. */
+.jn-table-scroll {
+    overflow-x: auto;
 }
 
 .jn-row-actions {
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
-    gap: 0.25rem;
+    gap: 4px;
     white-space: nowrap;
+}
+
+/* Label above input, in the user dialogs. */
+.jn-dialog-field {
+    margin-top: 10px;
+
+    & .jn-field {
+        width: 100%;
+    }
+}
+
+/* My account's theme radios. */
+.jn-setrow:has(.jn-theme-choice) {
+    margin-top: 18px;
+}
+
+.jn-theme-choice {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+
+    & label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 32px;
+    }
+
+    & input {
+        margin: 0;
+        accent-color: var(--accent);
+    }
 }

@@ -1,13 +1,19 @@
+@using System.Security.Claims
+@inject ISettingsService SettingsService
+@inject ILogger<App> Logger
 <!DOCTYPE html>
-@* data-theme is fixed to "dark" because mermaid-preview.js reads it, and there is no user theme. *@
-<html lang="en" data-theme="dark">
+@* data-theme-pref is the user's choice; theme.js resolves it into data-theme, which the colour tokens and
+   mermaid-preview.js read. The server's data-theme is only what a browser without JavaScript sees. *@
+<html lang="en" data-theme-pref="@_theme.ToString().ToLowerInvariant()" data-theme="@(_theme == ThemePreference.Light ? "light" : "dark")">
 
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
+    @* Before any stylesheet, so nothing is ever painted in the wrong theme. *@
+    <script src="@Assets["js/theme.js"]"></script>
+    <meta name="color-scheme" content="dark light" />
     <ResourcePreloader />
-    <link rel="stylesheet" href="@Assets["_content/MudBlazor/MudBlazor.min.css"]" />
     <link rel="stylesheet" href="@Assets["css/app.css"]" />
     <link rel="stylesheet" href="@Assets["JNotes.Web.styles.css"]" />
     <link rel="icon" type="image/x-icon" href="@Assets["favicon.ico"]" />
@@ -21,7 +27,7 @@
 <body>
     @if (RenderModeForPage is not null)
     {
-        @* Shown until the interactive layout renders (boot.css hides it once .mud-layout exists). *@
+        @* Shown until the interactive layout renders (boot.css hides it once .jn-shell exists). *@
         <div class="jn-boot" role="status">Loading JNotes…</div>
     }
     <Routes @rendermode="RenderModeForPage" />
@@ -29,10 +35,13 @@
     {
         <ReconnectModal />
     }
-    <script src="@Assets["_content/MudBlazor/MudBlazor.min.js"]"></script>
     @if (RenderModeForPage == PageRenderModes.WebAssembly)
     {
         <script src="@Assets["js/boot-failure.js"]"></script>
+    }
+    @if (RenderModeForPage is not null)
+    {
+        <script src="@Assets["js/ui.js"]"></script>
     }
     <script src="@Assets["_framework/blazor.web.js"]"></script>
 </body>
@@ -49,4 +58,28 @@
     private HttpContext HttpContext { get; set; } = default!;
 
     private IComponentRenderMode? RenderModeForPage => PageRenderModes.ForPath(HttpContext.Request.Path);
+
+    // Anonymous requests (/login, /setup) follow the operating system.
+    private ThemePreference _theme = ThemePreference.System;
+
+    // Read once per full page load, with the user id from the claims (no ICurrentUserContext needed). Skipped for
+    // /Error, and any failure falls back to System: a database outage must not break the error page.
+    protected override async Task OnInitializedAsync()
+    {
+        if (HttpContext.User.Identity?.IsAuthenticated != true
+            || HttpContext.Request.Path.StartsWithSegments("/Error", StringComparison.OrdinalIgnoreCase)
+            || !Guid.TryParse(HttpContext.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        {
+            return;
+        }
+
+        try
+        {
+            _theme = await SettingsService.GetUserThemeAsync(userId);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not read the theme preference; following the system theme.");
+        }
+    }
 }

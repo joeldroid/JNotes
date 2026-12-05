@@ -54,6 +54,27 @@ public class SettingsServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Concurrent_first_theme_saves_for_a_user_all_succeed()
+    {
+        var settings = Settings;
+
+        // Several users, because any one race can happen to be won in turn.
+        for (var round = 0; round < 5; round++)
+        {
+            var userId = await _fixture.CreateUserAsync($"theme-race-{round}");
+
+            await Task.WhenAll(Enumerable.Range(0, 12).Select(i => Task.Run(
+                () => settings.SetUserThemeAsync(userId, i % 2 == 0 ? ThemePreference.Light : ThemePreference.Dark))));
+
+            Assert.NotEqual(ThemePreference.System, await settings.GetUserThemeAsync(userId));
+
+            // And an ordinary later save replaces the row.
+            await settings.SetUserThemeAsync(userId, ThemePreference.System);
+            Assert.Equal(ThemePreference.System, await settings.GetUserThemeAsync(userId));
+        }
+    }
+
+    [Fact]
     public async Task ImageCleanupLastRun_is_null_until_set_then_round_trips()
     {
         Assert.Null(await Settings.GetImageCleanupLastRunUtcAsync());

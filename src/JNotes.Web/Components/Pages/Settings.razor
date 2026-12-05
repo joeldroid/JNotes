@@ -21,166 +21,197 @@
 
 <PageTitle>Administration</PageTitle>
 
-<MudText Typo="Typo.h5" HtmlTag="h1" Class="mb-3">Administration</MudText>
+<h1 class="jn-page-title">Administration</h1>
 
 <AuthorizeView Roles="Admin" Context="adminAuthContext">
-    <section class="jn-settings-group">
-        <MudPaper Outlined="true" Class="jn-settings-card">
-            <MudText Typo="Typo.subtitle1" HtmlTag="h3" Class="mb-1">Security</MudText>
+    <section class="jn-settings">
+        <h2>Security</h2>
+        <div class="jn-setrow">
+            <div>
+                <label for="password-auth">Allow username/password login</label>
+                @if (!_oidc.IsConfigured)
+                {
+                    <p>
+                        Can't be turned off — OIDC isn't configured (set OIDC_AUTHORITY/OIDC_CLIENT_ID/OIDC_CLIENT_SECRET), so this is the only sign-in method available.
+                    </p>
+                }
+                else
+                {
+                    <p>OIDC is configured against <code class="jn-code">@_oidc.Authority</code>.</p>
+                }
+            </div>
             @* @key is bumped when the server refuses a change, so the switch is rebuilt from the model instead of
                keeping the position the user just clicked it to. *@
-            <MudSwitch @key="_securityVersion" T="bool" Value="_passwordAuthEnabled" ValueChanged="TogglePasswordAuthAsync"
-                       Disabled="@(!_oidc.IsConfigured && _passwordAuthEnabled)" Color="Color.Primary"
-                       Label="Allow username/password login" />
-            @if (!_oidc.IsConfigured)
-            {
-                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">
-                    Can't be turned off — OIDC isn't configured (set OIDC_AUTHORITY/OIDC_CLIENT_ID/OIDC_CLIENT_SECRET), so this is the only sign-in method available.
-                </MudText>
-            }
-            else
-            {
-                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">OIDC is configured against <code class="jn-code">@_oidc.Authority</code>.</MudText>
-            }
-            @if (_securityError is not null)
-            {
-                <MudAlert Severity="Severity.Error" Dense="true">@_securityError</MudAlert>
-            }
-        </MudPaper>
+            <input type="checkbox" role="switch" class="jn-switch" id="password-auth" @key="_securityVersion"
+                   checked="@_passwordAuthEnabled" disabled="@(!_oidc.IsConfigured && _passwordAuthEnabled)"
+                   @onchange="e => TogglePasswordAuthAsync((bool)e.Value!)" />
+        </div>
+        @if (_securityError is not null)
+        {
+            <Alert Severity="AlertSeverity.Error">@_securityError</Alert>
+        }
+    </section>
 
-        <MudPaper Outlined="true" Class="jn-settings-card">
-            <MudText Typo="Typo.subtitle1" HtmlTag="h3" Class="mb-1">Storage</MudText>
-            <MudText Class="mb-1"><strong>Notes folder:</strong> <code class="jn-code">@_notesFolderPath</code></MudText>
-            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">Changing the notes folder requires an app restart to take effect.</MudText>
-            <MudText><strong>Notes indexed:</strong> @_noteCount</MudText>
-        </MudPaper>
-
-        <MudPaper Outlined="true" Class="jn-settings-card">
-            <MudText Typo="Typo.subtitle1" HtmlTag="h3" Class="mb-1">Index</MudText>
-            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">
-                The index is rebuilt automatically at startup@(JNotesOptionsAccessor.Value.AutoIndexIntervalMinutes > 0 ? $" and every {JNotesOptionsAccessor.Value.AutoIndexIntervalMinutes} minute(s)" : ""). Use this if you've added, edited, or removed
-                note files directly on disk while the app is running.
-            </MudText>
-            <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="RescanAsync" Disabled="_isRescanning">
-                @(_isRescanning ? "Rescanning…" : "Rescan Now")
-            </MudButton>
-
-            @if (_lastResult is { } result)
-            {
-                <MudAlert Severity="@(result.Errors.Count > 0 ? Severity.Warning : Severity.Success)" Class="mt-3">
-                    <div>Added @result.Added, updated @result.Updated, removed @result.Removed.</div>
-                    @if (result.Errors.Count > 0)
-                    {
-                        <ul class="jn-alert-list">
-                            @foreach (var error in result.Errors)
-                            {
-                                <li>@error</li>
-                            }
-                        </ul>
-                    }
-                </MudAlert>
-            }
-        </MudPaper>
-
-        <MudPaper Outlined="true" Class="jn-settings-card">
-            <MudText Typo="Typo.subtitle1" HtmlTag="h3" Class="mb-1">Images</MudText>
-            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">
-                Deleting a note (even permanently) never deletes the images pasted into it, because the same
-                image can be used by several notes. Instead, images that no note or trashed note uses any more
-                are removed for <strong>all users</strong> on a schedule. Images added in the last
-                @((int)ImageCleanupSchedule.MinImageAge.TotalMinutes) minutes are always kept.
-            </MudText>
-
-            <div class="jn-inline-form jn-inline-form-center mb-1">
-                <span>Clean up every</span>
-                <MudNumericField T="int" @bind-Value="_imageCleanupDays" Immediate="true" aria-label="Days between image cleanups"
-                                 Min="ImageCleanupSchedule.DisabledIntervalDays" Max="ImageCleanupSchedule.MaxIntervalDays"
-                                 HideSpinButtons="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="jn-days-field" />
-                <span>day(s)</span>
-                <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="SaveImageCleanupIntervalAsync">Save</MudButton>
+    <section class="jn-settings">
+        <h2>Storage</h2>
+        <div class="jn-setrow">
+            <div>
+                Notes folder
+                <p>Changing the notes folder requires an app restart to take effect.</p>
             </div>
-            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">
-                Enter 0 to turn the automatic cleanup off (@ImageCleanupSchedule.MaxIntervalDays days at most). Default: @ImageCleanupSchedule.DefaultIntervalDays.
-            </MudText>
-            @if (_imageCleanupSettingMessage is not null)
-            {
-                <MudAlert Severity="@(_imageCleanupSettingError ? Severity.Error : Severity.Success)" Dense="true" Class="mb-2">@_imageCleanupSettingMessage</MudAlert>
-            }
+            <code class="jn-code">@_notesFolderPath</code>
+        </div>
+        <div class="jn-setrow">
+            <div>Notes indexed</div>
+            <strong>@_noteCount</strong>
+        </div>
+    </section>
 
-            <MudText Class="mb-2">
-                <strong>Last cleanup:</strong>
-                @(_imageCleanupLastRun is { } lastRun
-                    ? TimeZoneProvider.ToAppTimeZone(lastRun).ToString("f")
-                    : "not yet")
-            </MudText>
-            <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="CleanUpImagesAsync" Disabled="_isCleaningImages">
+    <section class="jn-settings">
+        <h2>Index</h2>
+        <div class="jn-setrow">
+            <div>
+                Rescan notes folder
+                <p>
+                    The index is rebuilt automatically at startup@(JNotesOptionsAccessor.Value.AutoIndexIntervalMinutes > 0 ? $" and every {JNotesOptionsAccessor.Value.AutoIndexIntervalMinutes} minute(s)" : ""). Use this if you've added, edited, or removed
+                    note files directly on disk while the app is running.
+                </p>
+            </div>
+            <button type="button" class="jn-btn" disabled="@_isRescanning" @onclick="RescanAsync">
+                @(_isRescanning ? "Rescanning…" : "Rescan now")
+            </button>
+        </div>
+
+        @if (_lastResult is { } result)
+        {
+            <Alert Severity="@(result.Errors.Count > 0 ? AlertSeverity.Warning : AlertSeverity.Success)">
+                <div>Added @result.Added, updated @result.Updated, removed @result.Removed.</div>
+                @if (result.Errors.Count > 0)
+                {
+                    <ul class="jn-alert-list">
+                        @foreach (var error in result.Errors)
+                        {
+                            <li>@error</li>
+                        }
+                    </ul>
+                }
+            </Alert>
+        }
+    </section>
+
+    <section class="jn-settings">
+        <h2>Images</h2>
+        <p class="jn-settings-intro">
+            Deleting a note (even permanently) never deletes the images pasted into it, because the same
+            image can be used by several notes. Instead, images that no note or trashed note uses any more
+            are removed for <strong>all users</strong> on a schedule. Images added in the last
+            @((int)ImageCleanupSchedule.MinImageAge.TotalMinutes) minutes are always kept.
+        </p>
+
+        <div class="jn-setrow">
+            <div>
+                Clean up every
+                <p>
+                    Enter 0 to turn the automatic cleanup off (@ImageCleanupSchedule.MaxIntervalDays days at most). Default: @ImageCleanupSchedule.DefaultIntervalDays.
+                </p>
+            </div>
+            <div class="jn-button-row">
+                <input type="number" class="jn-field jn-days-field" min="@ImageCleanupSchedule.DisabledIntervalDays"
+                       max="@ImageCleanupSchedule.MaxIntervalDays" step="1" aria-label="Days between image cleanups"
+                       @bind="_imageCleanupDays" @bind:event="oninput" />
+                <span>day(s)</span>
+                <button type="button" class="jn-btn" @onclick="SaveImageCleanupIntervalAsync">Save</button>
+            </div>
+        </div>
+        @if (_imageCleanupSettingMessage is not null)
+        {
+            <Alert Severity="@(_imageCleanupSettingError ? AlertSeverity.Error : AlertSeverity.Success)">@_imageCleanupSettingMessage</Alert>
+        }
+
+        <div class="jn-setrow">
+            <div>
+                Last cleanup
+                <p>
+                    @(_imageCleanupLastRun is { } lastRun
+                        ? TimeZoneProvider.ToAppTimeZone(lastRun).ToString("f")
+                        : "not yet")
+                </p>
+            </div>
+            <button type="button" class="jn-btn" disabled="@_isCleaningImages" @onclick="CleanUpImagesAsync">
                 @(_isCleaningImages ? "Cleaning up…" : "Clean up now")
-            </MudButton>
+            </button>
+        </div>
 
-            @if (_imageCleanupError is not null)
-            {
-                <MudAlert Severity="Severity.Error" Class="mt-3">@_imageCleanupError</MudAlert>
-            }
-            else if (_imageCleanupResult is { } cleanup)
-            {
-                <MudAlert Severity="@(cleanup.UsersFailed > 0 ? Severity.Warning : Severity.Success)" Class="mt-3">
-                    <div>
-                        @(cleanup.Deleted == 0
-                            ? "No unused images found."
-                            : $"Removed {cleanup.Deleted} unused image{(cleanup.Deleted == 1 ? "" : "s")}, freeing {FormatBytes(cleanup.BytesFreed)}.")
+        @if (_imageCleanupError is not null)
+        {
+            <Alert Severity="AlertSeverity.Error">@_imageCleanupError</Alert>
+        }
+        else if (_imageCleanupResult is { } cleanup)
+        {
+            <Alert Severity="@(cleanup.UsersFailed > 0 ? AlertSeverity.Warning : AlertSeverity.Success)">
+                <div>
+                    @(cleanup.Deleted == 0
+                        ? "No unused images found."
+                        : $"Removed {cleanup.Deleted} unused image{(cleanup.Deleted == 1 ? "" : "s")}, freeing {FormatBytes(cleanup.BytesFreed)}.")
+                </div>
+                @if (cleanup.SkippedRecent > 0)
+                {
+                    <div class="jn-alert-detail">
+                        @cleanup.SkippedRecent recent image@(cleanup.SkippedRecent == 1 ? " was" : "s were") kept for now — run this again in a few minutes.
                     </div>
-                    @if (cleanup.SkippedRecent > 0)
-                    {
-                        <div class="jn-alert-detail">
-                            @cleanup.SkippedRecent recent image@(cleanup.SkippedRecent == 1 ? " was" : "s were") kept for now — run this again in a few minutes.
-                        </div>
-                    }
-                    @if (cleanup.UsersFailed > 0)
-                    {
-                        <div class="jn-alert-detail">Cleanup failed for @cleanup.UsersFailed user(s) — see the server log.</div>
-                    }
-                </MudAlert>
-            }
-        </MudPaper>
+                }
+                @if (cleanup.UsersFailed > 0)
+                {
+                    <div class="jn-alert-detail">Cleanup failed for @cleanup.UsersFailed user(s) — see the server log.</div>
+                }
+            </Alert>
+        }
+    </section>
 
-        <MudPaper Outlined="true" Class="jn-settings-card">
-            <MudText Typo="Typo.subtitle1" HtmlTag="h3" Class="mb-1">Auto-tagging</MudText>
-            @if (!AutoTagOptionsAccessor.Value.IsEnabled)
-            {
-                <MudText Typo="Typo.body2" Color="Color.Secondary">
-                    Off. Set OLLAMA_URL to tag untagged notes automatically with a local Ollama model.
-                </MudText>
-            }
-            else
-            {
-                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">
-                    Every @AutoTagOptionsAccessor.Value.IntervalMinutes minute(s), up to @AutoTagOptionsAccessor.Value.BatchSize untagged
-                    note(s) per pass are sent to the Ollama model <code class="jn-code">@AutoTagOptionsAccessor.Value.Model</code> and tagged.
-                    Notes changed in the last @((int)AutoTagSchedule.MinNoteAge.TotalMinutes) minutes wait. Tags you've written are never
-                    changed, and each note is tried once.
-                </MudText>
-                <MudText Class="mb-1">
-                    <strong>Last pass:</strong>
+    <section class="jn-settings">
+        <h2>Auto-tagging</h2>
+        @if (!AutoTagOptionsAccessor.Value.IsEnabled)
+        {
+            <p class="jn-settings-intro">
+                Off. Set OLLAMA_URL to tag untagged notes automatically with a local Ollama model.
+            </p>
+        }
+        else
+        {
+            <p class="jn-settings-intro">
+                Every @AutoTagOptionsAccessor.Value.IntervalMinutes minute(s), up to @AutoTagOptionsAccessor.Value.BatchSize untagged
+                note(s) per pass are sent to the Ollama model <code class="jn-code">@AutoTagOptionsAccessor.Value.Model</code> and tagged.
+                Notes changed in the last @((int)AutoTagSchedule.MinNoteAge.TotalMinutes) minutes wait. Tags you've written are never
+                changed, and each note is tried once.
+            </p>
+            <div class="jn-setrow">
+                <div>Last pass</div>
+                <span>
                     @(_autoTagStatus.IsRunning
                         ? "running now"
                         : _autoTagStatus.LastPassFinishedUtc is { } lastPass
                             ? $"{TimeZoneProvider.ToAppTimeZone(lastPass):f}, {_autoTagStatus.LastPassTagged} tagged"
                             : "not yet")
-                </MudText>
-                <MudText Class="mb-1"><strong>Tagged since startup:</strong> @_autoTagStatus.TaggedSinceStartup</MudText>
-                @if (_autoTagStatus.UnavailableReason is { } unavailableReason)
-                {
-                    <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">
-                        Ollama unavailable@(_autoTagStatus.UnavailableSinceUtc is { } since ? $" since {TimeZoneProvider.ToAppTimeZone(since):f}" : ""): @unavailableReason
-                    </MudAlert>
-                }
+                </span>
+            </div>
+            <div class="jn-setrow">
+                <div>Tagged since startup</div>
+                <span>@_autoTagStatus.TaggedSinceStartup</span>
+            </div>
+            @if (_autoTagStatus.UnavailableReason is { } unavailableReason)
+            {
+                <Alert Severity="AlertSeverity.Warning">
+                    Ollama unavailable@(_autoTagStatus.UnavailableSinceUtc is { } since ? $" since {TimeZoneProvider.ToAppTimeZone(since):f}" : ""): @unavailableReason
+                </Alert>
             }
-        </MudPaper>
+        }
+    </section>
 
-        <MudPaper Outlined="true" Class="jn-settings-card jn-settings-card-wide">
-            <MudText Typo="Typo.subtitle1" HtmlTag="h3" Class="mb-2">User management</MudText>
+    <section class="jn-settings jn-settings-wide">
+        <h2>User management</h2>
 
-            <MudSimpleTable Dense="true" Hover="true" Elevation="0" Class="mb-4">
+        <div class="jn-table-scroll">
+            <table class="jn-table">
                 <thead>
                     <tr>
                         <th>Username</th>
@@ -212,105 +243,123 @@
                             <td>@user.CreatedAt.LocalDateTime.ToString("d")</td>
                             <td>
                                 <div class="jn-row-actions">
-                                    <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => BeginEditProfile(user)">Edit profile</MudButton>
-                                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="@isSelf" title="@(isSelf ? "Change your own password from My Account" : null)"
-                                               OnClick="() => BeginResetPassword(user)">Reset password</MudButton>
-                                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error" Disabled="@(isSelf || isLastAdmin)"
-                                               OnClick="() => BeginDelete(user)">Delete</MudButton>
+                                    <button type="button" class="jn-btn" @onclick="() => BeginEditProfile(user)">Edit profile</button>
+                                    <button type="button" class="jn-btn" disabled="@isSelf" title="@(isSelf ? "Change your own password from My account" : null)"
+                                            @onclick="() => BeginResetPassword(user)">Reset password</button>
+                                    <button type="button" class="jn-btn jn-btn-danger" disabled="@(isSelf || isLastAdmin)"
+                                            @onclick="() => BeginDelete(user)">Delete</button>
                                 </div>
                             </td>
                         </tr>
                     }
                 </tbody>
-            </MudSimpleTable>
+            </table>
+        </div>
+    </section>
 
-            <div class="jn-form-narrow">
-                <MudText Typo="Typo.subtitle2" HtmlTag="h4" Class="mb-2">Add user</MudText>
-                <EditForm Model="_newUser" OnValidSubmit="CreateUserAsync">
-                    <DataAnnotationsValidator />
-                    <MudStack Spacing="2">
-                        @if (_createUserError is not null)
-                        {
-                            <MudAlert Severity="Severity.Error" Dense="true">@_createUserError</MudAlert>
-                        }
-                        <MudTextField @bind-Value="_newUser.Username" For="() => _newUser.Username" Label="Username (Lowercase only)"
-                                      Variant="Variant.Outlined" Margin="Margin.Dense" />
-                        <MudSelect T="UserRole" @bind-Value="_newUser.Role" Label="Role" Variant="Variant.Outlined" Margin="Margin.Dense">
-                            <MudSelectItem T="UserRole" Value="UserRole.Member">Member</MudSelectItem>
-                            <MudSelectItem T="UserRole" Value="UserRole.Admin">Admin</MudSelectItem>
-                        </MudSelect>
-                        <MudTextField @bind-Value="_newUser.Email" Label="Email" HelperText="Needed to link an OIDC sign-in later."
-                                      Variant="Variant.Outlined" Margin="Margin.Dense" />
-                        <MudTextField @bind-Value="_newUser.Password" Label="Password" InputType="InputType.Password"
-                                      HelperText="Leave blank for an OIDC-only account." Variant="Variant.Outlined" Margin="Margin.Dense" />
-                        <div>
-                            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Outlined" Color="Color.Primary" Disabled="_isCreating">Add user</MudButton>
-                        </div>
-                    </MudStack>
-                </EditForm>
+    <section class="jn-settings">
+        <h2>Add user</h2>
+        <EditForm Model="_newUser" OnValidSubmit="CreateUserAsync">
+            <DataAnnotationsValidator />
+            @if (_createUserError is not null)
+            {
+                <Alert Severity="AlertSeverity.Error">@_createUserError</Alert>
+            }
+            <div class="jn-setrow">
+                <div><label for="new-username">Username (Lowercase only)</label></div>
+                <div class="jn-setrow-control">
+                    <InputText id="new-username" class="jn-field" @bind-Value="_newUser.Username" />
+                    <ValidationMessage For="() => _newUser.Username" />
+                </div>
             </div>
-        </MudPaper>
+            <div class="jn-setrow">
+                <div><label for="new-role">Role</label></div>
+                <InputSelect id="new-role" class="jn-field jn-setrow-control" @bind-Value="_newUser.Role">
+                    <option value="@UserRole.Member">Member</option>
+                    <option value="@UserRole.Admin">Admin</option>
+                </InputSelect>
+            </div>
+            <div class="jn-setrow">
+                <div>
+                    <label for="new-email">Email</label>
+                    <p>Needed to link an OIDC sign-in later.</p>
+                </div>
+                <InputText id="new-email" class="jn-field jn-setrow-control" @bind-Value="_newUser.Email" />
+            </div>
+            <div class="jn-setrow">
+                <div>
+                    <label for="new-user-password">Password</label>
+                    <p>Leave blank for an OIDC-only account.</p>
+                </div>
+                <InputText id="new-user-password" type="password" class="jn-field jn-setrow-control" @bind-Value="_newUser.Password" />
+            </div>
+            <div class="jn-button-row jn-settings-actions">
+                <button type="submit" class="jn-btn jn-btn-primary" disabled="@_isCreating">Add user</button>
+            </div>
+        </EditForm>
     </section>
 
     @* The user dialogs live inside the Administration AuthorizeView (they used to sit after it, gated only by
        the state the admin-rendered buttons set) so a Member's circuit never gets any of their handler ids. *@
-    <MudDialog Visible="@(_editProfileTarget is not null)" VisibleChanged="OnEditProfileVisibleChanged" Options="_dialogOptions">
-        <TitleContent>Edit profile for @_editProfileTarget?.Username</TitleContent>
-        <DialogContent>
-            <MudStack Spacing="2">
-                @if (_editProfileError is not null)
-                {
-                    <MudAlert Severity="Severity.Error" Dense="true">@_editProfileError</MudAlert>
-                }
-                <MudTextField T="string" @bind-Value="_editFirstName" Immediate="true" Label="First name" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                <MudTextField T="string" @bind-Value="_editLastName" Immediate="true" Label="Last name" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                <MudTextField T="string" @bind-Value="_editEmail" Immediate="true" Label="Email" Variant="Variant.Outlined" Margin="Margin.Dense" />
-            </MudStack>
-        </DialogContent>
-        <DialogActions>
-            <MudButton OnClick="() => _editProfileTarget = null">Cancel</MudButton>
-            <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="ConfirmEditProfileAsync">Save</MudButton>
-        </DialogActions>
-    </MudDialog>
+    <Dialog Open="@(_editProfileTarget is not null)" OpenChanged="OnEditProfileVisibleChanged" Title="@($"Edit profile for {_editProfileTarget?.Username}")">
+        <ChildContent>
+            @if (_editProfileError is not null)
+            {
+                <Alert Severity="AlertSeverity.Error">@_editProfileError</Alert>
+            }
+            <div class="jn-dialog-field">
+                <label class="jn-field-label" for="edit-first-name">First name</label>
+                <input id="edit-first-name" class="jn-field" @bind="_editFirstName" @bind:event="oninput" />
+            </div>
+            <div class="jn-dialog-field">
+                <label class="jn-field-label" for="edit-last-name">Last name</label>
+                <input id="edit-last-name" class="jn-field" @bind="_editLastName" @bind:event="oninput" />
+            </div>
+            <div class="jn-dialog-field">
+                <label class="jn-field-label" for="edit-email">Email</label>
+                <input id="edit-email" class="jn-field" @bind="_editEmail" @bind:event="oninput" />
+            </div>
+        </ChildContent>
+        <Actions>
+            <button type="button" class="jn-btn" @onclick="() => _editProfileTarget = null">Cancel</button>
+            <button type="button" class="jn-btn jn-btn-primary" @onclick="ConfirmEditProfileAsync">Save</button>
+        </Actions>
+    </Dialog>
 
-    <MudDialog Visible="@(_resetPasswordTarget is not null)" VisibleChanged="OnResetPasswordVisibleChanged" Options="_dialogOptions">
-        <TitleContent>Reset password for @_resetPasswordTarget?.Username</TitleContent>
-        <DialogContent>
-            <MudStack Spacing="2">
-                @if (_resetPasswordError is not null)
-                {
-                    <MudAlert Severity="Severity.Error" Dense="true">@_resetPasswordError</MudAlert>
-                }
-                <MudText Typo="Typo.body2">This signs @_resetPasswordTarget?.Username out of every session.</MudText>
-                <MudTextField T="string" @bind-Value="_resetPasswordValue" Immediate="true" Label="New password" InputType="InputType.Password"
-                              Variant="Variant.Outlined" Margin="Margin.Dense" />
-            </MudStack>
-        </DialogContent>
-        <DialogActions>
-            <MudButton OnClick="() => _resetPasswordTarget = null">Cancel</MudButton>
-            <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="ConfirmResetPasswordAsync">Set password</MudButton>
-        </DialogActions>
-    </MudDialog>
+    <Dialog Open="@(_resetPasswordTarget is not null)" OpenChanged="OnResetPasswordVisibleChanged" Title="@($"Reset password for {_resetPasswordTarget?.Username}")">
+        <ChildContent>
+            @if (_resetPasswordError is not null)
+            {
+                <Alert Severity="AlertSeverity.Error">@_resetPasswordError</Alert>
+            }
+            <p>This signs @_resetPasswordTarget?.Username out of every session.</p>
+            <div class="jn-dialog-field">
+                <label class="jn-field-label" for="reset-password">New password</label>
+                <input id="reset-password" type="password" class="jn-field" @bind="_resetPasswordValue" @bind:event="oninput" />
+            </div>
+        </ChildContent>
+        <Actions>
+            <button type="button" class="jn-btn" @onclick="() => _resetPasswordTarget = null">Cancel</button>
+            <button type="button" class="jn-btn jn-btn-primary" @onclick="ConfirmResetPasswordAsync">Set password</button>
+        </Actions>
+    </Dialog>
 
-    <MudDialog Visible="@(_deleteTarget is not null)" VisibleChanged="OnDeleteVisibleChanged" Options="_dialogOptions">
-        <TitleContent>Delete @_deleteTarget?.Username?</TitleContent>
-        <DialogContent>
-            <MudStack Spacing="2">
-                <MudText>
-                    Their notes won't be deleted — the folder is moved aside
-                    (<code class="jn-code">notes/deleted/@_deleteTarget?.Id/</code>) and their account is removed.
-                </MudText>
-                @if (_deleteError is not null)
-                {
-                    <MudAlert Severity="Severity.Error" Dense="true">@_deleteError</MudAlert>
-                }
-            </MudStack>
-        </DialogContent>
-        <DialogActions>
-            <MudButton OnClick="() => _deleteTarget = null">Cancel</MudButton>
-            <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="ConfirmDeleteAsync">Delete</MudButton>
-        </DialogActions>
-    </MudDialog>
+    <Dialog Open="@(_deleteTarget is not null)" OpenChanged="OnDeleteVisibleChanged" Title="@($"Delete {_deleteTarget?.Username}?")">
+        <ChildContent>
+            <p>
+                Their notes won't be deleted — the folder is moved aside
+                (<code class="jn-code">notes/deleted/@_deleteTarget?.Id/</code>) and their account is removed.
+            </p>
+            @if (_deleteError is not null)
+            {
+                <Alert Severity="AlertSeverity.Error">@_deleteError</Alert>
+            }
+        </ChildContent>
+        <Actions>
+            <button type="button" class="jn-btn" @onclick="() => _deleteTarget = null">Cancel</button>
+            <button type="button" class="jn-btn jn-btn-danger" @onclick="ConfirmDeleteAsync">Delete</button>
+        </Actions>
+    </Dialog>
 </AuthorizeView>
 
 @code {
@@ -334,13 +383,6 @@
     private OidcOptions _oidc = new();
     private string? _securityError;
     private int _securityVersion;
-
-    private static readonly DialogOptions _dialogOptions = new()
-    {
-        CloseOnEscapeKey = true,
-        FullWidth = true,
-        MaxWidth = MaxWidth.Small,
-    };
 
     private IReadOnlyList<UserAccount> _users = [];
     private int _adminCount;
@@ -524,7 +566,7 @@
         }
     }
 
-    // The dialogs report Esc/backdrop closes through VisibleChanged; opening is driven by the *Target fields.
+    // The dialogs report Esc/backdrop closes through OpenChanged; opening is driven by the *Target fields.
     private void OnEditProfileVisibleChanged(bool visible)
     {
         if (!visible)

@@ -23,20 +23,20 @@ public sealed class TrashTests(UiAppFixture app, ITestOutputHelper output)
             var row = s.Page.Locator(".jn-trash-item").Filter(new() { HasText = title });
             await Expect(row).ToHaveCountAsync(1);
             await Expect(row).ToContainTextAsync("Deleted ");
-            await Expect(row.Locator(".mud-chip")).ToHaveCountAsync(0);
+            await Expect(row.Locator(".jn-chip, .jn-tag")).ToHaveCountAsync(0);
             Assert.False(File.Exists(app.NoteFilePath(app.Admin, id)));
             Assert.True(File.Exists(app.TrashedNoteFilePath(app.Admin, id)));
 
             // Restore: gone from Trash, back in All Notes.
             await row.GetByRole(AriaRole.Button, new() { Name = "Restore" }).ClickAsync();
             await Expect(row).ToHaveCountAsync(0);
-            await s.Page.GetByRole(AriaRole.Link, new() { Name = "All Notes" }).ClickAsync();
+            await Ui.Sidebar(s.Page).GetByRole(AriaRole.Link, new() { Name = "All notes" }).ClickAsync();
             await Expect(s.Page.Locator(".jn-note-item").Filter(new() { HasText = title })).ToHaveCountAsync(1);
             Assert.True(File.Exists(app.NoteFilePath(app.Admin, id)));
 
             // Trash it again and delete it forever.
             await TrashFromViewAsync(s, id);
-            await s.Page.GetByRole(AriaRole.Link, new() { Name = "Trash", Exact = true }).ClickAsync();
+            await Ui.Sidebar(s.Page).GetByRole(AriaRole.Link, new() { Name = "Trash", Exact = true }).ClickAsync();
             row = s.Page.Locator(".jn-trash-item").Filter(new() { HasText = title });
             await row.GetByRole(AriaRole.Button, new() { Name = "Delete forever" }).ClickAsync();
             await Ui.ConfirmDialogAsync(s.Page, "Delete forever");
@@ -49,8 +49,9 @@ public sealed class TrashTests(UiAppFixture app, ITestOutputHelper output)
     private static async Task TrashFromViewAsync(UiSession s, Guid id)
     {
         await s.GotoInteractiveAsync($"/notes/{id}");
-        await s.Page.GetByRole(AriaRole.Button, new() { Name = "Delete", Exact = true }).ClickAsync();
-        await Ui.ConfirmDialogAsync(s.Page, "Delete");
+        await Ui.MoreActionsAsync(s.Page);
+        await Ui.MenuItem(s.Page, "Move to Trash").ClickAsync();
+        await Ui.ConfirmDialogAsync(s.Page, "Move to Trash");
         await s.Page.WaitForURLAsync(new Regex(@"^[^?#]*/$"));
     }
 }

@@ -2,36 +2,74 @@
 @attribute [Authorize]
 @inject IAccountService AccountService
 @inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
 
-<PageTitle>My Account</PageTitle>
+<PageTitle>My account</PageTitle>
 
-<MudText Typo="Typo.h5" HtmlTag="h1" Class="mb-3">My Account</MudText>
+<h1 class="jn-page-title">My account</h1>
 
-<MudPaper Outlined="true" Class="jn-settings-card jn-settings-card-narrow">
+<div class="jn-settings">
     @if (_profileError is not null)
     {
-        <MudAlert Severity="Severity.Error" Dense="true" Class="mb-2">@_profileError</MudAlert>
+        <Alert Severity="AlertSeverity.Error">@_profileError</Alert>
     }
 
-    <MudText Class="mb-2">
-        <strong>Username:</strong> @_me?.Username
-        <MudText Typo="Typo.caption" Color="Color.Secondary" Inline="true">(username can't be changed here)</MudText>
-    </MudText>
+    <div class="jn-setrow">
+        <div>
+            Username
+            <p>Username can't be changed here.</p>
+        </div>
+        <strong class="jn-setrow-control">@_me?.Username</strong>
+    </div>
+    <div class="jn-setrow">
+        <div><label for="first-name">First name</label></div>
+        <input id="first-name" class="jn-field jn-setrow-control" @bind="_profileFirstName" @bind:event="oninput" />
+    </div>
+    <div class="jn-setrow">
+        <div><label for="last-name">Last name</label></div>
+        <input id="last-name" class="jn-field jn-setrow-control" @bind="_profileLastName" @bind:event="oninput" />
+    </div>
+    <div class="jn-setrow">
+        <div>
+            <label for="email">Email</label>
+            @if (!_canEditEmail)
+            {
+                <p id="email-help">Only an admin can change your email.</p>
+            }
+        </div>
+        <input id="email" class="jn-field jn-setrow-control" disabled="@(!_canEditEmail)" aria-describedby="@(_canEditEmail ? null : "email-help")"
+               @bind="_profileEmail" @bind:event="oninput" />
+    </div>
+    <div class="jn-button-row jn-settings-actions">
+        <button type="button" class="jn-btn jn-btn-primary" disabled="@_isSavingProfile" @onclick="SaveProfileAsync">
+            @(_isSavingProfile ? "Saving…" : "Save profile")
+        </button>
+        <a class="jn-btn" href="/account/change-password">Change password</a>
+    </div>
 
-    <MudStack Spacing="2" Class="mb-3">
-        <MudTextField T="string" @bind-Value="_profileFirstName" Immediate="true" Label="First name" Variant="Variant.Outlined" Margin="Margin.Dense" />
-        <MudTextField T="string" @bind-Value="_profileLastName" Immediate="true" Label="Last name" Variant="Variant.Outlined" Margin="Margin.Dense" />
-        <MudTextField T="string" @bind-Value="_profileEmail" Immediate="true" Label="Email" Variant="Variant.Outlined" Margin="Margin.Dense"
-                      Disabled="@(!_canEditEmail)"
-                      HelperText="@(_canEditEmail ? null : "Only an admin can change your email.")" />
-        <MudStack Row="true" Spacing="2">
-            <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="SaveProfileAsync" Disabled="_isSavingProfile">
-                @(_isSavingProfile ? "Saving…" : "Save profile")
-            </MudButton>
-            <MudButton Variant="Variant.Outlined" Href="/account/change-password">Change password</MudButton>
-        </MudStack>
-    </MudStack>
-</MudPaper>
+    @if (_themeError is not null)
+    {
+        <Alert Severity="AlertSeverity.Error">@_themeError</Alert>
+    }
+
+    <div class="jn-setrow">
+        <div>
+            Appearance
+            <p>Applies as soon as you choose. "Match system" follows your device's setting.</p>
+        </div>
+        <fieldset class="jn-theme-choice" disabled="@(_me is null)">
+            <legend class="jn-visually-hidden">Appearance</legend>
+            @foreach (var (value, label) in ThemeChoices)
+            {
+                <label>
+                    <input type="radio" name="theme" value="@value.ToString().ToLowerInvariant()" checked="@(_theme == value)"
+                           @onchange="() => SetThemeAsync(value)" />
+                    @label
+                </label>
+            }
+        </fieldset>
+    </div>
+</div>
 
 @code {
     private MyAccount? _me;
@@ -41,6 +79,16 @@
     private bool _canEditEmail;
     private bool _isSavingProfile;
     private string? _profileError;
+
+    private static readonly (ThemePreference Value, string Label)[] ThemeChoices =
+    [
+        (ThemePreference.System, "Match system"),
+        (ThemePreference.Light, "Light"),
+        (ThemePreference.Dark, "Dark"),
+    ];
+
+    private ThemePreference? _theme;
+    private string? _themeError;
 
     protected override async Task OnInitializedAsync()
     {
@@ -60,6 +108,27 @@
             _profileFirstName = _me.FirstName ?? "";
             _profileLastName = _me.LastName ?? "";
             _profileEmail = _me.Email ?? "";
+            _theme = _me.Theme;
+        }
+    }
+
+    // Switches the page at once, then stores the choice.
+    private async Task SetThemeAsync(ThemePreference theme)
+    {
+        _theme = theme;
+        _themeError = null;
+        await JSRuntime.InvokeVoidAsync("jnotesTheme.apply", theme.ToString().ToLowerInvariant());
+        try
+        {
+            await AccountService.SetMyThemeAsync(theme);
+        }
+        catch (ApiException ex) when (ex.IsUnauthorized)
+        {
+            // Session lost: the unauthorized handler is already sending the browser to /login.
+        }
+        catch (Exception ex)
+        {
+            _themeError = $"Couldn't save your theme choice: {ex.Message}";
         }
     }
 
@@ -83,7 +152,7 @@
 
             // Forced full reload so the account widget's displayed name and initials (looked up once per
             // page load in MainLayout, a sibling of this page, from the freshly-saved first name) refresh in
-            // the app bar and sidebar — a normal client-side re-render of this page alone wouldn't touch them.
+            // the ribbon and sidebar — a normal client-side re-render of this page alone wouldn't touch them.
             NavigationManager.NavigateTo("/account", forceLoad: true);
         }
         catch (ApiException ex) when (ex.IsUnauthorized)

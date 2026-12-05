@@ -20,7 +20,7 @@ public sealed class NewNoteButtonTests(UiAppFixture app, ITestOutputHelper outpu
 
             // No dropdown any more: not a menu activator, and no menu or trailing dropdown icon inside the container.
             await Expect(newNote).Not.ToHaveAttributeAsync("aria-haspopup", new Regex(".*"));
-            await Expect(s.Page.Locator(".jn-nav-new .mud-menu, .jn-nav-new .mud-button-icon-end")).ToHaveCountAsync(0);
+            await Expect(s.Page.Locator(".jn-sidebar [popover], .jn-nav-new[aria-haspopup]")).ToHaveCountAsync(0);
 
             await newNote.ClickAsync();
             await s.Page.WaitForURLAsync(new Regex("/notes/new$"));

@@ -13,11 +13,11 @@
 
 <PageTitle>Sign in</PageTitle>
 
-<div class="auth-card mud-paper mud-elevation-2">
+<div class="auth-card">
     <div class="auth-logo">
         <img src="@Assets["img/jnotes-logo-512.png"]" alt="" />
     </div>
-    <h1 class="auth-title mud-typography mud-typography-h5">Welcome to JNotes</h1>
+    <h1 class="auth-title">Welcome to JNotes</h1>
 
     @if (Error == "no-account")
     {
@@ -43,23 +43,20 @@
                 }
                 <div class="auth-field">
                     <label for="username">Username</label>
-                    <InputText id="username" class="auth-input" @bind-Value="Model!.Username" autofocus />
+                    <InputText id="username" class="jn-field auth-input" @bind-Value="Model!.Username" autofocus />
                 </div>
                 <div class="auth-field">
                     <label for="password">Password</label>
-                    <InputText id="password" type="password" class="auth-input" @bind-Value="Model!.Password" />
+                    <InputText id="password" type="password" class="jn-field auth-input" @bind-Value="Model!.Password" />
                 </div>
-                <button type="submit" class="mud-button-root mud-button mud-button-filled mud-button-filled-primary mud-button-full-width">
-                    <span class="mud-button-label">Sign in</span>
-                </button>
+                <button type="submit" class="jn-btn jn-btn-primary auth-submit">Sign in</button>
             </EditForm>
         }
 
         @if (_oidc.IsConfigured)
         {
-            <a class="auth-secondary-action mud-button-root mud-button mud-button-outlined mud-button-outlined-default mud-button-full-width"
-               href="@($"/login/oidc?returnUrl={Uri.EscapeDataString(LocalUrl.OrHome(ReturnUrl))}")">
-                <span class="mud-button-label">Sign in with @_oidc.DisplayName</span>
+            <a class="jn-btn auth-secondary-action" href="@($"/login/oidc?returnUrl={Uri.EscapeDataString(LocalUrl.OrHome(ReturnUrl))}")">
+                Sign in with @_oidc.DisplayName
             </a>
         }
     }

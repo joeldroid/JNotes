@@ -12,6 +12,7 @@ public static class ApiRoutes
     public const string Account = "api/account";
     public const string AccountProfile = "api/account/profile";
     public const string AccountPassword = "api/account/password";
+    public const string AccountTheme = "api/account/theme";
     public const string Notes = "api/notes";
     public const string NoteTags = "api/notes/tags";
     public const string NoteTagSuggestions = "api/notes/tag-suggestions";

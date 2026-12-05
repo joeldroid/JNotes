@@ -1,22 +1,21 @@
 /* Placeholder App.razor renders for the interactive pages (prerender is off, so nothing else shows until the
-   WebAssembly runtime or the Server circuit starts). Hidden as soon as the interactive layout exists. */
+   WebAssembly runtime or the Server circuit starts). Hidden as soon as the interactive layout (.jn-shell) exists. */
 .jn-boot {
     padding: 2rem;
-    color: var(--mud-palette-text-secondary, #aaa);
+    color: var(--muted);
 }
 
-body:has(.mud-layout) .jn-boot {
+body:has(.jn-shell) .jn-boot {
     display: none;
 }
 
-/* Palette variables don't exist before MudThemeProvider renders, so every one has a literal fallback. */
 .jn-boot-retry {
     margin-left: 0.5rem;
     padding: 0.25rem 0.9rem;
     cursor: pointer;
     background: transparent;
-    color: var(--mud-palette-primary, #90caf9);
-    border: 1px solid var(--mud-palette-primary, #90caf9);
-    border-radius: 4px;
+    color: var(--link);
+    border: 1px solid var(--link);
+    border-radius: var(--r-s);
     font: inherit;
 }

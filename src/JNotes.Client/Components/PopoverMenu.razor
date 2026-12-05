@@ -1,0 +1,28 @@
+@* A button that opens a native popover menu. No state and no interop, so it works in both render modes: the browser
+   handles light dismiss and Esc, ui.js the position, the arrow keys and closing on a click. Items are
+   <a role="menuitem" class="jn-menu-item"> or <button role="menuitem" class="jn-menu-item">. *@
+<button type="button" class="@TriggerClass" popovertarget="@_id" aria-haspopup="menu" aria-label="@AriaLabel" title="@TriggerTitle">
+    @TriggerContent
+</button>
+<div id="@_id" popover class="jn-menu @MenuClass" role="menu" data-placement="@Placement">
+    @ChildContent
+</div>
+
+@code {
+    [Parameter, EditorRequired] public RenderFragment TriggerContent { get; set; } = default!;
+
+    [Parameter, EditorRequired] public string TriggerClass { get; set; } = "";
+
+    [Parameter, EditorRequired] public string AriaLabel { get; set; } = "";
+
+    [Parameter] public string? TriggerTitle { get; set; }
+
+    /// <summary><c>bottom-end</c> (below the button, right edges aligned) or <c>right-end</c> (to its right, bottom edges aligned).</summary>
+    [Parameter] public string Placement { get; set; } = "bottom-end";
+
+    [Parameter] public string? MenuClass { get; set; }
+
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+
+    private readonly string _id = "jn-menu-" + Guid.NewGuid().ToString("N");
+}

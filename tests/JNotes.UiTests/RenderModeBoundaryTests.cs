@@ -33,14 +33,14 @@ public sealed class RenderModeBoundaryTests(UiAppFixture app, ITestOutputHelper 
             Assert.NotEmpty(wasmRequests); // the notes UI runs in the browser...
             Assert.DoesNotContain(sockets, url => url.Contains("/_blazor", StringComparison.Ordinal)); // ...with no circuit
 
-            await s.Page.Locator(".jn-account-toggle-appbar").ClickAsync();
-            await s.Page.Locator(".mud-popover-open").GetByText("Administration", new() { Exact = true }).ClickAsync();
+            await s.Page.Locator(".jn-ribbon .jn-account-toggle").ClickAsync();
+            await s.Page.GetByRole(AriaRole.Menuitem, new() { Name = "Administration", Exact = true }).ClickAsync();
             await s.Page.WaitForURLAsync(new Regex("/settings$"));
             await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "Administration", Level = 1 })).ToBeVisibleAsync();
             Assert.Contains(sockets, url => url.Contains("/_blazor", StringComparison.Ordinal)); // Administration is a Server circuit
 
-            // The shared layout works inside the Server circuit: the sidebar's All Notes link leaves it for the WebAssembly UI.
-            await s.Page.GetByRole(AriaRole.Link, new() { Name = "All Notes" }).ClickAsync();
+            // The shared layout works inside the Server circuit: the sidebar's All notes link leaves it for the WebAssembly UI.
+            await Ui.Sidebar(s.Page).GetByRole(AriaRole.Link, new() { Name = "All notes" }).ClickAsync();
             await s.Page.WaitForURLAsync(new Regex("^[^?#]*/$"));
             await Expect(Ui.NewNoteButton(s.Page)).ToBeVisibleAsync();
             await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "Administration", Level = 1 })).ToHaveCountAsync(0);

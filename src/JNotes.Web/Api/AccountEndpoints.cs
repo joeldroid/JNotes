@@ -34,6 +34,17 @@ internal static class AccountEndpoints
             return Results.NoContent();
         });
 
+        api.MapPut("/account/theme", async (SetThemeRequest request, IAccountService account, CancellationToken cancellationToken) =>
+        {
+            if (!Enum.IsDefined(request.Theme))
+            {
+                return ApiResults.Validation("Unknown theme.");
+            }
+
+            await account.SetMyThemeAsync(request.Theme, cancellationToken);
+            return Results.NoContent();
+        });
+
         return api;
     }
 }

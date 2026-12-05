@@ -1,0 +1,29 @@
+@* The right sidebar's details. Injects nothing; the page passes the formatted strings. *@
+
+<section class="jn-panel jn-details">
+    <h2>Details</h2>
+    @if (Updated is null)
+    {
+        <p class="jn-panel-empty">Details appear once the note is saved.</p>
+    }
+    else
+    {
+        <dl class="jn-kv">
+            <dt>Updated</dt>
+            <dd>@Updated</dd>
+            <dt>Created</dt>
+            <dd>@Created</dd>
+            <dt>Access</dt>
+            <dd>@Access</dd>
+        </dl>
+    }
+</section>
+
+@code {
+    /// <summary><c>null</c> for a draft, which has no details yet.</summary>
+    [Parameter] public string? Updated { get; set; }
+
+    [Parameter] public string? Created { get; set; }
+
+    [Parameter] public string? Access { get; set; }
+}

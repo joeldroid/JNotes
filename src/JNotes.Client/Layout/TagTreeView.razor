@@ -1,0 +1,138 @@
+@* The sidebar's tree: All notes, Shared with me, Recent, a folder per tag ("a/b" nests), Untagged and Trash. Injects
+   nothing: MainLayout loads the data (see the ICurrentUserContext gotcha in CLAUDE.md), owns which folders are open and
+   passes both through NavMenu. Plain buttons, links and aria-expanded rather than role="tree", which would promise
+   arrow-key navigation. Only an open folder renders its content, which keeps a large tree cheap. *@
+
+<NavLink class="jn-row jn-leaf" href="" Match="NavLinkMatch.All">
+    <span class="jn-row-name">All notes</span>
+    @if (Tree is not null)
+    {
+        <span class="jn-count">@Tree.AllCount</span>
+    }
+</NavLink>
+<NavLink class="jn-row jn-leaf" href="shared">
+    <span class="jn-row-name">Shared with me</span>
+    @if (Tree is not null)
+    {
+        <span class="jn-count">@Tree.SharedCount</span>
+    }
+</NavLink>
+
+@* Signed-in only: NavMenu also renders for NotFound/Error ([AllowAnonymous]). MainLayout never loads the data for an
+   anonymous user either; this is the markup half. *@
+<AuthorizeView Context="auth">
+    @if (Recent is { Count: > 0 })
+    {
+        var open = Expanded.Contains(RecentKey);
+        <div class="jn-gap"></div>
+        <div class="jn-nav-recent">
+            @* An h2 because FocusOnNavigate targets h1. *@
+            <h2 class="jn-nav-recent-heading" id="jn-nav-recent-heading">
+                <button type="button" class="jn-row" aria-expanded="@(open ? "true" : "false")" aria-controls="jn-nav-recent-list"
+                        @onclick="() => OnToggle.InvokeAsync(RecentKey)">
+                    <SvgIcon Name="IconName.ChevronRight" Class="jn-row-chevron" />
+                    <span class="jn-row-name">Recent</span>
+                </button>
+            </h2>
+            <div id="jn-nav-recent-list" class="jn-nav-recent-list jn-kids" role="list" aria-labelledby="jn-nav-recent-heading" hidden="@(!open)">
+                @if (open)
+                {
+                    @foreach (var note in Recent)
+                    {
+                        <div role="listitem" @key="note.Id">
+                            <NavLink class="jn-row jn-leaf" href="@($"notes/{note.Id}")" title="@DisplayTitle(note)">
+                                <SvgIcon Name="IconName.FileText" />
+                                <span class="jn-row-name">@DisplayTitle(note)</span>
+                            </NavLink>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    }
+
+    @if (Tree is { } tree && (tree.Roots.Count > 0 || tree.Untagged.Count > 0))
+    {
+        <div class="jn-gap"></div>
+        @foreach (var node in tree.Roots)
+        {
+            @Folder("tag:" + node.Key, node.Label, node.Count, node.Children, node.Notes)
+        }
+        @if (tree.Untagged.Count > 0)
+        {
+            @Folder(UntaggedKey, "Untagged", tree.Untagged.Count, [], tree.Untagged)
+        }
+    }
+</AuthorizeView>
+
+<div class="jn-gap"></div>
+<NavLink class="jn-row jn-leaf" href="trash">
+    <span class="jn-row-name">Trash</span>
+</NavLink>
+
+@code {
+    private const string RecentKey = "recent";
+    private const string UntaggedKey = "untagged";
+
+    [Parameter] public TagTreeResult? Tree { get; set; }
+
+    [Parameter] public IReadOnlyList<NoteSummary>? Recent { get; set; }
+
+    /// <summary>The keys of the open folders (owned by the layout; compared ignoring case).</summary>
+    [Parameter, EditorRequired] public HashSet<string> Expanded { get; set; } = [];
+
+    [Parameter] public EventCallback<string> OnToggle { get; set; }
+
+    // DOM ids for aria-controls: a folder key holds the user's own text, so it can't be one.
+    private readonly Dictionary<string, string> _ids = new(StringComparer.OrdinalIgnoreCase);
+    private readonly string _idPrefix = "jn-folder-" + Guid.NewGuid().ToString("N");
+
+    private string IdFor(string key)
+    {
+        if (!_ids.TryGetValue(key, out var id))
+        {
+            _ids[key] = id = $"{_idPrefix}-{_ids.Count}";
+        }
+
+        return id;
+    }
+
+    private static string DisplayTitle(NoteSummary note) => string.IsNullOrWhiteSpace(note.Title) ? "Untitled" : note.Title;
+
+    private RenderFragment Folder(
+        string key, string label, int count, IReadOnlyList<TagTreeNode> folders, IReadOnlyList<NoteSummary> notes) => __builder =>
+    {
+        var open = Expanded.Contains(key);
+        var id = IdFor(key);
+        <div @key="key">
+            <button type="button" class="jn-row" aria-expanded="@(open ? "true" : "false")" aria-controls="@id"
+                    @onclick="() => OnToggle.InvokeAsync(key)">
+                <SvgIcon Name="IconName.ChevronRight" Class="jn-row-chevron" />
+                <span class="jn-row-name">@label</span>
+                <span class="jn-count">@count</span>
+            </button>
+            <div id="@id" class="jn-kids" role="group" aria-label="@label" hidden="@(!open)">
+                @if (open)
+                {
+                    @foreach (var child in folders)
+                    {
+                        @Folder("tag:" + child.Key, child.Label, child.Count, child.Children, child.Notes)
+                    }
+                    @foreach (var note in notes)
+                    {
+                        <NavLink @key="note.Id" class="jn-row jn-leaf" href="@($"notes/{note.Id}")" title="@DisplayTitle(note)">
+                            <span class="jn-row-name">@DisplayTitle(note)</span>
+                            @if (note.SharedWithMe is { } shared)
+                            {
+                                <span class="jn-shared-mark" title="Shared by @shared.OwnerDisplayName">
+                                    <SvgIcon Name="IconName.Users" />
+                                    <span class="jn-visually-hidden">(shared)</span>
+                                </span>
+                            }
+                        </NavLink>
+                    }
+                }
+            </div>
+        </div>
+    };
+}

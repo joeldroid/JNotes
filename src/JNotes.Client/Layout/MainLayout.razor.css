@@ -9,7 +9,7 @@
     padding: 0.6rem 1.25rem 0.7rem 1.25rem;
     position: fixed;
     width: 100%;
-    /* Above MudBlazor's app bar (1100), drawer and dialogs. */
+    /* Above the shell overlays and dialogs. */
     z-index: 2000;
 }
 

@@ -1,3 +1,4 @@
+using System.Text;
 using JNotes.Contracts.Images;
 using Markdig;
 using Markdig.Syntax;
@@ -15,6 +16,8 @@ public sealed class MarkdownRenderer : IMarkdownRenderer
     private static readonly MarkdownPipeline Pipeline = CreateBaseBuilder()
         // Uploaded images' note-relative links (images/<file>) become the served /images/<file> route.
         .Use<ImageLinkMarkdownExtension>()
+        // Heading ids for the outline.
+        .Use<HeadingIdMarkdownExtension>()
         .Build();
 
     /// <summary>
@@ -31,14 +34,14 @@ public sealed class MarkdownRenderer : IMarkdownRenderer
         // the source is HTML-escaped, so this is not a hole in DisableHtml().
         .Use<MermaidMarkdownExtension>();
 
-    // Same base, but with no ImageLinkMarkdownExtension: RenderToHtml(markdown, noteId) rewrites image URLs itself.
-    private static readonly MarkdownPipeline BasePipeline = CreateBaseBuilder().Build();
+    // The same, but with no ImageLinkMarkdownExtension: RenderToHtml(markdown, noteId) rewrites image URLs itself.
+    private static readonly MarkdownPipeline UiBasePipeline = CreateBaseBuilder().Use<HeadingIdMarkdownExtension>().Build();
 
     public string RenderToHtml(string markdown) => Markdig.Markdown.ToHtml(markdown, Pipeline);
 
     public string RenderToHtml(string markdown, Guid noteScopedImagesFor)
     {
-        var document = Markdig.Markdown.Parse(markdown, BasePipeline);
+        var document = Markdig.Markdown.Parse(markdown, UiBasePipeline);
 
         foreach (var link in document.Descendants<LinkInline>())
         {
@@ -48,6 +51,49 @@ public sealed class MarkdownRenderer : IMarkdownRenderer
             }
         }
 
-        return document.ToHtml(BasePipeline);
+        return document.ToHtml(UiBasePipeline);
+    }
+
+    public IReadOnlyList<MarkdownHeading> ExtractHeadings(string markdown) =>
+        Markdig.Markdown.Parse(markdown, UiBasePipeline)
+            .Descendants<HeadingBlock>()
+            .Select((heading, index) => new MarkdownHeading(
+                heading.Level, PlainText(heading.Inline), HeadingIdMarkdownExtension.IdFor(index), heading.Line))
+            .ToList();
+
+    private static string PlainText(ContainerInline? container)
+    {
+        var text = new StringBuilder();
+        Append(container);
+        return text.ToString().Trim();
+
+        void Append(Inline? inline)
+        {
+            switch (inline)
+            {
+                case LiteralInline literal:
+                    text.Append(literal.Content.AsSpan());
+                    break;
+                case CodeInline code:
+                    text.Append(code.Content);
+                    break;
+                case HtmlEntityInline entity:
+                    text.Append(entity.Transcoded.AsSpan());
+                    break;
+                case AutolinkInline link:
+                    text.Append(link.Url);
+                    break;
+                case LineBreakInline:
+                    text.Append(' ');
+                    break;
+                case ContainerInline children:
+                    foreach (var child in children)
+                    {
+                        Append(child);
+                    }
+
+                    break;
+            }
+        }
     }
 }

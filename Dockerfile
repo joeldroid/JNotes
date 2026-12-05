@@ -32,7 +32,7 @@ ENV DATA_PROTECTION_KEYS_PATH=/data/keys
 # regardless. tzdata is already present in this base image, so any IANA id resolves correctly.
 ENV TZ=UTC
 # How often the background pass reconciles every user's note index against the files on disk, in
-# minutes. 0 disables it (the startup pass and Settings -> "Rescan Now" still work).
+# minutes. 0 disables it (the startup pass and Settings -> "Rescan now" still work).
 ENV AUTO_INDEX_INTERVAL_MINUTES=5
 
 # The base image's default non-root user needs to own the mounted volume's mount point;

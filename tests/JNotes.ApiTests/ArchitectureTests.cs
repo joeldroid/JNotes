@@ -14,9 +14,17 @@ public class ArchitectureTests
     [InlineData(typeof(JNotes.Client.ClientServiceCollectionExtensions))]
     [InlineData(typeof(Note))]
     [InlineData(typeof(MarkdownRenderer))]
-    public void Browser_assemblies_do_not_reference_server_only_assemblies(Type anchor)
+    public void Browser_assemblies_do_not_reference_server_only_assemblies(Type anchor) =>
+        AssertNoReference(anchor.Assembly, Forbidden);
+
+    /// <summary>The UI is our own components (JNotes.Client/Components); neither host takes a component library back.</summary>
+    [Theory]
+    [InlineData(typeof(JNotes.Client.ClientServiceCollectionExtensions))]
+    [InlineData(typeof(Program))]
+    public void The_apps_do_not_reference_MudBlazor(Type anchor) => AssertNoReference(anchor.Assembly, ["MudBlazor"]);
+
+    private static void AssertNoReference(Assembly root, string[] forbidden)
     {
-        var root = anchor.Assembly;
         var seen = new HashSet<string>(StringComparer.Ordinal) { root.GetName().Name! };
         var queue = new Queue<Assembly>([root]);
         var offenders = new List<string>();
@@ -32,7 +40,7 @@ public class ArchitectureTests
                     continue;
                 }
 
-                if (Forbidden.Any(f => name.StartsWith(f, StringComparison.Ordinal)))
+                if (forbidden.Any(f => name.StartsWith(f, StringComparison.Ordinal)))
                 {
                     offenders.Add($"{assembly.GetName().Name} -> {name}");
                     continue;

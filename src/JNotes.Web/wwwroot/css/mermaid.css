@@ -13,21 +13,21 @@
     &.mermaid-error {
         text-align: left;
         white-space: pre-wrap;
-        font-family: var(--jnotes-font-mono);
+        font-family: var(--font-mono);
         font-size: 0.875em;
-        color: var(--mud-palette-text-secondary);
+        color: var(--muted);
     }
 
     &.mermaid-error {
         padding-left: 0.75rem;
-        border-left: 3px solid var(--mud-palette-warning);
+        border-left: 3px solid var(--warning);
 
         &::before {
             content: "Diagram error — showing the source.";
             display: block;
             margin-bottom: 0.25rem;
-            font-family: var(--mud-typography-default-family);
-            color: var(--mud-palette-warning);
+            font-family: var(--font-mono);
+            color: var(--warning);
         }
     }
 

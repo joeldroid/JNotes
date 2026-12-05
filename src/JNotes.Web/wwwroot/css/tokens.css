@@ -1,0 +1,77 @@
+/* Design tokens (docs/plans/obsidian-ui/design.md). Static CSS, so every page has them, the static-SSR ones included.
+   theme.js sets <html data-theme> to "dark" or "light" from the user's choice or the system setting. */
+:root {
+    --font-ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+    --ribbon-w: 44px;
+    --left-w: 264px;
+    --right-w: 260px;
+    --header-h: 40px;
+    --status-h: 24px;
+    --measure: 700px;
+    --r-s: 4px;
+    --r-m: 8px;
+}
+
+/* Text colours meet WCAG AA (4.5:1) on the surfaces they sit on. Ratios on --bg / --bg-side / --bg-raised:
+     dark:  text 11.9 / 10.8 / 10.1   muted 7.0 / 6.4 / 6.0   faint 5.5 / 5.0 / 4.7   danger 6.5 / 5.9 / 5.5
+            warning 8.8 / 8.0 / 7.5   success 8.2 / 7.5 / 7.0   info 7.8 / 7.0 / 6.6
+     light: text 15.9 / 14.6 / 15.9   muted 7.0 / 6.4 / 7.0   faint 5.3 / 4.9 / 5.3   danger 5.6 / 5.2 / 5.6
+            warning 6.3 / 5.8 / 6.3   success 5.9 / 5.4 / 5.9   info 6.2 / 5.6 / 6.2 */
+[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #1e1e1e;
+    --bg-side: #262626;
+    --bg-raised: #2b2b2b;
+    --bg-input: #2a2a2a;
+    --hover: rgba(255, 255, 255, .065);
+    --active: rgba(255, 255, 255, .1);
+    --border: #363636;
+    --border-strong: #4a4a4a;
+    --text: #dadada;
+    --muted: #a8a8a8;
+    --faint: #949494;
+    --danger: #fb7a7a;
+    --warning: #e5b567;
+    --success: #6cc98c;
+    --info: #6cb6ff;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .45);
+}
+
+[data-theme="light"] {
+    color-scheme: light;
+    --bg: #ffffff;
+    --bg-side: #f5f5f5;
+    --bg-raised: #ffffff;
+    --bg-input: #ffffff;
+    --hover: rgba(0, 0, 0, .05);
+    --active: rgba(0, 0, 0, .085);
+    --border: #e2e2e2;
+    --border-strong: #c8c8c8;
+    --text: #222222;
+    --muted: #595959;
+    --faint: #6b6b6b;
+    --danger: #c62828;
+    --warning: #8a5300;
+    --success: #1a7434;
+    --info: #0b61b8;
+    --shadow: 0 8px 28px rgba(0, 0, 0, .14);
+}
+
+/* Accent: violet. To change it, edit --accent and the two --link values below. Candidates
+   (--accent with white --on-accent / --link on dark / --link on light):
+     violet  #6d55d9 (5.3:1)  #a894ff (6.6:1 on --bg)  #6246d6 (6.2:1)
+     rose    #d12c56 (5.0:1)  #ff85a0                  #be123c
+     teal    #0f857a (4.5:1)  #4fd1c5                  #0b6e65 */
+[data-theme="dark"] {
+    --accent: #6d55d9;
+    --on-accent: #ffffff;
+    --link: #a894ff;
+}
+
+[data-theme="light"] {
+    --accent: #6d55d9;
+    --on-accent: #ffffff;
+    --link: #6246d6;
+}

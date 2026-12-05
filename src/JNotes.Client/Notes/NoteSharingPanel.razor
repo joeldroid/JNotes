@@ -1,0 +1,59 @@
+@* The right sidebar's summary of a note's sharing; the editing is NoteSharePanel, in the page's share dialog. Injects
+   nothing. *@
+
+<section class="jn-panel">
+    <h2>Sharing</h2>
+    @if (IsOwner)
+    {
+        @if (Shares.Count == 0)
+        {
+            <p class="jn-panel-empty">Not shared with anyone yet.</p>
+        }
+        else
+        {
+            @foreach (var share in Shares.Take(MaxListed))
+            {
+                <div class="jn-person" @key="share.UserId">
+                    <span class="jn-row-name">@share.DisplayName</span>
+                    <span>@PermissionText(share.Permission == NoteSharePermission.Edit)</span>
+                </div>
+            }
+            @if (Shares.Count > MaxListed)
+            {
+                <p class="jn-panel-empty">and @(Shares.Count - MaxListed) more</p>
+            }
+        }
+        <button type="button" class="jn-btn" @onclick="() => OnManage.InvokeAsync()">Manage sharing</button>
+    }
+    else
+    {
+        <div class="jn-person">
+            <span class="jn-row-name">Shared by @OwnerDisplayName</span>
+            <span>@PermissionText(CanEdit)</span>
+        </div>
+        <button type="button" class="jn-btn jn-btn-danger" disabled="@Busy" @onclick="() => OnLeave.InvokeAsync()">Leave</button>
+    }
+</section>
+
+@code {
+    private const int MaxListed = 5;
+
+    [Parameter] public bool IsOwner { get; set; }
+
+    /// <summary>Owner only: who the note is shared with.</summary>
+    [Parameter] public IReadOnlyList<NoteShareEntry> Shares { get; set; } = [];
+
+    /// <summary>Recipient only.</summary>
+    [Parameter] public string? OwnerDisplayName { get; set; }
+
+    /// <summary>Recipient only: their permission.</summary>
+    [Parameter] public bool CanEdit { get; set; }
+
+    [Parameter] public bool Busy { get; set; }
+
+    [Parameter] public EventCallback OnManage { get; set; }
+
+    [Parameter] public EventCallback OnLeave { get; set; }
+
+    private static string PermissionText(bool canEdit) => canEdit ? "Can edit" : "View only";
+}

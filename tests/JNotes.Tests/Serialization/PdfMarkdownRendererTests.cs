@@ -70,4 +70,13 @@ public class PdfMarkdownRendererTests
 
         Assert.Contains("<table>", result.Html);
     }
+
+    [Fact]
+    public void Headings_get_no_ids_in_the_pdf()
+    {
+        var result = PdfMarkdownRenderer.Render("# One\n\n## Two");
+
+        Assert.Contains("<h1>One</h1>", result.Html);
+        Assert.DoesNotContain("id=\"jn-h-", result.Html);
+    }
 }

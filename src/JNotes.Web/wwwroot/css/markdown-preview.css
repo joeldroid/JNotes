@@ -1,8 +1,9 @@
-/* Styling for rendered note markdown (MarkdownPreview). Markdig emits plain, class-less HTML that
-   MudBlazor doesn't style, so headings, lists, code, quotes and tables are dressed here from the
-   palette variables. Mermaid blocks are in mermaid.css. */
+/* Styling for rendered note markdown (MarkdownPreview). Markdig emits plain, class-less HTML, so headings, lists, code,
+   quotes and tables are dressed here from the tokens. Mermaid blocks are in mermaid.css. */
 .markdown-preview {
-    line-height: 1.6;
+    max-width: var(--measure);
+    font-size: 16px;
+    line-height: 1.65;
     overflow-wrap: anywhere;
 
     & > :first-child {
@@ -14,24 +15,28 @@
     }
 
     & h1, & h2, & h3, & h4, & h5, & h6 {
-        margin: 1.5em 0 0.5em;
-        font-weight: 500;
-        line-height: 1.25;
+        margin: 22px 0 6px;
+        font-weight: 700;
+        line-height: 1.3;
     }
 
-    & h1 { font-size: 1.75rem; }
-    & h2 { font-size: 1.5rem; }
-    & h3 { font-size: 1.25rem; }
-    & h4 { font-size: 1.1rem; }
-    & h5 { font-size: 1rem; }
-    & h6 { font-size: 0.9rem; color: var(--mud-palette-text-secondary); }
+    & h1, & h2 {
+        margin: 28px 0 8px;
+    }
+
+    & h1 { font-size: 24px; }
+    & h2 { font-size: 21px; }
+    & h3 { font-size: 17px; }
+    & h4 { font-size: 16px; }
+    & h5 { font-size: 14px; }
+    & h6 { font-size: 13px; color: var(--muted); }
 
     & p, & ul, & ol, & blockquote, & pre, & table, & hr {
-        margin: 0 0 1rem;
+        margin: 0 0 12px;
     }
 
     & ul, & ol {
-        padding-left: 2rem;
+        padding-left: 22px;
     }
 
     /* Task lists (`- [ ]` / `- [x]`): Markdig emits disabled checkboxes; display-only by design. */
@@ -53,11 +58,11 @@
     & .task-list-item > input[type="checkbox"] {
         margin: 0 0.5rem 0 0;
         vertical-align: middle;
-        accent-color: var(--mud-palette-primary);
+        accent-color: var(--accent);
     }
 
     & a {
-        color: var(--mud-palette-primary);
+        color: var(--link);
     }
 
     & img {
@@ -66,17 +71,17 @@
 
     & code {
         padding: 0.15em 0.35em;
-        border-radius: 4px;
-        background-color: var(--mud-palette-background-gray);
-        font-family: var(--jnotes-font-mono);
-        font-size: 0.875em;
+        border-radius: var(--r-s);
+        background-color: var(--bg-side);
+        font-family: var(--font-mono);
+        font-size: 13.5px;
     }
 
     & pre {
         padding: 0.75rem 1rem;
         overflow: auto;
-        border-radius: var(--mud-default-borderradius);
-        background-color: var(--mud-palette-background-gray);
+        border-radius: var(--r-s);
+        background-color: var(--bg-side);
 
         & code {
             padding: 0;
@@ -86,29 +91,34 @@
     }
 
     & blockquote {
-        padding-left: 1rem;
-        border-left: 3px solid var(--mud-palette-lines-default);
-        color: var(--mud-palette-text-secondary);
+        margin-bottom: 14px;
+        padding: 2px 0 2px 16px;
+        border-left: 2px solid var(--accent);
+        color: var(--muted);
+
+        & > :last-child {
+            margin-bottom: 0;
+        }
     }
 
     & hr {
         border: 0;
-        border-top: 1px solid var(--mud-palette-lines-default);
+        border-top: 1px solid var(--border);
     }
 
     & table {
         width: 100%;
         border-collapse: collapse;
+        font-size: 14px;
 
         & th,
         & td {
-            padding: 0.5rem;
-            border: 1px solid var(--mud-palette-lines-default);
+            padding: 5px 10px;
+            border: 1px solid var(--border);
         }
 
         & th {
             text-align: left;
-            background-color: var(--mud-palette-background-gray);
         }
     }
 }

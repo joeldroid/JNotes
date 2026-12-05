@@ -38,4 +38,12 @@ public interface ISettingsService
     Task<DateTimeOffset?> GetImageCleanupLastRunUtcAsync(CancellationToken cancellationToken = default);
 
     Task SetImageCleanupLastRunUtcAsync(DateTimeOffset whenUtc, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// A user's colour theme choice; <see cref="ThemePreference.System"/> when they never made one. The user id is
+    /// explicit because the host page reads it from the request's claims, without an <c>ICurrentUserContext</c>.
+    /// </summary>
+    Task<ThemePreference> GetUserThemeAsync(Guid userId, CancellationToken cancellationToken = default);
+
+    Task SetUserThemeAsync(Guid userId, ThemePreference theme, CancellationToken cancellationToken = default);
 }

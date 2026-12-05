@@ -3,11 +3,13 @@
    (Pages/NoteList.razor) owns data loading, because AuthenticatedCurrentUserContext must be resolved
    from a routed page's first lifecycle method (see CLAUDE.md, "ICurrentUserContext gotcha"). *@
 
+<h1 class="jn-page-title">@(string.IsNullOrWhiteSpace(Query) ? "All notes" : "Search")</h1>
+
 @if (!string.IsNullOrWhiteSpace(Query))
 {
-    <MudText Color="Color.Secondary" Class="mb-3">
-        Search results for &ldquo;@Query&rdquo; &middot; <MudLink Href="/">Clear</MudLink>
-    </MudText>
+    <p class="jn-muted">
+        Search results for &ldquo;@Query&rdquo; &middot; <a href="/">Clear</a>
+    </p>
 }
 
 @* Rendered unconditionally (it handles its own loading/empty states) so its collapsed-group set

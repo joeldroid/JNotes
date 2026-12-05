@@ -18,6 +18,7 @@ namespace JNotes.Contracts.Api;
 [JsonSerializable(typeof(SetShareRequest))]
 [JsonSerializable(typeof(UpdateProfileRequest))]
 [JsonSerializable(typeof(ChangePasswordRequest))]
+[JsonSerializable(typeof(SetThemeRequest))]
 [JsonSerializable(typeof(ApiProblem))]
 [JsonSerializable(typeof(Note))]
 [JsonSerializable(typeof(NoteWithAccess))]

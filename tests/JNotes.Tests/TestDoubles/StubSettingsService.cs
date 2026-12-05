@@ -10,6 +10,7 @@ internal sealed class StubSettingsService(string notesFolderPath) : ISettingsSer
     private bool _passwordAuthEnabled = true;
     private int _imageCleanupIntervalDays = ImageCleanupSchedule.DefaultIntervalDays;
     private DateTimeOffset? _imageCleanupLastRunUtc;
+    private readonly Dictionary<Guid, ThemePreference> _themes = [];
 
     public Task<string> GetNotesFolderPathAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult(_notesFolderPath);
@@ -44,6 +45,15 @@ internal sealed class StubSettingsService(string notesFolderPath) : ISettingsSer
     public Task SetImageCleanupLastRunUtcAsync(DateTimeOffset whenUtc, CancellationToken cancellationToken = default)
     {
         _imageCleanupLastRunUtc = whenUtc;
+        return Task.CompletedTask;
+    }
+
+    public Task<ThemePreference> GetUserThemeAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(_themes.GetValueOrDefault(userId));
+
+    public Task SetUserThemeAsync(Guid userId, ThemePreference theme, CancellationToken cancellationToken = default)
+    {
+        _themes[userId] = theme;
         return Task.CompletedTask;
     }
 }

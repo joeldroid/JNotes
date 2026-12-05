@@ -118,4 +118,16 @@ public class JsonContractTests
 
         Assert.False(Enum.IsDefined(request.Scope));
     }
+
+    [Fact]
+    public void The_theme_request_and_MyAccount_round_trip_with_the_theme_as_a_name()
+    {
+        var request = JsonSerializer.Serialize(new SetThemeRequest(ThemePreference.Dark), JNotesJsonContext.Default.SetThemeRequest);
+        Assert.Equal("{\"theme\":\"Dark\"}", request);
+        Assert.Equal(ThemePreference.Dark, JsonSerializer.Deserialize(request, JNotesJsonContext.Default.SetThemeRequest)!.Theme);
+
+        var me = new MyAccount(Owner, "olivia", "Olivia", null, null, false, true, "Olivia", "OL", false, ThemePreference.Light);
+
+        Assert.Equal(me, RoundTrip(me, JNotesJsonContext.Default.MyAccount));
+    }
 }

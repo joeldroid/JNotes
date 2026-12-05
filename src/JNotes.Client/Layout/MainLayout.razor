@@ -1,43 +1,80 @@
 @inherits LayoutComponentBase
-@implements IDisposable
-@inject IBrowserViewportService Viewport
+@implements IAsyncDisposable
 @inject NavigationManager Navigation
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject IAccountService AccountService
 @inject INoteService NoteService
+@inject IJSRuntime JS
 @inject ILogger<MainLayout> Logger
 
-@* The app is dark-only: App.razor sets <html data-theme="dark"> once, and this stays in step. *@
-<MudThemeProvider Theme="JNotesTheme.Instance" IsDarkMode="true" ObserveSystemDarkModeChange="false" />
-<MudPopoverProvider />
-<MudDialogProvider />
-<MudSnackbarProvider />
+@* .jn-shell is the "interactive" marker: only this layout renders it, and with prerender off this layout exists only once
+   a renderer has started (boot.css and the UI tests rely on that). AuthLayout must never use the class.
 
-<MudLayout>
-    <MudAppBar Elevation="0" Dense="true">
-        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" Class="d-md-none"
-                       aria-label="Toggle navigation" OnClick="() => _drawerOpen = !_drawerOpen" />
-        <a href="/" class="jn-brand">
-            <img src="@Assets["img/jnotes-logo.png"]" alt="" class="jn-brand-logo" />
-            JNotes
-        </a>
-        <MudSpacer />
-        <AccountMenu InAppBar="true" DisplayName="@_displayName" Initials="@_initials" />
-    </MudAppBar>
+   The ribbon duplicates the sidebar's links. All of them are plain hrefs, so the router force-loads across render modes. *@
+<div class="jn-shell @(_leftCollapsed ? "jn-no-left" : null) @(_rightCollapsed ? "jn-no-right" : null) @(_mobileNavOpen ? "jn-m-left" : null) @(_mobileRightOpen ? "jn-m-right" : null)"
+     @onkeydown="OnShellKeyDown">
+    <nav class="jn-ribbon" aria-label="Ribbon">
+        <AuthorizeView Context="auth">
+            <button type="button" class="jn-icon-btn" aria-label="Toggle left sidebar" title="Toggle left sidebar"
+                    aria-pressed="@(_leftCollapsed ? "false" : "true")" @onclick="() => _leftCollapsed = !_leftCollapsed">
+                <SvgIcon Name="IconName.PanelLeft" />
+            </button>
+            <a class="jn-icon-btn" href="/notes/new" aria-label="New note" title="New note"><SvgIcon Name="IconName.SquarePen" /></a>
+            <a class="jn-icon-btn" href="/" aria-label="All notes" title="All notes"><SvgIcon Name="IconName.Files" /></a>
+            <a class="jn-icon-btn" href="/shared" aria-label="Shared with me" title="Shared with me"><SvgIcon Name="IconName.Users" /></a>
+            <a class="jn-icon-btn" href="/trash" aria-label="Trash" title="Trash"><SvgIcon Name="IconName.Trash" /></a>
+            <span class="jn-grow"></span>
+            <button type="button" class="jn-icon-btn" aria-label="Switch theme" title="@ThemeTitle" @onclick="ToggleThemeAsync">
+                <SvgIcon Name="@ThemeIcon" />
+            </button>
+            <AuthorizeView Roles="Admin" Context="adminAuth">
+                <a class="jn-icon-btn" href="/settings" aria-label="Administration" title="Administration"><SvgIcon Name="IconName.Settings" /></a>
+            </AuthorizeView>
+            <AccountMenu InRibbon="true" DisplayName="@DisplayName" Initials="@Initials" />
+        </AuthorizeView>
+    </nav>
 
-    @* One responsive drawer instead of the old desktop <aside> + offcanvas pair, so NavMenu (and its
-       search box state) exists once. *@
-    <MudDrawer @bind-Open="_drawerOpen" Variant="DrawerVariant.Responsive" Breakpoint="Breakpoint.Md"
-               ClipMode="DrawerClipMode.Always" Elevation="0">
-        <NavMenu DisplayName="@_displayName" Initials="@_initials" RecentNotes="_recentNotes" />
-    </MudDrawer>
+    @* One sidebar for both widths (an overlay below 900px), so NavMenu and its search box exist once. *@
+    <aside class="jn-sidebar" aria-label="Notes">
+        <NavMenu DisplayName="@DisplayName" Initials="@Initials" RecentNotes="_recentNotes"
+                 Tree="_tree" Expanded="_expanded" OnToggle="ToggleFolder" OnCollapseAll="_expanded.Clear"
+                 ThemeIcon="ThemeIcon" ThemeTitle="@ThemeTitle" OnToggleTheme="ToggleThemeAsync" />
+    </aside>
 
-    <MudMainContent>
-        <div class="jn-page">
-            @Body
-        </div>
-    </MudMainContent>
-</MudLayout>
+    @* The outlets (ShellSections) are filled by the page. *@
+    <div class="jn-main">
+        <header class="jn-view-header">
+            <button type="button" class="jn-icon-btn jn-mobile-only" aria-label="Open sidebar" title="Open sidebar" @onclick="() => _mobileNavOpen = true">
+                <SvgIcon Name="IconName.PanelLeft" />
+            </button>
+            <div class="jn-crumb"><SectionOutlet SectionName="@ShellSections.Crumb" /></div>
+            <SectionOutlet SectionName="@ShellSections.ViewActions" />
+            @* Two buttons, because the right sidebar is a column that starts open on a wide screen and an overlay that
+               starts closed on a narrow one. CSS shows one of them, and neither on a page without a right sidebar. *@
+            <button type="button" class="jn-icon-btn jn-right-toggle jn-desktop-only" aria-label="Toggle right sidebar" title="Toggle right sidebar"
+                    aria-pressed="@(_rightCollapsed ? "false" : "true")" @onclick="() => _rightCollapsed = !_rightCollapsed">
+                <SvgIcon Name="IconName.PanelRight" />
+            </button>
+            <button type="button" class="jn-icon-btn jn-right-toggle jn-mobile-only" aria-label="Toggle right sidebar" title="Toggle right sidebar"
+                    aria-pressed="@(_mobileRightOpen ? "true" : "false")" @onclick="() => _mobileRightOpen = !_mobileRightOpen">
+                <SvgIcon Name="IconName.PanelRight" />
+            </button>
+        </header>
+        <main class="jn-page">
+            <CascadingValue Value="_treeRefresher" IsFixed="true">
+                <CascadingValue Value="_overlays" IsFixed="true">
+                    @Body
+                </CascadingValue>
+            </CascadingValue>
+        </main>
+    </div>
+
+    <aside class="jn-right" aria-label="Note details"><SectionOutlet SectionName="@ShellSections.RightSidebar" /></aside>
+
+    <footer class="jn-status"><SectionOutlet SectionName="@ShellSections.Status" /></footer>
+
+    <div class="jn-scrim" @onclick="CloseMobileOverlays"></div>
+</div>
 
 <div id="blazor-error-ui" data-nosnippet>
     An unhandled error has occurred.
@@ -46,18 +83,47 @@
 </div>
 
 @code {
-    private bool _drawerOpen = true;
+    // The sidebars' toggles (900px and up) and their overlays below that. Not persisted.
+    private bool _leftCollapsed;
+    private bool _rightCollapsed;
+    private bool _mobileNavOpen;
+    private bool _mobileRightOpen;
 
-    private string _displayName = "";
-    private string _initials = "";
+    private MyAccount? _me;
+
+    private string DisplayName => _me?.DisplayName ?? "";
+    private string Initials => _me?.Initials ?? "";
+
+    // <html data-theme> as theme.js resolved it; null until the first render has asked.
+    private string? _theme;
+    private DotNetObjectReference<MainLayout>? _selfReference;
+
+    private IconName ThemeIcon => _theme == "light" ? IconName.Sun : IconName.Moon;
+    private string ThemeTitle => _theme == "light" ? "Switch to dark theme" : "Switch to light theme";
 
     private const int RecentNotesCount = 10;
     private IReadOnlyList<NoteSummary>? _recentNotes;
     private CancellationTokenSource? _recentCts;
     private bool _disposed;
 
+    // The tag tree needs every note, so unlike Recent it isn't reloaded on every navigation: only when a page asks
+    // (NoteTreeRefresher) and on a navigation once it is older than this, which picks up other tabs and users.
+    private static readonly TimeSpan TreeMaxAge = TimeSpan.FromSeconds(60);
+    private readonly NoteTreeRefresher _treeRefresher = new();
+    private readonly ShellOverlays _overlays = new();
+    private TagTreeResult? _tree;
+    private DateTimeOffset _treeLoadedAt;
+    private CancellationTokenSource? _treeCts;
+    private readonly HashSet<string> _expanded = new(StringComparer.OrdinalIgnoreCase);
+
     protected override async Task OnInitializedAsync()
     {
+        _treeRefresher.Refresh = () => InvokeAsync(RefreshTreeAsync);
+        _overlays.CloseRequested = () =>
+        {
+            CloseMobileOverlays();
+            StateHasChanged();
+        };
         Navigation.LocationChanged += OnLocationChanged;
 
         // Dual-mode: this layout runs in the browser AND inside /settings' Server circuit, so it injects only services
@@ -74,12 +140,7 @@
         {
             try
             {
-                var me = await AccountService.GetMyAccountAsync();
-                if (me is not null)
-                {
-                    _displayName = me.DisplayName;
-                    _initials = me.Initials;
-                }
+                _me = await AccountService.GetMyAccountAsync();
             }
             catch (ApiException ex) when (ex.IsUnauthorized)
             {
@@ -88,6 +149,57 @@
             }
 
             await RefreshRecentAsync();
+            await RefreshTreeAsync();
+        }
+    }
+
+    // theme.js reports every later change (this button, My account's radios, the operating system) to OnThemeChanged.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        _selfReference = DotNetObjectReference.Create(this);
+        try
+        {
+            _theme = await JS.InvokeAsync<string>("jnotesTheme.watch", _selfReference);
+            StateHasChanged();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    [JSInvokable]
+    public void OnThemeChanged(string theme)
+    {
+        _theme = theme;
+        StateHasChanged();
+    }
+
+    // Switches the page at once, then stores the choice.
+    private async Task ToggleThemeAsync()
+    {
+        try
+        {
+            var resolved = await JS.InvokeAsync<string>("jnotesTheme.resolved");
+            var next = resolved == "dark" ? ThemePreference.Light : ThemePreference.Dark;
+            await JS.InvokeVoidAsync("jnotesTheme.apply", next.ToString().ToLowerInvariant());
+            await AccountService.SetMyThemeAsync(next);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (ApiException ex) when (ex.IsUnauthorized)
+        {
+            // Session lost: the unauthorized handler is already sending the browser to /login.
+        }
+        catch (Exception ex)
+        {
+            // The theme stays applied for this page.
+            Logger.LogWarning(ex, "Could not save the theme choice.");
         }
     }
 
@@ -98,16 +210,16 @@
         _recentCts?.Cancel();
         _recentCts?.Dispose();
         var cts = _recentCts = new CancellationTokenSource();
+        var token = cts.Token;
         try
         {
-            var auth = await AuthenticationStateProvider.GetAuthenticationStateAsync();
-            if (auth.User.Identity?.IsAuthenticated != true)
+            if (!await IsSignedInAsync())
             {
                 _recentNotes = null;
                 return;
             }
 
-            var notes = await NoteService.ListAsync(new NoteSearchQuery(Limit: RecentNotesCount), cts.Token);
+            var notes = await NoteService.ListAsync(new NoteSearchQuery(Limit: RecentNotesCount), token);
             if (!cts.IsCancellationRequested)
             {
                 _recentNotes = notes;
@@ -127,34 +239,119 @@
         }
     }
 
-    // Below the drawer breakpoint it's an overlay, so picking a destination should dismiss it. Every navigation
-    // also re-queries the sidebar's Recent list (cancelling a still-running load, so rapid navigation collapses).
-    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(async () =>
+    // The same pattern as Recent, over every note (no bodies): the tree is built here, from that list.
+    private async Task RefreshTreeAsync()
     {
+        _treeCts?.Cancel();
+        _treeCts?.Dispose();
+        var cts = _treeCts = new CancellationTokenSource();
+        var token = cts.Token;
         try
         {
-            if (_drawerOpen && await Viewport.GetCurrentBreakpointAsync() is Breakpoint.Xs or Breakpoint.Sm)
+            if (!await IsSignedInAsync())
             {
-                _drawerOpen = false;
-                StateHasChanged();
+                _tree = null;
+                return;
+            }
+
+            var notes = await NoteService.ListAsync(new NoteSearchQuery(), token);
+            if (!cts.IsCancellationRequested)
+            {
+                _tree = TagTree.Build(notes);
+                _treeLoadedAt = DateTimeOffset.UtcNow;
             }
         }
-        catch (JSDisconnectedException)
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
         }
+        catch (ApiException ex) when (ex.IsUnauthorized)
+        {
+            // Session lost: the unauthorized handler is already sending the browser to /login, so there's nothing to log.
+        }
+        catch (Exception ex)
+        {
+            // Keep the previous tree.
+            Logger.LogWarning(ex, "Could not load the notes for the sidebar's tag tree.");
+        }
+
+        // A page can ask for this outside the layout's own events, so render here.
+        if (!_disposed)
+        {
+            StateHasChanged();
+        }
+    }
+
+    private async Task<bool> IsSignedInAsync()
+    {
+#pragma warning disable BL0013 // read fresh on every refresh on purpose, not cached from a subscription
+        var auth = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+#pragma warning restore BL0013
+        return auth.User.Identity?.IsAuthenticated == true;
+    }
+
+    // Below 900px the sidebars are overlays, so picking a destination dismisses them (the flags have no effect above that).
+    // Every navigation also re-queries the sidebar's Recent list (cancelling a still-running load, so rapid navigation
+    // collapses), and the tree when it has grown old.
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(async () =>
+    {
+        CloseMobileOverlays();
+        StateHasChanged();
 
         await RefreshRecentAsync();
         if (!_disposed)
         {
             StateHasChanged();
+            if (DateTimeOffset.UtcNow - _treeLoadedAt > TreeMaxAge)
+            {
+                await RefreshTreeAsync();
+            }
         }
     });
 
-    public void Dispose()
+    private void ToggleFolder(string key)
+    {
+        if (!_expanded.Remove(key))
+        {
+            _expanded.Add(key);
+        }
+    }
+
+    private void CloseMobileOverlays()
+    {
+        _mobileNavOpen = false;
+        _mobileRightOpen = false;
+    }
+
+    private void OnShellKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            CloseMobileOverlays();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
     {
         _disposed = true;
         Navigation.LocationChanged -= OnLocationChanged;
         _recentCts?.Cancel();
         _recentCts?.Dispose();
+        _treeRefresher.Refresh = null;
+        _overlays.CloseRequested = null;
+        _treeCts?.Cancel();
+        _treeCts?.Dispose();
+
+        if (_selfReference is not null)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("jnotesTheme.unwatch", _selfReference);
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+
+            _selfReference.Dispose();
+        }
     }
 }

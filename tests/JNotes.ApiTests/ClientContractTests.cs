@@ -311,4 +311,14 @@ public class ClientContractTests(ApiAppFixture app)
             return base.SendAsync(request, cancellationToken);
         }
     }
+
+    [Fact]
+    public async Task SetMyThemeAsync_round_trips_through_the_http_account_service()
+    {
+        var client = await ClientForAsync(await app.CreateThrowawayUserAsync());
+
+        await client.Account.SetMyThemeAsync(ThemePreference.Light);
+
+        Assert.Equal(ThemePreference.Light, (await client.Account.GetMyAccountAsync())!.Theme);
+    }
 }

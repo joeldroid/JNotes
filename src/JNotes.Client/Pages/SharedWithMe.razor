@@ -6,12 +6,18 @@
 @* Thin routed page, like NoteList: it owns the INoteService call (resolved from the first lifecycle method — see
    CLAUDE.md's ICurrentUserContext gotcha) and hands the grouped result to NoteGroupList, which injects nothing. *@
 
-<PageTitle>Shared with Me</PageTitle>
+<PageTitle>Shared with me</PageTitle>
 
-<MudText Typo="Typo.h5" HtmlTag="h1" Class="mb-1">Shared with Me</MudText>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">Notes other people have shared with you.</MudText>
+<h1 class="jn-page-title">Shared with me</h1>
+<p class="jn-muted jn-page-intro">Notes other people have shared with you.</p>
 
 <NoteGroupList Groups="_groups" EmptyText="Nothing has been shared with you yet." />
+
+@if (_groups is not null)
+{
+    var count = _groups.Sum(g => g.Notes.Count);
+    <SectionContent SectionName="@ShellSections.Status"><span>@(count == 1 ? "1 note" : $"{count} notes")</span></SectionContent>
+}
 
 @code {
     // null until the first load finishes (NoteGroupList shows "Loading…"); empty when nothing is shared.

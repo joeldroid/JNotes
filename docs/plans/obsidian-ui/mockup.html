@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-accent="violet">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JNotes: Obsidian-style UI mockup</title>
+<style>
+/* ---------- Tokens ---------- */
+:root{
+  --font-ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --ribbon-w: 44px; --left-w: 264px; --right-w: 260px; --header-h: 40px; --status-h: 24px;
+  --measure: 700px; --r-s: 4px; --r-m: 8px;
+}
+[data-theme="dark"]{
+  color-scheme: dark;
+  --bg: #1e1e1e; --bg-side: #262626; --bg-raised: #2b2b2b; --bg-input: #2a2a2a;
+  --hover: rgba(255,255,255,.065); --active: rgba(255,255,255,.1);
+  --border: #363636; --border-strong: #4a4a4a;
+  --text: #dadada; --muted: #a8a8a8; --faint: #949494; --danger: #fb7a7a;
+  --shadow: 0 8px 28px rgba(0,0,0,.45);
+}
+[data-theme="light"]{
+  color-scheme: light;
+  --bg: #ffffff; --bg-side: #f5f5f5; --bg-raised: #ffffff; --bg-input: #ffffff;
+  --hover: rgba(0,0,0,.05); --active: rgba(0,0,0,.085);
+  --border: #e2e2e2; --border-strong: #c8c8c8;
+  --text: #222222; --muted: #595959; --faint: #6b6b6b; --danger: #c62828;
+  --shadow: 0 8px 28px rgba(0,0,0,.14);
+}
+[data-accent="violet"]{ --accent:#6d55d9; --on-accent:#fff; }
+[data-accent="rose"]  { --accent:#d12c56; --on-accent:#fff; }
+[data-accent="teal"]  { --accent:#0f857a; --on-accent:#fff; }
+[data-theme="dark"][data-accent="violet"]{ --link:#a894ff; }
+[data-theme="dark"][data-accent="rose"]  { --link:#ff85a0; }
+[data-theme="dark"][data-accent="teal"]  { --link:#4fd1c5; }
+[data-theme="light"][data-accent="violet"]{ --link:#6246d6; }
+[data-theme="light"][data-accent="rose"]  { --link:#be123c; }
+[data-theme="light"][data-accent="teal"]  { --link:#0b6e65; }
+
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:13px/1.45 var(--font-ui);overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit}
+a{color:var(--link)}
+:focus-visible{outline:2px solid var(--link);outline-offset:1px}
+svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.hidden{display:none !important}
+
+/* ---------- Mockup control strip (not part of the product) ---------- */
+.demo{height:36px;display:flex;gap:14px;align-items:center;padding:0 12px;background:#111;color:#eee;border-bottom:1px dashed #777;overflow-x:auto;white-space:nowrap}
+.demo select{background:#222;color:#eee;border:1px solid #555;border-radius:4px;padding:2px 4px}
+.demo label{display:flex;gap:5px;align-items:center}
+
+/* ---------- Shell ---------- */
+.app{height:calc(100% - 36px);display:grid;grid-template-columns:var(--ribbon-w) var(--left-w) minmax(0,1fr) var(--right-w);grid-template-rows:minmax(0,1fr) var(--status-h)}
+.app.no-left{grid-template-columns:var(--ribbon-w) 0 minmax(0,1fr) var(--right-w)}
+.app.no-right{grid-template-columns:var(--ribbon-w) var(--left-w) minmax(0,1fr) 0}
+.app.no-left.no-right{grid-template-columns:var(--ribbon-w) 0 minmax(0,1fr) 0}
+.ribbon{grid-column:1;grid-row:1/3;background:var(--bg-side);border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 0}
+.ribbon .grow{flex:1}
+.left{grid-column:2;grid-row:1/3;background:var(--bg-side);border-right:1px solid var(--border);display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.main{grid-column:3;grid-row:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+.right{grid-column:4;grid-row:1;border-left:1px solid var(--border);background:var(--bg-side);overflow:auto;min-width:0}
+.status{grid-column:3/5;grid-row:2;display:flex;justify-content:flex-end;gap:16px;align-items:center;padding:0 12px;border-top:1px solid var(--border);background:var(--bg-side);color:var(--muted);font-size:12px}
+
+.icon{width:30px;height:30px;display:grid;place-items:center;border:0;border-radius:var(--r-s);background:none;color:var(--muted);cursor:pointer;text-decoration:none}
+.icon:hover{background:var(--hover);color:var(--text)}
+.icon[aria-pressed="true"]{background:var(--active);color:var(--text)}
+.avatar{width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-size:11px;font-weight:600;border:0;cursor:pointer}
+
+/* ---------- Left sidebar ---------- */
+.vault{height:var(--header-h);display:flex;align-items:center;gap:8px;padding:0 8px 0 12px;font-weight:600}
+.vault img{width:18px;height:18px}
+.vault .grow{flex:1}
+.search{margin:2px 10px 8px;display:flex;align-items:center;gap:6px;padding:0 8px;height:30px;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--r-s);color:var(--faint)}
+.search:focus-within{border-color:var(--link)}
+.search input{border:0;background:none;outline:0;flex:1;min-width:0}
+.tree{flex:1;overflow:auto;padding:0 8px 12px}
+.row{display:flex;align-items:center;gap:4px;width:100%;min-height:28px;padding:2px 8px 2px 4px;border:0;border-radius:var(--r-s);background:none;color:var(--muted);cursor:pointer;text-align:left}
+.row:hover{background:var(--hover);color:var(--text)}
+.row.sel{background:var(--active);color:var(--text)}
+.row .name{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .count{color:var(--faint);font-size:11px;font-variant-numeric:tabular-nums}
+.row .chev{transition:transform .12s}
+.row[aria-expanded="true"] .chev{transform:rotate(90deg)}
+.row.leaf{padding-left:24px}
+.kids{margin-left:11px;border-left:1px solid var(--border);padding-left:5px}
+.gap{height:12px}
+
+/* ---------- Main pane ---------- */
+.head{height:var(--header-h);flex:none;display:flex;align-items:center;gap:4px;padding:0 8px}
+.crumb{flex:1;text-align:center;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crumb b{color:var(--text);font-weight:500}
+.scroll{flex:1;overflow:auto}
+.doc{max-width:calc(var(--measure) + 48px);margin:0 auto;padding:20px 24px 96px}
+.title{font-size:28px;line-height:1.25;font-weight:700;letter-spacing:-.015em;margin:0 0 14px;width:100%;border:0;background:none;padding:0;outline:0}
+.props{display:grid;grid-template-columns:96px 1fr;row-gap:6px;align-items:center;margin-bottom:22px;padding-bottom:14px;border-bottom:1px solid var(--border);color:var(--muted)}
+.tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.tag{display:inline-flex;align-items:center;gap:4px;padding:1px 10px;border-radius:99px;background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--link);font-size:12px}
+.tag button{border:0;background:none;padding:0;cursor:pointer;color:inherit}
+.tag-add{border:0;background:none;outline:0;width:90px}
+.prose{font-size:16px;line-height:1.65}
+.prose h2{font-size:21px;line-height:1.3;margin:28px 0 8px}
+.prose h3{font-size:17px;margin:22px 0 6px}
+.prose p{margin:0 0 12px}
+.prose ul{padding-left:22px;margin:0 0 12px}
+.prose li.task{list-style:none;margin-left:-22px;display:flex;gap:9px;align-items:center}
+.prose input[type=checkbox]{accent-color:var(--accent)}
+.prose blockquote{margin:0 0 14px;padding:2px 0 2px 16px;border-left:2px solid var(--accent);color:var(--muted)}
+.prose code{font:13.5px var(--font-mono);background:var(--bg-side);padding:1px 5px;border-radius:var(--r-s)}
+.prose table{border-collapse:collapse;width:100%;font-size:14px}
+.prose th,.prose td{border:1px solid var(--border);padding:5px 10px;text-align:left}
+.source{width:100%;min-height:440px;border:0;outline:0;background:none;resize:none;font:14px/1.75 var(--font-mono)}
+.toolbar{display:flex;flex-wrap:wrap;gap:2px;margin:-12px 0 14px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+.toolbar .icon{width:28px;height:28px;font-weight:600}
+.toolbar .sep{width:1px;background:var(--border);margin:5px 5px}
+.toolbar .text{width:auto;padding:0 8px;font-weight:400}
+
+/* ---------- Right sidebar ---------- */
+.panel{border-bottom:1px solid var(--border);padding:6px 8px 12px}
+.panel h2{font-size:12px;font-weight:600;margin:6px 4px 6px}
+.outline .row.d3{padding-left:20px}
+.kv{display:grid;grid-template-columns:70px 1fr;gap:4px 8px;padding:0 4px;color:var(--muted)}
+.kv span:nth-child(even){color:var(--text)}
+.person{display:flex;justify-content:space-between;padding:3px 4px;color:var(--muted)}
+
+/* ---------- Buttons, menu, dialog ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 14px;border-radius:var(--r-s);border:1px solid var(--border-strong);background:var(--bg-raised);cursor:pointer;text-decoration:none;color:var(--text)}
+.btn:hover{background:color-mix(in srgb,var(--text) 7%,var(--bg-raised))}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.danger{color:var(--danger)}
+.menu{position:fixed;z-index:20;min-width:190px;padding:4px;background:var(--bg-raised);border:1px solid var(--border-strong);border-radius:var(--r-m);box-shadow:var(--shadow)}
+.menu .row{color:var(--text);gap:8px;padding-left:8px}
+.menu .danger{color:var(--danger)}
+.menu hr{border:0;border-top:1px solid var(--border);margin:4px 0}
+dialog{border:1px solid var(--border-strong);border-radius:var(--r-m);background:var(--bg-raised);color:var(--text);box-shadow:var(--shadow);width:min(420px,92vw);padding:18px}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+dialog h2{margin:0 0 8px;font-size:17px}
+.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.field{height:32px;padding:0 10px;border:1px solid var(--border-strong);border-radius:var(--r-s);background:var(--bg-input);min-width:0}
+
+/* ---------- List and settings ---------- */
+.page-title{font-size:22px;margin:0 0 18px;letter-spacing:-.01em}
+.group{margin-bottom:18px}
+.group>.row{color:var(--text);font-weight:600}
+.note{display:flex;gap:12px;align-items:baseline;padding:9px 8px;border-top:1px solid var(--border);cursor:pointer}
+.note:hover{background:var(--hover)}
+.note .t{flex:1;min-width:0}
+.note .t div:first-child{font-size:15px}
+.note .t div:last-child{display:flex;gap:6px;margin-top:3px;flex-wrap:wrap}
+.note time{color:var(--faint);font-size:12px;white-space:nowrap}
+.set h2{font-size:15px;margin:26px 0 4px}
+.setrow{display:flex;gap:20px;align-items:center;justify-content:space-between;padding:13px 0;border-top:1px solid var(--border)}
+.setrow p{margin:2px 0 0;color:var(--muted);font-size:12px}
+.switch{appearance:none;width:38px;height:22px;border-radius:99px;background:var(--border-strong);position:relative;cursor:pointer;flex:none;margin:0}
+.switch::after{content:"";position:absolute;width:16px;height:16px;border-radius:50%;background:#fff;top:3px;left:3px;transition:left .12s}
+.switch:checked{background:var(--accent)}
+.switch:checked::after{left:19px}
+.login{height:calc(100% - 36px);display:grid;place-items:center;background:var(--bg)}
+.login form{width:min(320px,90vw);display:flex;flex-direction:column;gap:10px;text-align:center}
+.login img{width:56px;margin:0 auto}
+.login h1{font-size:20px;margin:4px 0 12px}
+.login .field{height:38px}
+
+.mobile-only{display:none}
+.scrim{display:none}
+@media (max-width: 900px){
+  .app,.app.no-left,.app.no-right,.app.no-left.no-right{grid-template-columns:minmax(0,1fr)}
+  .ribbon{display:none}
+  .main,.status{grid-column:1}
+  .left,.right{position:fixed;top:36px;bottom:0;width:min(300px,86vw);z-index:10;display:none}
+  .left{left:0}.right{right:0}
+  .app.m-left .left{display:flex}
+  .app.m-right .right{display:block}
+  .app.m-left .scrim,.app.m-right .scrim{display:block;position:fixed;inset:36px 0 0;background:rgba(0,0,0,.5);z-index:9}
+  .mobile-only{display:grid}
+  .row,.icon{min-height:40px}
+  .icon{min-width:40px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none !important}}
+</style>
+</head>
+<body>
+
+<div class="demo">
+  <strong>Mockup controls</strong>
+  <label>Screen <select id="screen"><option value="read">Reading view</option><option value="edit">Editing view</option><option value="list">All notes</option><option value="settings">Administration</option><option value="login">Sign in</option></select></label>
+  <label>Theme <select id="theme"><option>dark</option><option>light</option></select></label>
+  <label>Accent <select id="accent"><option value="violet">Violet (Obsidian)</option><option value="rose">Rose (JNotes logo)</option><option value="teal">Teal (current)</option></select></label>
+</div>
+
+<div class="app" id="app">
+  <nav class="ribbon" aria-label="Ribbon">
+    <button class="icon" data-act="left" title="Toggle left sidebar"><svg><use href="#i-panel-l"/></svg></button>
+    <button class="icon" data-go="edit" title="New note"><svg><use href="#i-new"/></svg></button>
+    <button class="icon" data-go="list" title="All notes"><svg><use href="#i-files"/></svg></button>
+    <button class="icon" data-go="list" title="Shared with me"><svg><use href="#i-users"/></svg></button>
+    <button class="icon" data-go="list" title="Trash"><svg><use href="#i-trash"/></svg></button>
+    <span class="grow"></span>
+    <button class="icon" data-act="theme" title="Switch theme"><svg><use href="#i-moon"/></svg></button>
+    <button class="icon" data-go="settings" title="Administration"><svg><use href="#i-gear"/></svg></button>
+    <button class="avatar" data-menu="account" aria-label="Account menu">JO</button>
+  </nav>
+
+  <aside class="left" aria-label="Notes">
+    <div class="vault">
+      <img src="../../../src/JNotes.Web/wwwroot/img/jnotes-logo.png" alt=""><span>JNotes</span><span class="grow"></span>
+      <button class="icon" data-go="edit" title="New note"><svg><use href="#i-new"/></svg></button>
+      <button class="icon" data-act="collapse" title="Collapse all"><svg><use href="#i-collapse"/></svg></button>
+    </div>
+    <label class="search"><svg><use href="#i-search"/></svg><input placeholder="Search notes" aria-label="Search notes"></label>
+    <div class="tree">
+      <button class="row leaf" data-go="list"><span class="name">All notes</span><span class="count">42</span></button>
+      <button class="row leaf" data-go="list"><span class="name">Shared with me</span><span class="count">3</span></button>
+      <div class="gap"></div>
+      <button class="row" aria-expanded="false"><svg class="chev"><use href="#i-chev"/></svg><span class="name">Recent</span></button>
+      <div class="kids hidden"><button class="row" data-go="read"><span class="name">Kitchen renovation plan</span></button><button class="row" data-go="read"><span class="name">Weekly review</span></button></div>
+      <div class="gap"></div>
+      <button class="row" aria-expanded="true"><svg class="chev"><use href="#i-chev"/></svg><span class="name">home</span><span class="count">9</span></button>
+      <div class="kids">
+        <button class="row" aria-expanded="true"><svg class="chev"><use href="#i-chev"/></svg><span class="name">renovation</span><span class="count">4</span></button>
+        <div class="kids">
+          <button class="row sel" data-go="read"><span class="name">Kitchen renovation plan</span></button>
+          <button class="row" data-go="read"><span class="name">Tile suppliers</span></button>
+          <button class="row" data-go="read"><span class="name">Electrician quotes</span></button>
+        </div>
+        <button class="row" data-go="read"><span class="name">Garden watering schedule</span></button>
+      </div>
+      <button class="row" aria-expanded="false"><svg class="chev"><use href="#i-chev"/></svg><span class="name">reading</span><span class="count">11</span></button>
+      <div class="kids hidden"><button class="row" data-go="read"><span class="name">Books for summer</span></button></div>
+      <button class="row" aria-expanded="false"><svg class="chev"><use href="#i-chev"/></svg><span class="name">work</span><span class="count">18</span></button>
+      <div class="kids hidden"><button class="row" data-go="read"><span class="name">Weekly review</span></button></div>
+      <button class="row" aria-expanded="false"><svg class="chev"><use href="#i-chev"/></svg><span class="name">Untagged</span><span class="count">4</span></button>
+      <div class="kids hidden"><button class="row" data-go="read"><span class="name">Untitled</span></button></div>
+      <div class="gap"></div>
+      <button class="row leaf" data-go="list"><span class="name">Trash</span></button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="head">
+      <button class="icon mobile-only" data-act="m-left" title="Open sidebar"><svg><use href="#i-panel-l"/></svg></button>
+      <div class="crumb" id="crumb"></div>
+      <button class="icon note-only" id="mode" title="Edit (Ctrl/Cmd+E)"><svg><use id="modeicon" href="#i-pencil"/></svg></button>
+      <button class="icon note-only" data-menu="note" title="More actions"><svg><use href="#i-more"/></svg></button>
+      <button class="icon note-only" data-act="right" title="Toggle right sidebar"><svg><use href="#i-panel-r"/></svg></button>
+    </header>
+    <div class="scroll">
+      <section class="doc" data-screen="read">
+        <h1 class="title">Kitchen renovation plan</h1>
+        <div class="props"><span>Tags</span><span class="tags"><span class="tag">home/renovation</span><span class="tag">budget</span></span></div>
+        <div class="prose">
+          <p>The goal is a working kitchen before the end of March. Demolition waits until the <a href="#">electrician quotes</a> are in.</p>
+          <h2>Decisions</h2>
+          <ul><li>Keep the sink where it is, so no plumbing moves</li><li>Oak worktop, sealed with <code>hardwax oil</code></li></ul>
+          <h2>Before demolition</h2>
+          <ul><li class="task"><input type="checkbox" checked disabled>Measure the wall units</li><li class="task"><input type="checkbox" checked disabled>Book a skip</li><li class="task"><input type="checkbox" disabled>Confirm the electrician</li></ul>
+          <h3>Open question</h3>
+          <blockquote>Do we replace the floor now, or after the cabinets are in?</blockquote>
+          <h2>Budget</h2>
+          <table><tr><th>Item</th><th>Estimate</th><th>Paid</th></tr><tr><td>Cabinets</td><td>4,200</td><td>1,000</td></tr><tr><td>Worktop</td><td>900</td><td>0</td></tr></table>
+        </div>
+      </section>
+
+      <section class="doc hidden" data-screen="edit">
+        <input class="title" value="Kitchen renovation plan" aria-label="Title">
+        <div class="props"><span>Tags</span><span class="tags"><span class="tag">home/renovation <button aria-label="Remove tag">×</button></span><span class="tag">budget <button aria-label="Remove tag">×</button></span><input class="tag-add" placeholder="Add tag" aria-label="Add tag"></span></div>
+        <div class="toolbar" aria-label="Formatting">
+          <button class="icon" title="Bold">B</button><button class="icon" title="Italic"><i>I</i></button><button class="icon text">Heading</button><span class="sep"></span>
+          <button class="icon text">List</button><button class="icon text">Numbered</button><button class="icon text">Table</button><button class="icon" title="Insert image"><svg><use href="#i-image"/></svg></button><span class="sep"></span>
+          <button class="icon text">Flow across</button><button class="icon text">Flow down</button>
+        </div>
+        <textarea class="source" aria-label="Note body">The goal is a working kitchen before the end of March. Demolition waits until the electrician quotes are in.
+
+## Decisions
+
+- Keep the sink where it is, so no plumbing moves
+- Oak worktop, sealed with `hardwax oil`
+
+## Before demolition
+
+- [x] Measure the wall units
+- [x] Book a skip
+- [ ] Confirm the electrician
+
+### Open question
+
+> Do we replace the floor now, or after the cabinets are in?</textarea>
+      </section>
+
+      <section class="doc hidden" data-screen="list">
+        <h1 class="page-title">All notes</h1>
+        <div class="group"><button class="row" aria-expanded="true"><svg class="chev"><use href="#i-chev"/></svg><span class="name">Today</span></button>
+          <div><div class="note" data-go="read"><div class="t"><div>Kitchen renovation plan</div><div><span class="tag">home/renovation</span><span class="tag">budget</span></div></div><time>9:41 am</time></div>
+          <div class="note" data-go="read"><div class="t"><div>Weekly review</div><div><span class="tag">work</span></div></div><time>8:05 am</time></div></div></div>
+        <div class="group"><button class="row" aria-expanded="true"><svg class="chev"><use href="#i-chev"/></svg><span class="name">This week</span></button>
+          <div><div class="note" data-go="read"><div class="t"><div>Books for summer</div><div><span class="tag">reading</span></div></div><time>Tue</time></div>
+          <div class="note" data-go="read"><div class="t"><div>Team offsite agenda</div><div><span class="tag">work</span><span style="color:var(--muted)">Shared by Priya, can edit</span></div></div><time>Mon</time></div></div></div>
+      </section>
+
+      <section class="doc set hidden" data-screen="settings">
+        <h1 class="page-title">Administration</h1>
+        <h2>Security</h2>
+        <div class="setrow"><div>Password sign-in<p>Turn off only after single sign-on works for every admin.</p></div><input type="checkbox" class="switch" checked aria-label="Password sign-in"></div>
+        <h2>Index</h2>
+        <div class="setrow"><div>Rescan notes folder<p>42 notes indexed.</p></div><button class="btn">Rescan now</button></div>
+        <h2>Images</h2>
+        <div class="setrow"><div>Clean up unused images every<p>In days. 0 turns it off.</p></div><input class="field" value="7" style="width:80px" aria-label="Days"></div>
+        <h2>Users</h2>
+        <div class="setrow"><div>admin<p>Admin</p></div><button class="btn">Edit</button></div>
+        <div class="setrow"><div>priya<p>Member</p></div><span><button class="btn">Edit</button> <button class="btn">Reset password</button> <button class="btn danger" data-act="dialog">Delete</button></span></div>
+        <div class="actions"><button class="btn primary">Add user</button></div>
+      </section>
+    </div>
+  </main>
+
+  <aside class="right" aria-label="Note details">
+    <div class="panel outline"><h2>Outline</h2>
+      <button class="row"><span class="name">Decisions</span></button><button class="row"><span class="name">Before demolition</span></button><button class="row d3"><span class="name">Open question</span></button><button class="row"><span class="name">Budget</span></button>
+    </div>
+    <div class="panel"><h2>Details</h2><div class="kv"><span>Updated</span><span>Today, 9:41 am</span><span>Created</span><span>2 Nov 2026</span><span>Access</span><span>You own this note</span></div></div>
+    <div class="panel"><h2>Sharing</h2><div class="person"><span>Priya</span><span>Can edit</span></div><div class="person"><span>Sam</span><span>View only</span></div><button class="btn" data-act="dialog-share" style="margin:8px 4px 0">Manage sharing</button></div>
+  </aside>
+
+  <footer class="status" id="status"></footer>
+  <div class="scrim" data-act="scrim"></div>
+</div>
+
+<div class="login hidden" id="login">
+  <form onsubmit="return false"><img src="../../../src/JNotes.Web/wwwroot/img/jnotes-logo.png" alt=""><h1>Sign in to JNotes</h1>
+  <input class="field" placeholder="Username" aria-label="Username"><input class="field" type="password" placeholder="Password" aria-label="Password"><button class="btn primary" style="height:38px">Sign in</button><button class="btn" style="height:38px">Sign in with single sign-on</button></form>
+</div>
+
+<div class="menu hidden" id="menu"></div>
+<dialog id="dlg"><h2 id="dlgTitle"></h2><div id="dlgBody"></div><div class="actions"><button class="btn" onclick="dlg.close()">Cancel</button><button class="btn" id="dlgOk" onclick="dlg.close()"></button></div></dialog>
+
+<svg style="display:none">
+  <symbol id="i-panel-l" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
+  <symbol id="i-panel-r" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></symbol>
+  <symbol id="i-new" viewBox="0 0 24 24"><path d="M12 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/><path d="M18 3l3 3-9 9H9v-3z"/></symbol>
+  <symbol id="i-files" viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.500 6 6M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .8 3 2.800 3 5.500"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 3h4M6 7l1 13h10l1-13M10 11v5M14 11v5"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.500A8 8 0 0 1 9.500 4 8 8 0 1 0 20 14.500z"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4 4"/></symbol>
+  <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M7 4l5 5 5-5M7 20l5-5 5 5"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M16 4l4 4L9 19l-5 1 1-5z"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 7c-2-2-5-2-9-1v13c4-1 7-1 9 1 2-2 5-2 9-1V6c-4-1-7-1-9 1zM12 7v13"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.500"/><path d="M5 19l9-8 6 6"/></symbol>
+</svg>
+
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const app = $('#app'), menu = $('#menu'), dlg = $('#dlg'), root = document.documentElement;
+let current = 'read';
+function show(name){
+  current = name; $('#screen').value = name;
+  const isNote = name === 'read' || name === 'edit';
+  app.classList.toggle('hidden', name === 'login'); $('#login').classList.toggle('hidden', name !== 'login');
+  $$('[data-screen]').forEach(e => e.classList.toggle('hidden', e.dataset.screen !== name));
+  $$('.note-only').forEach(e => e.classList.toggle('hidden', !isNote));
+  app.classList.toggle('no-right', !isNote); app.classList.remove('m-left','m-right');
+  $('#crumb').innerHTML = isNote ? 'home / renovation / <b>Kitchen renovation plan</b>' : '';
+  $('#modeicon').setAttribute('href', name === 'edit' ? '#i-book' : '#i-pencil');
+  $('#mode').title = (name === 'edit' ? 'Read' : 'Edit') + ' (Ctrl/Cmd+E)';
+  $('#status').innerHTML = isNote ? (name === 'edit' ? '<span>All changes saved</span>' : '<span>Reading</span>') + '<span>74 words</span>' : '<span>42 notes</span>';
+}
+$('#screen').onchange = e => show(e.target.value);
+$('#theme').onchange = e => root.dataset.theme = e.target.value;
+$('#accent').onchange = e => root.dataset.accent = e.target.value;
+$('#mode').onclick = () => show(current === 'edit' ? 'read' : 'edit');
+document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === 'e' && (current === 'read' || current === 'edit')) { e.preventDefault(); $('#mode').click(); } });
+const item = (label, cls='', act='') => `<button class="row ${cls}" ${act}>${label}</button>`;
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-go],[data-act],[data-menu],.row[aria-expanded]');
+  if (!e.target.closest('#menu')) menu.classList.add('hidden');
+  if (!t) return;
+  if (t.matches('.row[aria-expanded]')) { const o = t.getAttribute('aria-expanded') !== 'true'; t.setAttribute('aria-expanded', o); t.nextElementSibling.classList.toggle('hidden', !o); return; }
+  if (t.dataset.go) { menu.classList.add('hidden'); show(t.dataset.go); return; }
+  if (t.dataset.menu) {
+    menu.innerHTML = t.dataset.menu === 'note'
+      ? item('Share','', 'data-act="dialog-share"') + item('Export PDF') + '<hr>' + item('Move to Trash','danger','data-act="dialog"')
+      : item('My account') + item('Administration','', 'data-go="settings"') + '<hr>' + item('Sign out','', 'data-go="login"');
+    menu.classList.remove('hidden');
+    const r = t.getBoundingClientRect();
+    if (t.dataset.menu === 'note') { menu.style.cssText = `top:${r.bottom+4}px;right:${innerWidth-r.right}px`; }
+    else { menu.style.cssText = `bottom:8px;left:${r.right+8}px`; }
+    return;
+  }
+  const a = t.dataset.act;
+  if (a === 'left') app.classList.toggle('no-left');
+  if (a === 'right') innerWidth <= 900 ? app.classList.toggle('m-right') : app.classList.toggle('no-right');
+  if (a === 'm-left') app.classList.add('m-left');
+  if (a === 'scrim') app.classList.remove('m-left','m-right');
+  if (a === 'theme') { root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark'; $('#theme').value = root.dataset.theme; }
+  if (a === 'collapse') $$('.tree .row[aria-expanded="true"]').forEach(r => r.click());
+  if (a === 'dialog' || a === 'dialog-share') {
+    menu.classList.add('hidden');
+    const share = a === 'dialog-share';
+    $('#dlgTitle').textContent = share ? 'Share “Kitchen renovation plan”' : 'Move to Trash';
+    $('#dlgBody').innerHTML = share ? '<input class="field" style="width:100%" placeholder="Find a person by name or username" aria-label="Find a person"><div class="person" style="margin-top:10px"><span>Priya</span><span>Can edit</span></div><div class="person"><span>Sam</span><span>View only</span></div>' : 'You can restore it from Trash until you delete it there.';
+    $('#dlgOk').textContent = share ? 'Done' : 'Move to Trash';
+    $('#dlgOk').className = 'btn ' + (share ? 'primary' : 'danger');
+    dlg.showModal();
+  }
+});
+const q = new URLSearchParams(location.search);
+for (const k of ['theme','accent']) if (q.get(k)) { root.dataset[k] = q.get(k); $('#'+k).value = q.get(k); }
+show(q.get('screen') || 'read');
+</script>
+</body>
+</html>

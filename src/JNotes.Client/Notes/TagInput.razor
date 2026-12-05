@@ -4,16 +4,19 @@
         @foreach (var tag in Tags)
         {
             var current = tag;
-            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" OnClose="@(_ => RemoveAsync(current))">@current</MudChip>
+            <span class="jn-tag">
+                @current
+                <button type="button" class="jn-tag-remove" aria-label="Remove tag @current" @onclick="() => RemoveAsync(current)">
+                    <SvgIcon Name="IconName.X" />
+                </button>
+            </span>
         }
     </div>
-    <MudAutocomplete @ref="_autocomplete" @key="_inputVersion" T="string" Value="_selected" ValueChanged="OnSelectedAsync"
-                     SearchFunc="SearchAsync" DebounceInterval="250" MaxItems="11" MinCharacters="0"
-                     ResetValueOnEmptyText="true" CoerceText="false" CoerceValue="false" SelectValueOnTab="true"
-                     Placeholder="Add a tag…" aria-label="Tags" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+    <Combobox TItem="string" @ref="_combobox" @key="_inputVersion" Search="SearchAsync" ItemText="t => t"
+              OnSelected="OnSelectedAsync" OnEnterWithoutSelection="OnSelectedAsync" Placeholder="Add a tag…" AriaLabel="Tags">
         <ItemTemplate Context="item">@(item == _newTagCandidate ? $"Add new tag “{item}”" : item)</ItemTemplate>
-    </MudAutocomplete>
-    <MudText Typo="Typo.caption" Color="Color.Secondary">Enter or Tab adds a tag · × removes one</MudText>
+    </Combobox>
+    <p class="jn-help">Enter or Tab adds a tag · × removes one</p>
 </div>
 
 @code {
@@ -24,16 +27,15 @@
     /// <summary>Suggestions for the typed text, excluding the given (already added) tags.</summary>
     [Parameter, EditorRequired] public Func<string?, IReadOnlyCollection<string>, CancellationToken, Task<IReadOnlyList<string>>> SuggestTags { get; set; } = default!;
 
-    private MudAutocomplete<string>? _autocomplete;
-    private string? _selected;
+    private Combobox<string>? _combobox;
     // The typed text offered as a pseudo-item "Add new tag …"; null when there's nothing new to add.
     private string? _newTagCandidate;
-    // @key on the input: bump it to rebuild the autocomplete if ClearAsync ever proves flaky.
+    // @key on the input: bump it to rebuild the combobox if ClearAsync ever proves flaky.
     private int _inputVersion = 0;
 
-    private async Task<IEnumerable<string>> SearchAsync(string? value, CancellationToken token)
+    private async Task<IReadOnlyList<string>> SearchAsync(string value, CancellationToken token)
     {
-        var typed = value?.Trim() ?? "";
+        var typed = value.Trim();
         try
         {
             var suggestions = await SuggestTags(typed, Tags, token);
@@ -44,7 +46,7 @@
                     ? typed
                     : null;
 
-            return _newTagCandidate is null ? suggestions : suggestions.Append(_newTagCandidate);
+            return _newTagCandidate is null ? suggestions : [.. suggestions, _newTagCandidate];
         }
         catch (Exception ex) when (ex is OperationCanceledException || ex is ApiException { IsUnauthorized: true })
         {
@@ -53,7 +55,7 @@
         }
     }
 
-    private async Task OnSelectedAsync(string? value)
+    private async Task OnSelectedAsync(string value)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
@@ -64,11 +66,10 @@
         await TagsChanged.InvokeAsync(next);
 
         // Reset so the input is empty and ready for the next tag.
-        _selected = null;
-        if (_autocomplete is not null)
+        if (_combobox is not null)
         {
-            await _autocomplete.ClearAsync();
-            await _autocomplete.FocusAsync();
+            await _combobox.ClearAsync();
+            await _combobox.FocusAsync();
         }
     }
 

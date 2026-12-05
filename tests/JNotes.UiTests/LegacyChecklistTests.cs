@@ -42,7 +42,7 @@ public sealed class LegacyChecklistTests(UiAppFixture app, ITestOutputHelper out
             await Expect(boxes.Nth(0)).ToBeDisabledAsync();
             await Expect(boxes.Nth(0)).Not.ToBeCheckedAsync();
             await Expect(boxes.Nth(1)).ToBeCheckedAsync();
-            await Expect(s.Page.Locator(".jn-meta .mud-chip")).ToHaveCountAsync(0);
+            await Expect(s.Page.Locator(".jn-details .jn-chip, .jn-props .jn-tag")).ToHaveCountAsync(0);
 
             await s.Page.GetByRole(AriaRole.Link, new() { Name = "Edit" }).ClickAsync();
             var body = s.Page.GetByLabel("Note body");

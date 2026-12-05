@@ -1,45 +1,36 @@
 @inject NavigationManager NavigationManager
 
 <div class="jn-nav">
+    <div class="jn-vault">
+        <img src="@Assets["img/jnotes-logo.png"]" alt="" />
+        <span>JNotes</span>
+        <span class="jn-grow"></span>
+        @* "New note": a plain link to the /notes/new draft (nothing is created until Save - NotePage holds an
+           in-memory draft). Signed-in only, because NavMenu also renders for anonymous NotFound/Error. *@
+        <AuthorizeView Context="auth">
+            <a class="jn-icon-btn jn-nav-new" href="/notes/new" aria-label="New note" title="New note"><SvgIcon Name="IconName.SquarePen" /></a>
+            <button type="button" class="jn-icon-btn" aria-label="Collapse all" title="Collapse all" @onclick="() => OnCollapseAll.InvokeAsync()">
+                <SvgIcon Name="IconName.ChevronsDownUp" />
+            </button>
+        </AuthorizeView>
+    </div>
+
     <AuthorizeView Context="auth">
-        <div class="jn-nav-search">
-            @* Clicking anywhere in the field starts a fresh search (see ClearSearch); the unmatched @onclick
-               lands on MudTextField's root element, so it also fires for clicks on the input itself. *@
-            <MudTextField T="string" Value="_searchText" ValueChanged="OnSearchChanged" Immediate="true"
-                          Placeholder="Search" aria-label="Search notes" Variant="Variant.Outlined" Margin="Margin.Dense"
-                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
-                          OnKeyDown="OnSearchKeyDown" @onclick="ClearSearch" />
-        </div>
-        @* "New Note": a plain link to the /notes/new draft (nothing is created until Save - NoteEditor holds an
-           in-memory draft). Sits OUTSIDE MudNavMenu so it can be styled as a filled primary button (nav-menu.css).
-           It stays in this shared AuthorizeView because NavMenu also renders for anonymous NotFound/Error. *@
-        <div class="jn-nav-new">
-            <MudButton Href="/notes/new" Variant="Variant.Filled" Color="Color.Primary" FullWidth="true"
-                       StartIcon="@Icons.Material.Filled.Add">New Note</MudButton>
-        </div>
+        @* Clicking the field starts a fresh search (see ClearSearch). *@
+        <label class="jn-search">
+            <SvgIcon Name="IconName.Search" />
+            <input placeholder="Search notes" aria-label="Search notes" @bind="_searchText" @bind:event="oninput"
+                   @onkeydown="OnSearchKeyDown" @onclick="ClearSearch" />
+        </label>
     </AuthorizeView>
 
-    <MudNavMenu Class="jn-nav-list" aria-label="Main navigation">
-        <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Outlined.StickyNote2">All Notes</MudNavLink>
-        <MudNavLink Href="/shared" Icon="@Icons.Material.Outlined.People">Shared with Me</MudNavLink>
-    </MudNavMenu>
+    <nav class="jn-tree" aria-label="Main navigation">
+        <TagTreeView Tree="Tree" Recent="RecentNotes" Expanded="Expanded" OnToggle="OnToggle" />
+    </nav>
 
-    @* Signed-in only: NavMenu also renders for NotFound/Error ([AllowAnonymous]). MainLayout never loads the
-       list for an anonymous user either; this is the markup half. *@
-    <AuthorizeView Context="auth">
-        <RecentNotes Notes="RecentNotes" />
-    </AuthorizeView>
-
-    @* Trash sits at the bottom of the sidebar: .jn-nav-trash { margin-top: auto } bottom-anchors it, and
-       below md the account section follows directly beneath it. *@
-    <MudNavMenu Class="jn-nav-trash" aria-label="Trash">
-        <MudDivider Class="my-2" />
-        <MudNavLink Href="/trash" Icon="@Icons.Material.Outlined.DeleteOutline">Trash</MudNavLink>
-    </MudNavMenu>
-
-    @* Must stay the last child of div.jn-nav, directly after the Trash menu (below md only - at md and up the
-       same widget lives in MainLayout's app bar and this copy is d-md-none). *@
-    <AccountMenu DisplayName="@DisplayName" Initials="@Initials" />
+    @* Must stay the last child of div.jn-nav (shown below 900px only - above that the same widget lives in the ribbon). *@
+    <AccountMenu InRibbon="false" DisplayName="@DisplayName" Initials="@Initials"
+                 ThemeIcon="ThemeIcon" ThemeTitle="@ThemeTitle" OnToggleTheme="OnToggleTheme" />
 </div>
 
 @code {
@@ -52,9 +43,28 @@
     [Parameter]
     public IReadOnlyList<NoteSummary>? RecentNotes { get; set; }
 
-    private string _searchText = "";
+    [Parameter]
+    public TagTreeResult? Tree { get; set; }
 
-    private void OnSearchChanged(string? value) => _searchText = value ?? "";
+    [Parameter, EditorRequired]
+    public HashSet<string> Expanded { get; set; } = [];
+
+    [Parameter]
+    public EventCallback<string> OnToggle { get; set; }
+
+    [Parameter]
+    public EventCallback OnCollapseAll { get; set; }
+
+    [Parameter]
+    public IconName ThemeIcon { get; set; }
+
+    [Parameter]
+    public string ThemeTitle { get; set; } = "";
+
+    [Parameter]
+    public EventCallback OnToggleTheme { get; set; }
+
+    private string _searchText = "";
 
     private void ClearSearch()
     {

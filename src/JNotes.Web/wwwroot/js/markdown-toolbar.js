@@ -71,3 +71,59 @@ export function toggleOrderedList(textarea) {
     // as 1, 2, 3, … without this code needing to track a running count.
     toggleLinePrefix(textarea, l => '1. ' + l, l => /^\d+\.\s/.test(l), l => l.replace(/^\d+\.\s/, ''));
 }
+
+// How far below the top of the textarea's text the line starting at `position` is, soft wraps included. A textarea can't
+// be asked, so a copy of the text is laid out in a hidden div with the same metrics and width.
+function textTop(textarea, position) {
+    const style = getComputedStyle(textarea);
+    const copy = document.createElement('div');
+    for (const property of ['fontFamily', 'fontSize', 'fontStyle', 'fontWeight', 'letterSpacing', 'lineHeight', 'overflowWrap',
+        'paddingLeft', 'paddingRight', 'paddingTop', 'tabSize', 'textIndent', 'textTransform', 'whiteSpace', 'wordBreak', 'wordSpacing']) {
+        copy.style[property] = style[property];
+    }
+
+    // clientWidth leaves out the textarea's own scrollbar, if it has one.
+    Object.assign(copy.style, { position: 'absolute', top: '0', left: '0', visibility: 'hidden', boxSizing: 'border-box', width: `${textarea.clientWidth}px` });
+    copy.textContent = textarea.value.slice(0, position);
+    const marker = copy.appendChild(document.createElement('span'));
+    marker.textContent = textarea.value.slice(position).split('\n', 1)[0] || '\u200b';
+    document.body.append(copy);
+    const top = marker.offsetTop;
+    copy.remove();
+    return top;
+}
+
+// Puts the caret at the start of a line (0-based) and brings it into view, a third of the way down, for the outline.
+export function revealLine(textarea, line) {
+    const value = textarea.value;
+    let start = 0;
+    for (let i = 0; i < line; i++) {
+        const next = value.indexOf('\n', start);
+        if (next === -1) {
+            break;
+        }
+
+        start = next + 1;
+    }
+
+    textarea.focus({ preventScroll: true });
+    textarea.setSelectionRange(start, start);
+
+    const top = textTop(textarea, start);
+
+    // Without field-sizing the textarea has a fixed height and scrolls inside itself; one that grows with its text can't.
+    textarea.scrollTop = Math.max(0, top - textarea.clientHeight / 3);
+
+    // Then whatever scrolls around it: the nearest scrolling ancestor (the page, in the shell), else the window.
+    const caret = textarea.getBoundingClientRect().top + textarea.clientTop + top - textarea.scrollTop;
+    let box = textarea.parentElement;
+    while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) {
+        box = box.parentElement;
+    }
+
+    if (box) {
+        box.scrollTop += caret - box.getBoundingClientRect().top - box.clientHeight / 3;
+    } else {
+        window.scrollBy(0, caret - window.innerHeight / 3);
+    }
+}

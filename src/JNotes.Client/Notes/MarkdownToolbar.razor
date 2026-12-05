@@ -2,33 +2,29 @@
 @inject IJSRuntime JSRuntime
 
 <div class="jn-toolbar">
-    <MudButtonGroup Size="Size.Small" Variant="Variant.Outlined" Color="Color.Default" aria-label="Markdown formatting">
-        <MudButton title="Bold" aria-label="Bold" OnClick="BoldAsync"><strong>B</strong></MudButton>
-        <MudButton title="Italic" aria-label="Italic" OnClick="ItalicAsync"><em>I</em></MudButton>
-        <MudButton title="Bulleted list" OnClick="BulletListAsync" StartIcon="@Icons.Material.Filled.FormatListBulleted">List</MudButton>
-        <MudButton title="Numbered list" OnClick="OrderedListAsync" StartIcon="@Icons.Material.Filled.FormatListNumbered">List</MudButton>
-        <MudButton title="Insert table" OnClick="TableAsync" StartIcon="@Icons.Material.Filled.TableChart">Table</MudButton>
-    </MudButtonGroup>
-    <MudButtonGroup Size="Size.Small" Variant="Variant.Outlined" Color="Color.Default" aria-label="Diagrams">
-        <MudButton title="Insert a left-to-right flow chart" aria-label="Insert a left-to-right flow chart"
-                   OnClick="FlowchartLeftToRightAsync">Flow →</MudButton>
-        <MudButton title="Insert a top-to-bottom flow chart" aria-label="Insert a top-to-bottom flow chart"
-                   OnClick="FlowchartTopToBottomAsync">Flow ↓</MudButton>
-    </MudButtonGroup>
-    @* MudFileUpload wraps the same InputFile the toolbar used before, so the picked file is still an
-       IBrowserFile, which TextNoteEditor streams to the /api image upload (a raw request body, no multipart).
-       It draws no UI of its own here: the button below just opens its picker. *@
-    <MudFileUpload T="IBrowserFile" Accept="image/png,image/jpeg,image/gif,image/webp"
-                   OnFilesChanged="OnImageChosenAsync" Disabled="ImageBusy">
-        <CustomContent Context="upload">
-            <MudButton Variant="Variant.Outlined" Color="Color.Default" Disabled="ImageBusy"
-                       StartIcon="@Icons.Material.Filled.Image"
-                       title="Insert an image (you can also paste one into the note)"
-                       OnClick="() => OpenPickerAsync(upload)">
-                @(ImageBusy ? "Uploading…" : "Image")
-            </MudButton>
-        </CustomContent>
-    </MudFileUpload>
+    <div class="jn-toolbar-group" role="group" aria-label="Markdown formatting">
+        <button type="button" class="jn-icon-btn" title="Bold" aria-label="Bold" @onclick="BoldAsync"><strong>B</strong></button>
+        <button type="button" class="jn-icon-btn" title="Italic" aria-label="Italic" @onclick="ItalicAsync"><em>I</em></button>
+        <button type="button" class="jn-icon-btn" title="Bulleted list" @onclick="BulletListAsync"><SvgIcon Name="IconName.List" />List</button>
+        <button type="button" class="jn-icon-btn" title="Numbered list" @onclick="OrderedListAsync"><SvgIcon Name="IconName.ListOrdered" />List</button>
+        <button type="button" class="jn-icon-btn" title="Insert table" @onclick="TableAsync"><SvgIcon Name="IconName.Table" />Table</button>
+    </div>
+    <div class="jn-toolbar-group" role="group" aria-label="Diagrams">
+        <button type="button" class="jn-icon-btn" title="Insert a left-to-right flow chart" aria-label="Insert a left-to-right flow chart"
+                @onclick="FlowchartLeftToRightAsync">Flow →</button>
+        <button type="button" class="jn-icon-btn" title="Insert a top-to-bottom flow chart" aria-label="Insert a top-to-bottom flow chart"
+                @onclick="FlowchartTopToBottomAsync">Flow ↓</button>
+    </div>
+    @* The picked file is an IBrowserFile, which TextNoteEditor streams to the /api image upload (a raw request body,
+       no multipart). The label is the visible button and opens the picker of the visually hidden input inside it, which
+       keeps the keyboard focus (no interop). Its @key is bumped after each pick, so choosing the same file again still
+       raises OnChange. *@
+    <label class="jn-btn jn-file-btn" title="Insert an image (you can also paste one into the note)">
+        <SvgIcon Name="IconName.Image" />
+        <span>@(ImageBusy ? "Uploading…" : "Image")</span>
+        <InputFile @key="_fileInputVersion" class="jn-visually-hidden" accept="image/png,image/jpeg,image/gif,image/webp"
+                   OnChange="OnImageChosenAsync" disabled="@ImageBusy" />
+    </label>
 </div>
 
 @code {
@@ -81,26 +77,14 @@
     [Parameter] public bool ImageBusy { get; set; }
 
     private IJSObjectReference? _module;
-    // Captured from CustomContent's context when the button is clicked (the picker only opens from
-    // there, so it's always set before OnFilesChanged fires). Not `@ref`: Rider misreads `@ref` on a
-    // component as an ElementReference and flags a false error, though the compiler is fine with it.
-    private MudFileUpload<IBrowserFile>? _upload;
-
-    private async Task OpenPickerAsync(MudFileUpload<IBrowserFile> upload)
-    {
-        _upload = upload;
-        await upload.OpenFilePickerAsync();
-    }
+    private int _fileInputVersion;
 
     private async Task OnImageChosenAsync(InputFileChangeEventArgs e)
     {
         await OnImageSelected.InvokeAsync(e.File);
 
-        // Reset the input once the upload is done, so choosing the same file again still raises OnFilesChanged.
-        if (_upload is not null)
-        {
-            await _upload.ClearAsync();
-        }
+        // A fresh input once the upload is done (the file is read from the old one until then).
+        _fileInputVersion++;
     }
 
     private async Task<IJSObjectReference> GetModuleAsync() =>

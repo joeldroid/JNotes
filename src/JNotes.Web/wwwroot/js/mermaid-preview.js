@@ -96,8 +96,8 @@ function observeTheme() {
         return;
     }
     themeObserved = true;
-    // The app is dark-only today (App.razor fixes data-theme="dark"), but the theme stays
-    // attribute-driven and observed so diagrams follow <html data-theme> if that ever changes.
+    // The theme is the user's choice (or the system's), applied to <html data-theme> by theme.js; observing the
+    // attribute re-renders diagrams already on the page when it changes.
     new MutationObserver(() => {
         if (currentTheme() === configuredTheme) {
             return;

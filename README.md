@@ -64,19 +64,21 @@ human before it is merged.
 
 ## Features
 
-- **Notes** — free-form markdown, edited with a live preview, with `mermaid` code blocks rendered as diagrams (toolbar buttons insert a starter flow chart), and images inserted with the **Image** button or by pasting one (PNG, JPEG, GIF or WebP, up to 10 MB).
+- **Notes** — free-form markdown, with `mermaid` code blocks rendered as diagrams (toolbar buttons insert a starter flow chart), and images inserted with the **Image** button or by pasting one (PNG, JPEG, GIF or WebP, up to 10 MB). Changes are saved automatically.
+- **Source and Reading** — each note opens for reading; switch to the markdown source and back with the button above it or **Ctrl/Cmd+E**. An outline of the headings, the note's details and who it's shared with sit beside it.
+- **Tag tree** — the sidebar shows your notes as folders by tag, and a `/` in a tag (`home/renovation`) nests one folder inside another.
 - **Task lists** — markdown task lists (`- [ ] item` / `- [x] item`) render as read-only checkboxes in previews and in the PDF export; edit the markdown to change them.
-- **PDF export (optional)** — an **Export PDF** button on a note opens it as a light-themed A4 PDF (images and diagrams included), rendered by a [Gotenberg](https://gotenberg.dev) container. Off unless `GOTENBERG_URL` is set.
+- **PDF export (optional)** — an **Export PDF** item in a note's **More actions** menu opens it as a light-themed A4 PDF (images and diagrams included), rendered by a [Gotenberg](https://gotenberg.dev) container. Off unless `GOTENBERG_URL` is set.
 - **Auto-tagging (optional)** — when `OLLAMA_URL` points at an [Ollama](https://ollama.com) server, a background task tags notes that have no tags using a local model (Microsoft's `phi4` by default). It never changes tags you've written.
-- **Note sharing (Read/Edit)** — share a single note with any other user, as view-only or editable (body only); shared notes appear in **All Notes**, in search and on a **Shared with Me** page. See [Sharing notes](docs/sharing.md).
+- **Note sharing (Read/Edit)** — share a single note with any other user, as view-only or editable (body only); shared notes appear in **All notes**, in search and on a **Shared with me** page. See [Sharing notes](docs/sharing.md).
 - **Multi-user with real accounts** — admin-created users, each with their own notes and settings;
   sign in with a password, OIDC, or both.
 - **Portable storage** — every note is `notes/<user-id>/<id>.md` with a small YAML front matter
   header (title, tags, timestamps) followed by the markdown body.
-- **Recent notes and Trash** — the sidebar lists your ten most recently updated notes, with **Trash** pinned to the bottom; deleting a note moves it to Trash until you delete it permanently.
-- **Responsive UI** — [MudBlazor](https://mudblazor.com) (Material design) with a dark theme, usable on both desktop and mobile.
+- **Recent notes and Trash** — a **Recent** folder in the sidebar lists your ten most recently updated notes; deleting a note moves it to **Trash** until you delete it permanently.
+- **Responsive UI** — a hand-built Obsidian-style interface (no UI framework) with dark and light themes (or follow your system's setting), usable on both desktop and mobile.
 - **Self-healing index** — the note index is reconciled against the notes folder at startup and
-  on demand (Administration → Rescan Now), so edits made directly to the files (outside the app, or
+  on demand (Administration → Rescan now), so edits made directly to the files (outside the app, or
   while the container was stopped) are picked up automatically.
 
 ## Quick start

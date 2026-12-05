@@ -33,4 +33,12 @@ public sealed class HttpAccountService(JNotesApiClient api) : IAccountService
             new ChangePasswordRequest(currentPassword, newPassword),
             JNotesJsonContext.Default.ChangePasswordRequest,
             cancellationToken: cancellationToken);
+
+    public Task SetMyThemeAsync(ThemePreference theme, CancellationToken cancellationToken = default) =>
+        api.SendJsonAsync(
+            HttpMethod.Put,
+            ApiRoutes.AccountTheme,
+            new SetThemeRequest(theme),
+            JNotesJsonContext.Default.SetThemeRequest,
+            cancellationToken: cancellationToken);
 }

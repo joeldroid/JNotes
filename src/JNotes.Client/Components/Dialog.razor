@@ -1,0 +1,110 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JSRuntime
+
+@* A native <dialog> shown as a modal (ui.js): the page behind it is inert, Esc and a backdrop click close it, and focus
+   returns to whatever had it before. The content exists only while Open, so it starts fresh each time and a closed dialog
+   leaves no hidden text or fields in the page. Dual-mode: Administration uses it inside the Server circuit, so every
+   interop call guards against a lost circuit. *@
+<dialog @ref="_element" class="jn-dialog @Class" style="width: @Width" aria-labelledby="@_titleId">
+    @if (Open)
+    {
+        <div class="jn-dialog-content">
+            <h2 id="@_titleId" class="jn-dialog-title">
+                @if (TitleContent is not null)
+                {
+                    @TitleContent
+                }
+                else
+                {
+                    @Title
+                }
+            </h2>
+            @ChildContent
+            <div class="jn-dialog-actions">@Actions</div>
+        </div>
+    }
+</dialog>
+
+@code {
+    [Parameter] public bool Open { get; set; }
+
+    /// <summary>Raised with <c>false</c> when the dialog closes itself (Esc, backdrop click).</summary>
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+
+    [Parameter] public string? Title { get; set; }
+
+    /// <summary>Used instead of <see cref="Title"/> when set.</summary>
+    [Parameter] public RenderFragment? TitleContent { get; set; }
+
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+
+    [Parameter] public RenderFragment? Actions { get; set; }
+
+    [Parameter] public string? Class { get; set; }
+
+    [Parameter] public string Width { get; set; } = "min(32rem, 92vw)";
+
+    /// <summary>Raised after every native close, with the dialog's return value.</summary>
+    public event Action<string>? Closed;
+
+    private readonly string _titleId = "jn-dialog-title-" + Guid.NewGuid().ToString("N");
+    private ElementReference _element;
+    private DotNetObjectReference<Dialog>? _selfReference;
+    private bool _shown;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Open == _shown)
+        {
+            return;
+        }
+
+        _shown = Open;
+        try
+        {
+            if (Open)
+            {
+                _selfReference ??= DotNetObjectReference.Create(this);
+                await JSRuntime.InvokeVoidAsync("jnotesUi.showDialog", _element, _selfReference);
+            }
+            else
+            {
+                await JSRuntime.InvokeVoidAsync("jnotesUi.closeDialog", _element);
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnNativeClose(string returnValue)
+    {
+        _shown = false;
+        if (Open)
+        {
+            await OpenChanged.InvokeAsync(false);
+        }
+
+        Closed?.Invoke(returnValue);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_selfReference is null)
+        {
+            return;
+        }
+
+        try
+        {
+            // Detaches the close listener before the reference below goes away.
+            await JSRuntime.InvokeVoidAsync("jnotesUi.detachDialog", _element);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+
+        _selfReference.Dispose();
+    }
+}
