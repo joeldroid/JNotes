@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Source of the PNG and ICO icons, which are exported from this by hand (no build step).
+       apple-touch-icon.png uses square corners (no rx on the tile). favicon-16x16.png and the 16px
+       entry in favicon.ico are redrawn on a 16px grid with two rings, to stay sharp. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8f76f0"/>
+      <stop offset="1" stop-color="#5a3fc4"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#tile)"/>
+  <!-- page -->
+  <rect x="112" y="104" width="288" height="332" rx="36" fill="#fff"/>
+  <!-- binding rings -->
+  <g fill="#3b2a8c">
+    <rect x="160" y="70" width="32" height="76" rx="16"/>
+    <rect x="240" y="70" width="32" height="76" rx="16"/>
+    <rect x="320" y="70" width="32" height="76" rx="16"/>
+  </g>
+  <!-- text lines -->
+  <g fill="#6d55d9">
+    <rect x="160" y="204" width="192" height="30" rx="15"/>
+    <rect x="160" y="270" width="192" height="30" rx="15"/>
+    <rect x="160" y="336" width="120" height="30" rx="15"/>
+  </g>
+</svg>
