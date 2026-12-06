@@ -135,6 +135,9 @@
     // The workspace: the sidebar flags, _expanded and the note tabs, remembered per user in this browser (workspace.js).
     private Guid? _userId;
     private bool _workspaceReady;
+    // False when storage couldn't be asked (failed or timed-out interop call): the defaults on screen are then a guess, not
+    // what is stored, so nothing is written back over it this page load. "Nothing stored" or unreadable data still counts as loaded.
+    private bool _workspaceLoaded;
     // What storage holds, as far as this layout knows: only a change is written.
     private string? _lastSavedWorkspace;
     private readonly NoteTabs _tabs = new();
@@ -232,15 +235,19 @@
         try
         {
             string? json = null;
+            var asked = false;
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
             try
             {
                 json = await JS.InvokeAsync<string?>("jnotesWorkspace.load", cts.Token, _userId.ToString());
+                asked = true;
             }
             catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException or InvalidOperationException)
             {
-                // Nothing that can be read.
+                // Storage couldn't be asked: open the default layout, but leave what is stored alone.
             }
+
+            _workspaceLoaded = asked;
 
             var snapshot = WorkspaceStorage.Parse(json);
             _leftCollapsed = snapshot.LeftCollapsed;
@@ -267,7 +274,7 @@
     // Fire and forget, and only when something changed.
     private void PersistWorkspace()
     {
-        if (_userId is null)
+        if (_userId is null || !_workspaceLoaded)
         {
             return;
         }
@@ -333,7 +340,7 @@
         {
             await JS.InvokeVoidAsync("jnotesUi.focusHeading");
         }
-        catch (Exception ex) when (ex is JSDisconnectedException or JSException)
+        catch (Exception ex) when (ex is JSDisconnectedException or JSException or OperationCanceledException)
         {
             // No script, no circuit: the focus stays where it is.
         }
@@ -392,7 +399,7 @@
                 await JS.InvokeVoidAsync("jnotesWorkspace.revealNewTab");
             }
         }
-        catch (Exception ex) when (ex is JSDisconnectedException or JSException)
+        catch (Exception ex) when (ex is JSDisconnectedException or JSException or OperationCanceledException)
         {
             // No script, no circuit: tabs still work through plain navigation.
         }
@@ -640,7 +647,7 @@
             {
                 await JS.InvokeVoidAsync("jnotesWorkspace.unwatch", _workspaceWatchKey);
             }
-            catch (Exception ex) when (ex is JSDisconnectedException or JSException)
+            catch (Exception ex) when (ex is JSDisconnectedException or JSException or OperationCanceledException)
             {
             }
         }
@@ -651,7 +658,7 @@
             {
                 await JS.InvokeVoidAsync("jnotesTheme.unwatch", _themeWatchKey);
             }
-            catch (JSDisconnectedException)
+            catch (Exception ex) when (ex is JSDisconnectedException or JSException or OperationCanceledException)
             {
             }
 

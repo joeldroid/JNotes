@@ -284,6 +284,50 @@ public sealed class WorkspaceTests(UiAppFixture app, ITestOutputHelper output)
     }
 
     [UiFact]
+    public async Task A_workspace_that_could_not_be_read_is_not_overwritten()
+    {
+        var titleA = Ui.Unique("Kept");
+        var titleB = Ui.Unique("Also kept");
+        var tag = "t-" + Ui.Token();
+        var idA = await app.SeedNoteAsync(app.Admin, titleA, "body of A", tag);
+        await app.SeedNoteAsync(app.Admin, titleB, "body of B", tag);
+
+        await using var s = await UiSession.StartAsync(app, app.Admin, output, viewport: Wide);
+        await UiSession.RunAsync(async () =>
+        {
+            await s.GotoInteractiveAsync($"/notes/{idA}");
+            await Ui.Sidebar(s.Page).Locator("button[aria-expanded]").Filter(new() { HasText = tag }).ClickAsync();
+            await CtrlClickAsync(Ui.Sidebar(s.Page).GetByRole(AriaRole.Link, new() { Name = titleB, Exact = true }));
+            await Expect(Ui.Tabs(s.Page).Locator(".jn-tab-label")).ToHaveTextAsync([titleA, titleB]);
+            await ToggleAsync(s.Page, "Toggle right sidebar");
+            await Expect(s.Page.Locator(".jn-right")).ToBeHiddenAsync();
+            var stored = await StoredAsync(s.Page, app.Admin);
+            Assert.NotNull(stored);
+
+            // Asking storage fails (as a slow round trip on /settings would): the layout opens with its defaults ...
+            await s.Page.AddInitScriptAsync(
+                """
+                let real;
+                Object.defineProperty(window, 'jnotesWorkspace', {
+                    configurable: true,
+                    get() { return real; },
+                    set(value) { real = value && { ...value, load() { throw new Error('storage unavailable'); } }; }
+                });
+                """);
+            await s.GotoInteractiveAsync($"/notes/{idA}");
+            await Expect(Ui.Tabs(s.Page).Locator(".jn-tab-label")).ToHaveTextAsync([titleA]); // only the URL's own tab
+            await Expect(s.Page.Locator(".jn-right")).ToBeVisibleAsync();
+
+            // ... and what the user does next doesn't replace what was stored.
+            await ToggleAsync(s.Page, "Toggle left sidebar");
+            await Expect(s.Page.Locator(".jn-sidebar")).ToBeHiddenAsync();
+            await ToggleAsync(s.Page, "Toggle left sidebar");
+            await Expect(s.Page.Locator(".jn-sidebar")).ToBeVisibleAsync();
+            Assert.Equal(stored, await StoredAsync(s.Page, app.Admin));
+        }, s);
+    }
+
+    [UiFact]
     public async Task Administration_shows_the_same_tabs()
     {
         var title = Ui.Unique("Across");
