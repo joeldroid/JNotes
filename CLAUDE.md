@@ -388,7 +388,8 @@ would, so every access check is unchanged and **the client is untrusted**.
   bar through the `SectionOutlet`s named in `Layout/ShellSections.cs` (`Crumb`, `ViewActions`, `RightSidebar`, `Status`)
   with `SectionContent`; the content stays the page's, so its handlers run there and it goes when the page does. **The right
   column exists only while the page provides `div.jn-right-panels`** (a `:has()` rule in `shell.css`, which also hides the
-  "Toggle right sidebar" button elsewhere). The ribbon's and header's toggles collapse the sidebars (not persisted). Below
+  "Toggle right sidebar" button elsewhere). The ribbon's and header's toggles collapse the sidebars (part of the
+  remembered workspace, see "Tabs and workspace"). Below
   900px the ribbon is hidden, the view header gains an "Open sidebar" button and both sidebars are overlays with a scrim
   (so the menu, and its search box state, exists once); the scrim, Escape, any navigation or picking an outline entry closes them — plain flags, with
   no viewport detection. Escape is a delegated listener in `ui.js` that clicks the scrim while an overlay is open; the
@@ -419,7 +420,7 @@ would, so every access check is unchanged and **the client is untrusted**.
   tag go under "Untagged"; folders sort by label, notes by title with untitled ones last. **Shared-with-me notes are
   included under the owner's tags**, marked with a "shared" icon. A folder's `Key` (the upper-cased path) survives a change
   of label. `MainLayout` owns the data (one unbounded `ListAsync(new NoteSearchQuery())`, no bodies) and the set of open
-  folders (all closed at first, not persisted across reloads; "Collapse all" clears it); only an open folder renders its
+  folders (all closed at first, remembered with the workspace; "Collapse all" clears it); only an open folder renders its
   content. The tree is plain buttons, links and `aria-expanded`, not `role="tree"`, which would promise arrow-key
   navigation. **Refresh:** at layout start; when a page asks through the cascading `NoteTreeRefresher` (a value, not a DI
   service, so the layout's dual-mode dependencies don't change) after a create, trash, leave, share change or a saved
@@ -434,6 +435,47 @@ would, so every access check is unchanged and **the client is untrusted**.
   **No active-route indication on New note, deliberately:** it doesn't reflect an open `/notes/new`
   draft (the page itself makes that obvious), so `NavMenu` needs no `LocationChanged` subscription
   (`MainLayout` owns the one that refreshes Recent).
+- **Tabs and workspace.** Open notes have tabs above the view header (`NoteTabStrip`, which injects nothing; hidden below
+  900px), and each user's workspace (both sidebar flags, open folders, tabs with each tab's mode) is remembered in this
+  browser's `localStorage` under `jnotes.workspace.v1.{userId}`; there is nothing server-side. The rules are pure and
+  unit-tested in `JNotes.Client/Layout/`: `NoteTabs`, `NoteRoute`, and `WorkspaceStorage` (versioned JSON with its own
+  source-generated context, not `JNotesJsonContext`; unreadable data is the default layout, oversized data is clamped).
+  - **One tab per note**, at most one draft ("New note"), at most 20. **A new tab always goes at the right end and no tab
+    ever moves** (replacing the note in a tab is not a new tab), so the leftmost tab that isn't active, the draft or the
+    one behind it is also the one opened longest ago, before and after a reload; don't insert or reorder tabs without
+    revisiting that. **A new tab that doesn't fit closes those leftmost tabs** (`NoteTabs.Evict`): "fits" is the tabs at
+    their CSS `min-width` (120px, read from the DOM by `tabCapacity` in `workspace.js`, not repeated in code) in the strip
+    as it is when the tab is created: 5 at 1280px on a note page, 8 on a list page; the 20 limit stays as the upper bound.
+    Only *creating* a tab closes any: a background Ctrl/middle-click sends the capacity measured at the click with
+    `OpenNoteInNewTab`; the draft or an appended note uses the one `workspace.js` captured at the last link click
+    (`navigationCapacity`, read by `MainLayout.FitNewTabAsync` → `NoteTabs.FitNewTab`), because after the render the note
+    page's right sidebar has already narrowed the strip (so New note from a list closes nothing for the sidebar, and the
+    draft is scrolled into view when it arrives). A narrower strip, a reload, replacing or
+    activating never closes a tab, and the first load and `/settings`' circuit close nothing for room. An unknown capacity
+    (strip hidden below 900px, no strip, JS failing) means only the 20 limit; if only protected tabs are left the strip
+    overflows. After a background open the new tab is scrolled into view (`revealNewTab`). **The URL is the source of truth** (`NoteTabs.NavigatedTo`, on the first load and
+    every `LocationChanged`): an open note is activated, any other note replaces the active tab (which is how Save turns the
+    draft into the note), a non-note page only *remembers* the active tab, and the draft exists only while on `/notes/new`
+    and is never stored. Each tab keeps its mode from the URL. Switching tabs is an ordinary navigation: scroll, caret and
+    undo are not preserved.
+  - **Closing** the shown tab navigates to the neighbour (right, else left) or `/`; the shown *draft* only navigates, so the
+    "Discard this new note?" lock decides (its own Discard button goes to `/`). Move to Trash and Leave close their own tab.
+  - **Pages talk to the layout through `OpenNoteTabs`** (a cascading value, like `NoteTreeRefresher`): title reports (which
+    re-render only the strip), "missing", and close. **No titles are stored.** The first tree load after a restore drops tabs
+    whose note isn't listed (except the shown one); later ones only mark them "No longer available".
+  - **`wwwroot/js/workspace.js`** (classic script, both interactive modes) does the storage (every access in try/catch,
+    nothing logged), keeps the active tab scrolled into view (again whenever the strip resizes), and turns
+    **Ctrl/Cmd+click and middle-click** on an in-app note link into a background tab (`[JSInvokable]
+    MainLayout.OpenNoteInNewTab`) and a middle-click on a tab into its close button; only above 900px. Shift+click, the
+    context menu and modified clicks on a tab stay the browser's. **Sign out clears the key** (a delegated `submit` listener
+    on the `/logout` form); a lost session keeps it. Two browser tabs share the key, last write wins (and one still open at
+    sign-out can write it again).
+  - **No flash:** `MainLayout` renders nothing until the workspace has loaded (`_workspaceReady`: auth state, then
+    `jnotesWorkspace.load` with a 3 s timeout; anonymous visitors are ready at once), so `.jn-shell` now means "interactive
+    *and* workspace loaded". The router's `FocusOnNavigate` has then already run on a full load, so after the first render
+    with the shell the layout focuses the page's `h1` itself (`jnotesUi.focusHeading`), once; as before, only a heading the
+    page renders at once (a note's waits for the note and isn't focused). `NoteTabStrip` and every JS call here
+    are dual-mode: they work on `/settings`, where no tab is selected and clicking one force-loads the note.
 - **Recent notes** (up to 10) are a folder of their own above the tags, closed until opened. `MainLayout` loads
   `INoteService.ListAsync(new NoteSearchQuery(Limit: 10))` (an HTTP `GET /api/notes?limit=10` in the browser) — scope All (own + shared with me), index
   `UpdatedAt` order (a body-only `ContentOnly` save bumps the row's `UpdatedAt`, so an edited note rises on the
@@ -588,7 +630,8 @@ last-writer-wins (there's no cross-tab locking).
 
 **`NotePage` autosave:** two independent debounces (`AutosaveDebouncer`,
 `JNotes.Client/Notes/`) for content and metadata, but the actual save is serialized through one
-`SemaphoreSlim(1, 1)` per open page since both write the same file. `TrashAsync` and `LeaveAsync` cancel pending
+`SemaphoreSlim(1, 1)` per open page since both write the same file. A finished save marks the page clean only if
+nothing was typed while it was in flight (`_editVersion`), so leaving the note (a tab switch) still flushes it. `TrashAsync` and `LeaveAsync` cancel pending
 debounces and take the same gate. `DisposeAsync` does one best-effort `Metadata`-scope flush of
 anything unsaved (navigating away right after typing) so file and index catch up together — in-app navigation keeps the WASM
 runtime alive, so that flush completes. **Closing or reloading the tab is different: there is no circuit teardown to
@@ -899,7 +942,8 @@ CSRF token from `/api/session`. Covers auth and antiforgery (401 with no `Locati
 role → 401 on the next call), the notes, trash, sharing (the permission matrix over HTTP), image and account endpoints, the
 client's `Http*` services over the TestServer `HttpClient` (typed exceptions, 401 → handler, antiforgery retry, no retry after an identity switch),
 an enumeration of every `/api` route from the endpoint data source (authorization metadata, anonymous 401, antiforgery on every non-GET, no admin routes),
-`ApiErrorMapper`, `LoginUrl`, and `ArchitectureTests` (Client/Contracts/Markdown reference no Core, EF Core, Npgsql or YamlDotNet;
+`ApiErrorMapper`, `LoginUrl`, the Client's pure tab and workspace rules (`NoteRouteTests`, `NoteTabsTests`,
+`WorkspaceStorageTests`), and `ArchitectureTests` (Client/Contracts/Markdown reference no Core, EF Core, Npgsql or YamlDotNet;
 neither Client nor Web references MudBlazor).
 Core's own `JsonContractTests` round-trips the DTOs through `JNotesJsonContext`.
 
@@ -950,7 +994,10 @@ class). The first opt-in run downloads Chromium (~150 MB, to `~/Library/Caches/m
   only), trash/restore/purge, a legacy `type: checklist` file, PDF export as an HTTP response, the sidebar overlay on a
   narrow viewport, keyboard and focus behaviour of the dialog, account menu and tag combobox plus an Administration dialog in
   the circuit (`ShellTests`), the render-mode boundary (Administration ↔ the notes UI, a Member refused `/settings`) and My account / Change
-  Password end to end (`AccountTests`, on a throwaway `carol<token>` user so the shared accounts keep their passwords) and a failing
+  Password end to end (`AccountTests`, on a throwaway `carol<token>` user so the shared accounts keep their passwords), the note tabs
+  (`NoteTabsTests`: plain and modified clicks, closing, typing kept across a switch and during an in-flight autosave, mode
+  per tab, the draft tab, trash and leave, rename, narrow screens), the remembered workspace (`WorkspaceTests`: reload, no
+  flash, stale and missing tabs, per user, sign out, corrupt or failing storage, `/settings`) and a failing
   session load on boot (`BootFailureTests`: Retry message, then Retry loads the app). **Does not cover** (still checked manually): clipboard image paste, how the PDF looks or what is
   in it (including mermaid in the PDF), legibility in either theme, OIDC, auto-tagging, the tab-close prompt, first-load size, typing latency on a very large note.
 
@@ -989,7 +1036,7 @@ Plain hand-authored CSS directly under `wwwroot/css/` — no Sass, no build step
 app-specific custom properties (`:root { --note-view-max-width: var(--measure); ... }`); `tokens.css`, `base.css` and `controls.css` are
 the design tokens, element defaults and shared controls (see "UI is our own components"); `blazor-template.css` has the
 validation and error-boundary styles and hides `#blazor-error-ui` (for `AuthLayout` that is its only rule); `shell.css` is the
-ribbon, sidebars, tag tree, view header, status bar and account widget; `note-editor.css`, `note-list.css`,
+ribbon, sidebars, tag tree, view header, status bar and account widget; `tabs.css` the note tab strip; `note-editor.css`, `note-list.css`,
 `note-view.css`, `note-share.css`, `shell.css` and `settings.css` use native nesting (`&`); `markdown-preview.css` styles the class-less HTML Markdig emits (16px text with a
 700px measure) and `mermaid.css` its diagrams; `auth.css` is the static-SSR login/setup look; `autofill.css` keeps autofilled
 fields in the theme's colours; `boot.css` is the "Loading JNotes…" placeholder `App.razor` shows until `.jn-shell` exists (prerender is off).

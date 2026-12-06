@@ -1,0 +1,98 @@
+/* The open notes' tabs (NoteTabStrip), above the view header; hidden below 900px (jn-desktop-only). One row, which
+   scrolls sideways once the tabs reach their narrowest. */
+.jn-tabs {
+    flex: none;
+    height: var(--tabs-h);
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-side);
+    scrollbar-width: thin;
+}
+
+.jn-tab-list {
+    display: flex;
+    height: 100%;
+}
+
+.jn-tab {
+    display: flex;
+    flex: 0 1 200px;
+    align-items: center;
+    min-width: 120px;
+    padding-right: 4px;
+    border-right: 1px solid var(--border);
+    color: var(--muted);
+
+    &:hover {
+        color: var(--text);
+    }
+
+    &.jn-tab-selected {
+        background: var(--bg);
+        color: var(--text);
+    }
+
+    /* The tab a plain click will replace, while a page that isn't a note is shown. */
+    &.jn-tab-remembered {
+        box-shadow: inset 0 2px 0 var(--faint);
+    }
+
+    &.jn-tab-missing .jn-tab-label {
+        color: var(--faint);
+        text-decoration: line-through;
+    }
+}
+
+.jn-tab-link {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    height: 100%;
+    padding: 0 4px 0 10px;
+    color: inherit;
+    text-decoration: none;
+
+    &:focus-visible {
+        outline: 2px solid var(--link);
+        outline-offset: -2px;
+    }
+}
+
+.jn-tab-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.jn-tab-close {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-s);
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+
+    &:hover {
+        background: var(--hover);
+        color: var(--text);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--link);
+        outline-offset: -2px;
+    }
+
+    & .jn-svg {
+        width: 13px;
+        height: 13px;
+    }
+}

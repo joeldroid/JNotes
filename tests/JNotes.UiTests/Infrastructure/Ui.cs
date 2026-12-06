@@ -67,6 +67,13 @@ public static partial class Ui
     /// <summary>The left sidebar. The ribbon has links with the same names, so a sidebar link is looked up in here.</summary>
     public static ILocator Sidebar(IPage page) => page.Locator(".jn-sidebar");
 
+    /// <summary>The note tab strip above the view header.</summary>
+    public static ILocator Tabs(IPage page) => page.Locator(".jn-tabs");
+
+    /// <summary>A tab's link, by its label.</summary>
+    public static ILocator Tab(IPage page, string name) =>
+        Tabs(page).GetByRole(AriaRole.Link, new() { Name = name, Exact = true });
+
     /// <summary>The sidebar's New note button (a link to <c>/notes/new</c>).</summary>
     public static ILocator NewNoteButton(IPage page) =>
         page.Locator(".jn-sidebar").GetByRole(AriaRole.Link, new() { Name = "New note", Exact = true });

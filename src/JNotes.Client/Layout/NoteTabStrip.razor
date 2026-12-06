@@ -1,0 +1,36 @@
+@* The open notes' tabs, above the view header (900px and up). Injects nothing: MainLayout owns the NoteTabs. Plain links
+   and buttons rather than role="tab", which would promise arrow-key navigation (as with the tag tree). A middle-click on
+   a tab clicks its close button, through workspace.js. *@
+<nav class="jn-tabs jn-desktop-only" aria-label="Open notes">
+    <div role="list" class="jn-tab-list">
+        @foreach (var view in Tabs.Views())
+        {
+            <div role="listitem" @key="view.Key" class="@TabClass(view)">
+                <a class="jn-tab-link" href="@view.Href" title="@(view.Missing ? "No longer available" : view.Label)"
+                   aria-current="@(view.Selected ? "page" : null)">
+                    <SvgIcon Name="IconName.FileText" />
+                    <span class="jn-tab-label">@view.Label</span>
+                </a>
+                <button type="button" class="jn-tab-close" aria-label="Close @view.Label" title="Close" @onclick="() => OnClose.InvokeAsync(view.Key)">
+                    <SvgIcon Name="IconName.X" />
+                </button>
+            </div>
+        }
+    </div>
+</nav>
+
+@code {
+    [Parameter, EditorRequired] public NoteTabs Tabs { get; set; } = default!;
+
+    /// <summary>A tab's key.</summary>
+    [Parameter] public EventCallback<string> OnClose { get; set; }
+
+    /// <summary>Re-renders the strip alone, so a title being typed doesn't re-render the whole layout.</summary>
+    public void Refresh() => StateHasChanged();
+
+    private static string TabClass(NoteTabView view) =>
+        "jn-tab"
+        + (view.Selected ? " jn-tab-selected" : "")
+        + (view.Remembered ? " jn-tab-remembered" : "")
+        + (view.Missing ? " jn-tab-missing" : "");
+}

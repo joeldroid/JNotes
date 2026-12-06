@@ -12,12 +12,12 @@ screen, theme and accent and is not part of the product). This file records the 
 | Right sidebar | In scope: outline, details, sharing. |
 | Left sidebar | Tag tree. Tags act as folders; `a/b` nests. Plus All notes, Shared with me, Untagged, Trash. No storage change. |
 | Themes | Dark and light, defaulting to the system setting, with a per-user choice. |
-| Out of scope | Tabs, quick switcher / command palette, wikilinks and backlinks, graph, real folders. |
+| Out of scope | Quick switcher / command palette, wikilinks and backlinks, graph, real folders. (Tabs came later: [`3-note-tabs-and-workspace.md`](3-note-tabs-and-workspace.md).) |
 | Accent | Violet (`#6d55d9`). |
 | Shared notes in the tag tree | Included, under the owner's tags, with a "shared" icon. |
 | Breadcrumb | Plain text until the notes-by-tag page exists (see [`follow-ups.md`](follow-ups.md)). |
 | Administration user list | Stays a styled table. |
-| Sidebar and folder state across reloads | Not in this round (see [`follow-ups.md`](follow-ups.md)). |
+| Sidebar and folder state across reloads | Done in [`3-note-tabs-and-workspace.md`](3-note-tabs-and-workspace.md). |
 
 ## Principles
 

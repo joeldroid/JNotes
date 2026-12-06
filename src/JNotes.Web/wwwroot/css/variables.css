@@ -3,6 +3,9 @@
     /* The note page's column. */
     --note-view-max-width: var(--measure);
 
+    /* The note tab strip's height. */
+    --tabs-h: 34px;
+
     --error-boundary-bg: #b32121;
     --error-boundary-fg: #ffffff;
 }
