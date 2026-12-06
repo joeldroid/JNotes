@@ -84,31 +84,40 @@ human before it is merged.
 
 ## Quick start
 
-With Docker, using the [sample `docker-compose.yml`](docker-compose.yml) (starts JNotes and PostgreSQL):
+With Docker, using the prebuilt image and the minimal [`docker-compose.example.yml`](docker-compose.example.yml) (starts JNotes and PostgreSQL):
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/joeldroid/JNotes/main/docker-compose.example.yml
+curl -fsSLO https://raw.githubusercontent.com/joeldroid/JNotes/main/.env.example
+mv docker-compose.example.yml docker-compose.yml
+cp .env.example .env
+```
+
+Edit `.env` and set `POSTGRES_PASSWORD` (compose refuses to start while it is empty; `openssl rand -hex 16` makes a good one). Set `TZ` if you want timestamps in your own time zone, and uncomment the PDF export and/or auto-tagging lines if you want those optional features (see [PDF export](docs/pdf-export.md) and [Auto-tagging](docs/auto-tagging.md)). Then start it:
 
 ```bash
 mkdir -p ./data && sudo chown -R 1654:1654 ./data   # Linux hosts: the container runs as UID 1654
-docker compose up --build
+docker compose up -d
 ```
 
-JNotes is then at `http://localhost:8080`.
+JNotes is then at `http://localhost:8080`, and the first visit asks you to create the admin account.
 
 > The `chown` step is needed on Linux, where Docker otherwise creates `./data` owned by root and the app fails with `Access to the path '/data/keys' is denied`. Docker Desktop on macOS/Windows doesn't need it. See [Running with Docker](docs/docker.md) for details.
 
-The compose file builds the image from source. To use a prebuilt image instead, pull it from either registry (`linux/amd64`, tagged `latest`, a build version, or a release version):
+The image is published to both registries (`linux/amd64`, tagged `latest`, a build version, or a release version):
 
 | Registry | Image |
 | --- | --- |
 | [Docker Hub](https://hub.docker.com/r/joeldroid/jnotes) | `joeldroid/jnotes` |
 | [GitHub Container Registry](https://github.com/joeldroid/JNotes/pkgs/container/jnotes) | `ghcr.io/joeldroid/jnotes` |
 
-```bash
-docker pull joeldroid/jnotes
-# or
-docker pull ghcr.io/joeldroid/jnotes
-```
+The example file uses Docker Hub; to use the GitHub Container Registry instead, change `image:` to `ghcr.io/joeldroid/jnotes:latest`.
 
-In the sample compose file, replace `build: .` on the `jnotes` service with `image: joeldroid/jnotes:latest` (or `image: ghcr.io/joeldroid/jnotes:latest`) and run `docker compose up`.
+To build the image from source instead, use the project's own [`docker-compose.yml`](docker-compose.yml), which also has the optional OIDC settings:
+
+```bash
+docker compose up --build
+```
 
 Without Docker you need the [.NET 11 SDK](https://dotnet.microsoft.com/download) and a PostgreSQL database:
 

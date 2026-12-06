@@ -1,10 +1,24 @@
 # Running with Docker
 
+The quickest way to run JNotes is the prebuilt image (`joeldroid/jnotes` on Docker Hub, `ghcr.io/joeldroid/jnotes` on the
+GitHub Container Registry) with the minimal [`docker-compose.example.yml`](../docker-compose.example.yml), which starts JNotes
+and PostgreSQL. It needs two files side by side, the compose file and a `.env`:
+
+1. Save `docker-compose.example.yml` as `docker-compose.yml` and [`.env.example`](../.env.example) as `.env`.
+2. Edit `.env` and set `POSTGRES_PASSWORD`. Compose refuses to start while it is empty; `openssl rand -hex 16` makes a good
+   one. Set `TZ` too if you don't want UTC.
+3. Optionally enable PDF export and/or auto-tagging by uncommenting their lines in `.env` (see
+   [Optional services](#optional-services)).
+4. Start it: `docker compose up -d`.
+
+To build the image from source instead, run the project's own [`docker-compose.yml`](../docker-compose.yml) from a checkout:
+
 ```bash
 docker compose up --build
 ```
 
-Prebuilt images are also available from Docker Hub (`docker pull joeldroid/jnotes`) and the GitHub Container Registry (`docker pull ghcr.io/joeldroid/jnotes`); see the [README quick start](../README.md#quick-start) for using one in the compose file.
+That file also carries the OIDC settings, which the example leaves out. The optional PDF export and auto-tagging services are
+in both files; see [Optional services](#optional-services) below. The README's [quick start](../README.md#quick-start) has the full steps.
 
 The app listens on `http://localhost:8080`. Notes and the Data Protection keys are bind-mounted to
 `./data` on the host (`./data/notes/<user-id>/*.md`, `./data/keys`) — edit note files there
@@ -34,6 +48,8 @@ Each should answer `200` with `content-encoding: br` (gzip if the client doesn't
 `.wasm` files referenced from the page. The first visit downloads the runtime (several MB); later visits come from the browser cache.
 
 ## Optional services
+
+Both services are in `docker-compose.example.yml` (and the project's `docker-compose.yml`) behind compose profiles, so they only start if you enable them in `.env`: uncomment the matching lines in your `.env` (`COMPOSE_PROFILES` plus `GOTENBERG_URL` and/or `OLLAMA_URL`; for both features set `COMPOSE_PROFILES=pdf,ollama` once) and run `docker compose up -d` again.
 
 - [PDF export](pdf-export.md) — adds a Gotenberg container.
 - [Auto-tagging with Ollama](auto-tagging.md) — adds (or points at) an Ollama server.
