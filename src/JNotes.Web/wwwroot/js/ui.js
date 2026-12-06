@@ -51,6 +51,19 @@
 
             this.closeDialog(el);
         },
+
+        // What Routes.razor's FocusOnNavigate does, repeated for MainLayout's late first render: on a full load the
+        // router's own attempt comes before the shell, and so the page, exists.
+        focusHeading() {
+            const heading = document.querySelector('h1');
+            if (heading) {
+                if (!heading.hasAttribute('tabindex')) {
+                    heading.tabIndex = -1;
+                }
+
+                heading.focus({ preventScroll: true });
+            }
+        },
     };
 
     // ---- Dialogs: a backdrop click closes ----

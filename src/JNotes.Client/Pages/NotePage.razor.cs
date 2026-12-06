@@ -29,6 +29,8 @@ public partial class NotePage
 
     [CascadingParameter] private ShellOverlays? Overlays { get; set; }
 
+    [CascadingParameter] private OpenNoteTabs? Tabs { get; set; }
+
     private ConfirmDialog _confirm = default!;
     private TextNoteEditor? _textEditor;
     private NoteMode _mode;
@@ -43,6 +45,8 @@ public partial class NotePage
     private bool _isSaving;
     private bool _isDeleting;
     private bool _hasUnsavedChanges;
+    // Bumped by every edit, so a save can tell whether more was typed while it was in flight.
+    private int _editVersion;
     private bool _draftSaved;
     // The draft whose create is running and still wanted. Cleared when the user discards it, while the request carries on.
     private Note? _creatingDraft;
@@ -407,6 +411,7 @@ public partial class NotePage
             _savedTags = _note.Tags;
             _hasUnsavedChanges = false;
             _notFound = false;
+            Tabs?.ReportTitle(_note.Id, _note.Title);
             EnforceAccessOnMode();
         }
         catch (Exception) when (IsSuperseded(id))
@@ -416,6 +421,7 @@ public partial class NotePage
         catch (NoteNotFoundException)
         {
             _notFound = true;
+            Tabs?.ReportMissing(id);
         }
         catch (ApiException ex) when (ex.IsUnauthorized)
         {
@@ -433,6 +439,7 @@ public partial class NotePage
             return;
         }
 
+        _editVersion++;
         _hasUnsavedChanges = true;
         if (!IsNew)
         {
@@ -447,11 +454,16 @@ public partial class NotePage
             return;
         }
 
+        _editVersion++;
         _hasUnsavedChanges = true;
         _titleError = null;
         if (!IsNew)
         {
             _metadataDebouncer.Trigger();
+            if (_note is not null)
+            {
+                Tabs?.ReportTitle(_note.Id, _note.Title);
+            }
         }
     }
 
@@ -501,6 +513,7 @@ public partial class NotePage
             // What this save sends; the user may change either while it is in flight.
             var title = _note.Title;
             var tags = _note.Tags;
+            var editVersion = _editVersion;
             var saved = await NoteService.AutosaveAsync(_note, scope);
             if (scope == NoteSaveScope.Metadata)
             {
@@ -515,11 +528,18 @@ public partial class NotePage
             {
                 _note.Title = saved.Title;
                 _note.Tags = saved.Tags;
+                Tabs?.ReportTitle(_note.Id, saved.Title);
             }
 
             _note.UpdatedAt = saved.UpdatedAt;
 
-            _hasUnsavedChanges = false;
+            // Newer typing keeps the page dirty, so SwapNoteAsync/DisposeAsync still flush it, and its own debounce is
+            // already pending.
+            if (_editVersion == editVersion)
+            {
+                _hasUnsavedChanges = false;
+            }
+
             _saveError = null;
         }
         catch (Exception ex) when (ex is NoteNotFoundException or NoteAccessDeniedException)
@@ -529,6 +549,7 @@ public partial class NotePage
             _accessLost = true;
             _contentDebouncer.Cancel();
             _metadataDebouncer.Cancel();
+            Tabs?.ReportMissing(_note.Id);
             _saveError = "This note is no longer available to you (unshared, made read-only, or deleted). Your latest changes were NOT saved — copy them before leaving.";
         }
         catch (ApiException ex) when (ex.IsUnauthorized)
@@ -749,6 +770,7 @@ public partial class NotePage
             _saveGate.Release();
         }
 
+        Tabs?.Close(note.Id);
         RefreshTree();
         if (!_disposed)
         {
@@ -805,6 +827,7 @@ public partial class NotePage
             _saveGate.Release();
         }
 
+        Tabs?.Close(note.Id);
         RefreshTree();
         if (!_disposed)
         {

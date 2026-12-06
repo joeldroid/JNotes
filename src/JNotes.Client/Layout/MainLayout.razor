@@ -1,3 +1,4 @@
+@using System.Security.Claims
 @inherits LayoutComponentBase
 @implements IAsyncDisposable
 @inject NavigationManager Navigation
@@ -13,70 +14,81 @@
    The ribbon duplicates the sidebar's links. All of them are plain hrefs, so the router force-loads across render modes.
 
    Escape closes the narrow-screen overlays through ui.js, which clicks the scrim: no key handler here, since it would run
-   (and re-render the layout) on every key typed anywhere. *@
-<div class="jn-shell @(_leftCollapsed ? "jn-no-left" : null) @(_rightCollapsed ? "jn-no-right" : null) @(_mobileNavOpen ? "jn-m-left" : null) @(_mobileRightOpen ? "jn-m-right" : null)">
-    <nav class="jn-ribbon" aria-label="Ribbon">
-        <AuthorizeView Context="auth">
-            <button type="button" class="jn-icon-btn" aria-label="Toggle left sidebar" title="Toggle left sidebar"
-                    aria-pressed="@(_leftCollapsed ? "false" : "true")" @onclick="() => _leftCollapsed = !_leftCollapsed">
-                <SvgIcon Name="IconName.PanelLeft" />
-            </button>
-            <a class="jn-icon-btn" href="/notes/new" aria-label="New note" title="New note"><SvgIcon Name="IconName.SquarePen" /></a>
-            <a class="jn-icon-btn" href="/" aria-label="All notes" title="All notes"><SvgIcon Name="IconName.Files" /></a>
-            <a class="jn-icon-btn" href="/shared" aria-label="Shared with me" title="Shared with me"><SvgIcon Name="IconName.Users" /></a>
-            <a class="jn-icon-btn" href="/trash" aria-label="Trash" title="Trash"><SvgIcon Name="IconName.Trash" /></a>
-            <span class="jn-grow"></span>
-            <button type="button" class="jn-icon-btn" aria-label="Switch theme" title="@ThemeTitle" @onclick="ToggleThemeAsync">
-                <SvgIcon Name="@ThemeIcon" />
-            </button>
-            <AuthorizeView Roles="Admin" Context="adminAuth">
-                <a class="jn-icon-btn" href="/settings" aria-label="Administration" title="Administration"><SvgIcon Name="IconName.Settings" /></a>
+   (and re-render the layout) on every key typed anywhere.
+
+   The shell renders only once the workspace is known (LoadWorkspaceAsync), so a collapsed sidebar never flashes open. *@
+@if (_workspaceReady)
+{
+    <div class="jn-shell @(_leftCollapsed ? "jn-no-left" : null) @(_rightCollapsed ? "jn-no-right" : null) @(_mobileNavOpen ? "jn-m-left" : null) @(_mobileRightOpen ? "jn-m-right" : null)">
+        <nav class="jn-ribbon" aria-label="Ribbon">
+            <AuthorizeView Context="auth">
+                <button type="button" class="jn-icon-btn" aria-label="Toggle left sidebar" title="Toggle left sidebar"
+                        aria-pressed="@(_leftCollapsed ? "false" : "true")" @onclick="ToggleLeft">
+                    <SvgIcon Name="IconName.PanelLeft" />
+                </button>
+                <a class="jn-icon-btn" href="/notes/new" aria-label="New note" title="New note"><SvgIcon Name="IconName.SquarePen" /></a>
+                <a class="jn-icon-btn" href="/" aria-label="All notes" title="All notes"><SvgIcon Name="IconName.Files" /></a>
+                <a class="jn-icon-btn" href="/shared" aria-label="Shared with me" title="Shared with me"><SvgIcon Name="IconName.Users" /></a>
+                <a class="jn-icon-btn" href="/trash" aria-label="Trash" title="Trash"><SvgIcon Name="IconName.Trash" /></a>
+                <span class="jn-grow"></span>
+                <button type="button" class="jn-icon-btn" aria-label="Switch theme" title="@ThemeTitle" @onclick="ToggleThemeAsync">
+                    <SvgIcon Name="@ThemeIcon" />
+                </button>
+                <AuthorizeView Roles="Admin" Context="adminAuth">
+                    <a class="jn-icon-btn" href="/settings" aria-label="Administration" title="Administration"><SvgIcon Name="IconName.Settings" /></a>
+                </AuthorizeView>
+                <AccountMenu InRibbon="true" DisplayName="@DisplayName" Initials="@Initials" />
             </AuthorizeView>
-            <AccountMenu InRibbon="true" DisplayName="@DisplayName" Initials="@Initials" />
-        </AuthorizeView>
-    </nav>
+        </nav>
 
-    @* One sidebar for both widths (an overlay below 900px), so NavMenu and its search box exist once. *@
-    <aside class="jn-sidebar" aria-label="Notes">
-        <NavMenu DisplayName="@DisplayName" Initials="@Initials" RecentNotes="_recentNotes"
-                 Tree="_tree" Expanded="_expanded" OnToggle="ToggleFolder" OnCollapseAll="_expanded.Clear"
-                 ThemeIcon="ThemeIcon" ThemeTitle="@ThemeTitle" OnToggleTheme="ToggleThemeAsync" />
-    </aside>
+        @* One sidebar for both widths (an overlay below 900px), so NavMenu and its search box exist once. *@
+        <aside class="jn-sidebar" aria-label="Notes">
+            <NavMenu DisplayName="@DisplayName" Initials="@Initials" RecentNotes="_recentNotes"
+                     Tree="_tree" Expanded="_expanded" OnToggle="ToggleFolder" OnCollapseAll="CollapseAll"
+                     ThemeIcon="ThemeIcon" ThemeTitle="@ThemeTitle" OnToggleTheme="ToggleThemeAsync" />
+        </aside>
 
-    @* The outlets (ShellSections) are filled by the page. *@
-    <div class="jn-main">
-        <header class="jn-view-header">
-            <button type="button" class="jn-icon-btn jn-mobile-only" aria-label="Open sidebar" title="Open sidebar" @onclick="() => _mobileNavOpen = true">
-                <SvgIcon Name="IconName.PanelLeft" />
-            </button>
-            <div class="jn-crumb"><SectionOutlet SectionName="@ShellSections.Crumb" /></div>
-            <SectionOutlet SectionName="@ShellSections.ViewActions" />
-            @* Two buttons, because the right sidebar is a column that starts open on a wide screen and an overlay that
-               starts closed on a narrow one. CSS shows one of them, and neither on a page without a right sidebar. *@
-            <button type="button" class="jn-icon-btn jn-right-toggle jn-desktop-only" aria-label="Toggle right sidebar" title="Toggle right sidebar"
-                    aria-pressed="@(_rightCollapsed ? "false" : "true")" @onclick="() => _rightCollapsed = !_rightCollapsed">
-                <SvgIcon Name="IconName.PanelRight" />
-            </button>
-            <button type="button" class="jn-icon-btn jn-right-toggle jn-mobile-only" aria-label="Toggle right sidebar" title="Toggle right sidebar"
-                    aria-pressed="@(_mobileRightOpen ? "true" : "false")" @onclick="() => _mobileRightOpen = !_mobileRightOpen">
-                <SvgIcon Name="IconName.PanelRight" />
-            </button>
-        </header>
-        <main class="jn-page">
-            <CascadingValue Value="_treeRefresher" IsFixed="true">
-                <CascadingValue Value="_overlays" IsFixed="true">
-                    @Body
+        @* The outlets (ShellSections) are filled by the page. *@
+        <div class="jn-main">
+            @if (_userId is not null && _tabs.Count > 0)
+            {
+                <NoteTabStrip @ref="_tabStrip" Tabs="_tabs" OnClose="CloseTab" />
+            }
+            <header class="jn-view-header">
+                <button type="button" class="jn-icon-btn jn-mobile-only" aria-label="Open sidebar" title="Open sidebar" @onclick="() => _mobileNavOpen = true">
+                    <SvgIcon Name="IconName.PanelLeft" />
+                </button>
+                <div class="jn-crumb"><SectionOutlet SectionName="@ShellSections.Crumb" /></div>
+                <SectionOutlet SectionName="@ShellSections.ViewActions" />
+                @* Two buttons, because the right sidebar is a column that starts open on a wide screen and an overlay that
+                   starts closed on a narrow one. CSS shows one of them, and neither on a page without a right sidebar. *@
+                <button type="button" class="jn-icon-btn jn-right-toggle jn-desktop-only" aria-label="Toggle right sidebar" title="Toggle right sidebar"
+                        aria-pressed="@(_rightCollapsed ? "false" : "true")" @onclick="ToggleRight">
+                    <SvgIcon Name="IconName.PanelRight" />
+                </button>
+                <button type="button" class="jn-icon-btn jn-right-toggle jn-mobile-only" aria-label="Toggle right sidebar" title="Toggle right sidebar"
+                        aria-pressed="@(_mobileRightOpen ? "true" : "false")" @onclick="() => _mobileRightOpen = !_mobileRightOpen">
+                    <SvgIcon Name="IconName.PanelRight" />
+                </button>
+            </header>
+            <main class="jn-page">
+                <CascadingValue Value="_treeRefresher" IsFixed="true">
+                    <CascadingValue Value="_overlays" IsFixed="true">
+                        <CascadingValue Value="_tabsHandle" IsFixed="true">
+                            @Body
+                        </CascadingValue>
+                    </CascadingValue>
                 </CascadingValue>
-            </CascadingValue>
-        </main>
+            </main>
+        </div>
+
+        <aside class="jn-right" aria-label="Note details"><SectionOutlet SectionName="@ShellSections.RightSidebar" /></aside>
+
+        <footer class="jn-status"><SectionOutlet SectionName="@ShellSections.Status" /></footer>
+
+        <div class="jn-scrim" @onclick="CloseMobileOverlays"></div>
     </div>
-
-    <aside class="jn-right" aria-label="Note details"><SectionOutlet SectionName="@ShellSections.RightSidebar" /></aside>
-
-    <footer class="jn-status"><SectionOutlet SectionName="@ShellSections.Status" /></footer>
-
-    <div class="jn-scrim" @onclick="CloseMobileOverlays"></div>
-</div>
+}
 
 <div id="blazor-error-ui" data-nosnippet>
     An unhandled error has occurred.
@@ -85,7 +97,7 @@
 </div>
 
 @code {
-    // The sidebars' toggles (900px and up) and their overlays below that. Not persisted.
+    // The sidebars' toggles (900px and up, part of the stored workspace) and their overlays below that (never stored).
     private bool _leftCollapsed;
     private bool _rightCollapsed;
     private bool _mobileNavOpen;
@@ -120,6 +132,26 @@
     private CancellationTokenSource? _treeCts;
     private readonly HashSet<string> _expanded = new(StringComparer.OrdinalIgnoreCase);
 
+    // The workspace: the sidebar flags, _expanded and the note tabs, remembered per user in this browser (workspace.js).
+    private Guid? _userId;
+    private bool _workspaceReady;
+    // False when storage couldn't be asked (failed or timed-out interop call): the defaults on screen are then a guess, not
+    // what is stored, so nothing is written back over it this page load. "Nothing stored" or unreadable data still counts as loaded.
+    private bool _workspaceLoaded;
+    // What storage holds, as far as this layout knows: only a change is written.
+    private string? _lastSavedWorkspace;
+    private readonly NoteTabs _tabs = new();
+    private readonly OpenNoteTabs _tabsHandle = new();
+    private NoteTabStrip? _tabStrip;
+    // Names this layout's watcher in workspace.js, for unwatch.
+    private readonly string _workspaceWatchKey = Guid.NewGuid().ToString("N");
+    private bool _workspaceWatched;
+    // What the next render scrolls the tab strip to.
+    private bool _revealActiveTab;
+    private bool _revealNewTab;
+    // Set by the first render that has the shell; the heading is only ever focused then.
+    private bool _shellRendered;
+
     protected override async Task OnInitializedAsync()
     {
         _treeRefresher.Refresh = () => InvokeAsync(RefreshTreeAsync);
@@ -127,6 +159,29 @@
         {
             CloseMobileOverlays();
             StateHasChanged();
+        };
+        // A title report re-renders the strip only: it arrives on every key typed into a note's title.
+        _tabsHandle.TitleReported = (noteId, title) =>
+        {
+            if (_tabs.SetTitle(noteId, title))
+            {
+                _tabStrip?.Refresh();
+            }
+        };
+        _tabsHandle.MissingReported = noteId =>
+        {
+            if (_tabs.MarkMissing(noteId))
+            {
+                _tabStrip?.Refresh();
+            }
+        };
+        _tabsHandle.CloseRequested = noteId =>
+        {
+            if (_tabs.Remove(noteId))
+            {
+                PersistWorkspace();
+                StateHasChanged();
+            }
         };
         Navigation.LocationChanged += OnLocationChanged;
 
@@ -142,6 +197,19 @@
 #pragma warning restore BL0013
         if (authState.User.Identity?.IsAuthenticated == true)
         {
+            if (Guid.TryParse(authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var userId))
+            {
+                _userId = userId;
+                await LoadWorkspaceAsync();
+            }
+            else
+            {
+                _workspaceReady = true;
+            }
+
+            // Show the shell now rather than when everything below has loaded.
+            StateHasChanged();
+
             try
             {
                 _me = await AccountService.GetMyAccountAsync();
@@ -155,24 +223,221 @@
             await RefreshRecentAsync();
             await RefreshTreeAsync();
         }
+        else
+        {
+            _workspaceReady = true;
+        }
+    }
+
+    // Applies the stored workspace, then the URL, before the shell first renders. A failure opens the default layout.
+    private async Task LoadWorkspaceAsync()
+    {
+        try
+        {
+            string? json = null;
+            var asked = false;
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            try
+            {
+                json = await JS.InvokeAsync<string?>("jnotesWorkspace.load", cts.Token, _userId.ToString());
+                asked = true;
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException or InvalidOperationException)
+            {
+                // Storage couldn't be asked: open the default layout, but leave what is stored alone.
+            }
+
+            _workspaceLoaded = asked;
+
+            var snapshot = WorkspaceStorage.Parse(json);
+            _leftCollapsed = snapshot.LeftCollapsed;
+            _rightCollapsed = snapshot.RightCollapsed;
+            _expanded.UnionWith(snapshot.ExpandedFolders);
+            _tabs.Restore(snapshot.Tabs, snapshot.ActiveNoteId);
+            _lastSavedWorkspace = WorkspaceStorage.Serialize(snapshot);
+
+            if (_tabs.NavigatedTo(NoteRoute.Parse(Navigation.ToBaseRelativePath(Navigation.Uri))))
+            {
+                PersistWorkspace();
+            }
+
+            // A page load isn't an opening: nothing closes to make room for what it brings back.
+            _tabs.FitNewTab(null);
+            _revealActiveTab = true;
+        }
+        finally
+        {
+            _workspaceReady = true;
+        }
+    }
+
+    // Fire and forget, and only when something changed.
+    private void PersistWorkspace()
+    {
+        if (_userId is null || !_workspaceLoaded)
+        {
+            return;
+        }
+
+        var (tabs, active) = _tabs.ToStorage();
+        var json = WorkspaceStorage.Serialize(new WorkspaceSnapshot(
+            WorkspaceStorage.CurrentVersion, _leftCollapsed, _rightCollapsed, [.. _expanded], tabs, active));
+        if (json == _lastSavedWorkspace)
+        {
+            return;
+        }
+
+        _lastSavedWorkspace = json;
+        _ = SaveWorkspaceAsync(json);
+    }
+
+    private async Task SaveWorkspaceAsync(string json)
+    {
+        try
+        {
+            await JS.InvokeAsync<bool>("jnotesWorkspace.save", _userId.ToString(), json);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or JSException or OperationCanceledException)
+        {
+            // Not saved.
+        }
     }
 
     // theme.js reports every later change (this button, My account's radios, the operating system) to OnThemeChanged.
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender)
+        if (_workspaceReady && !_shellRendered)
+        {
+            _shellRendered = true;
+            // A shell in the very first render is there in time for the router's FocusOnNavigate.
+            if (!firstRender)
+            {
+                await FocusHeadingAsync();
+            }
+        }
+
+        if (firstRender)
+        {
+            _selfReference ??= DotNetObjectReference.Create(this);
+            try
+            {
+                _theme = await JS.InvokeAsync<string>("jnotesTheme.watch", _themeWatchKey, _selfReference);
+                StateHasChanged();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+
+        await SyncWorkspaceScriptAsync();
+    }
+
+    // Asked for before anything else is awaited, so it finds only what the page rendered at once, as FocusOnNavigate would:
+    // a heading that waits for the page's own data isn't focused.
+    private async Task FocusHeadingAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("jnotesUi.focusHeading");
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or JSException or OperationCanceledException)
+        {
+            // No script, no circuit: the focus stays where it is.
+        }
+    }
+
+    // A navigation added a tab, which is now on the page: close the leftmost ones if the strip was too full for it. The
+    // width counted is the one at the click (workspace.js keeps it), before the note page's right sidebar could narrow the
+    // strip; by the time this runs the page, and with it the sidebar, may be there.
+    private async Task FitNewTabAsync()
+    {
+        int? capacity = null;
+        try
+        {
+            capacity = await JS.InvokeAsync<int?>("jnotesWorkspace.navigationCapacity");
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or JSException or OperationCanceledException)
+        {
+            // Unknown: nothing closes.
+        }
+
+        if (!_disposed && _tabs.FitNewTab(capacity))
+        {
+            PersistWorkspace();
+            _revealActiveTab = true;
+            StateHasChanged();
+        }
+    }
+
+    // Once the workspace is known, workspace.js may ask for tabs (OpenNoteInNewTab); a new tab gets its room, and the new
+    // or the active tab is scrolled into view.
+    private async Task SyncWorkspaceScriptAsync()
+    {
+        try
+        {
+            if (_workspaceReady && _userId is not null && !_workspaceWatched && !_disposed)
+            {
+                _workspaceWatched = true;
+                _selfReference ??= DotNetObjectReference.Create(this);
+                await JS.InvokeVoidAsync("jnotesWorkspace.watch", _workspaceWatchKey, _selfReference);
+            }
+
+            if (_tabs.HasNewTab && _userId is not null && !_disposed)
+            {
+                await FitNewTabAsync();
+            }
+
+            if (_revealActiveTab && _workspaceReady && !_disposed)
+            {
+                _revealActiveTab = false;
+                await JS.InvokeVoidAsync("jnotesWorkspace.revealActiveTab");
+            }
+
+            if (_revealNewTab && !_disposed)
+            {
+                _revealNewTab = false;
+                await JS.InvokeVoidAsync("jnotesWorkspace.revealNewTab");
+            }
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or JSException or OperationCanceledException)
+        {
+            // No script, no circuit: tabs still work through plain navigation.
+        }
+    }
+
+    // capacity: how many tabs fit in the strip as it was at the click, which doesn't depend on how many there are.
+    [JSInvokable]
+    public Task OpenNoteInNewTab(string id, bool edit, string? titleHint, int? capacity) => InvokeAsync(() =>
+    {
+        if (_disposed || !Guid.TryParse(id, out var noteId))
         {
             return;
         }
 
-        _selfReference = DotNetObjectReference.Create(this);
-        try
+        var isNew = !_tabs.IsOpen(noteId);
+        // On /settings' circuit nothing closes for room.
+        if (_tabs.OpenInBackground(noteId, edit, titleHint, RendererInfo.Name == "WebAssembly" ? capacity : null))
         {
-            _theme = await JS.InvokeAsync<string>("jnotesTheme.watch", _themeWatchKey, _selfReference);
+            PersistWorkspace();
+            // The new tab is shown, without being activated.
+            _revealNewTab = isNew;
+            _revealActiveTab = false;
             StateHasChanged();
         }
-        catch (JSDisconnectedException)
+    });
+
+    private void CloseTab(string key)
+    {
+        var result = _tabs.Close(key);
+        if (result.Changed)
         {
+            PersistWorkspace();
+        }
+
+        if (result.NavigateTo is { } target)
+        {
+            // Note pages are WASM-mode pages (CLAUDE.md, render modes).
+            Navigation.NavigateTo(target, forceLoad: RendererInfo.Name != "WebAssembly");
         }
     }
 
@@ -263,6 +528,10 @@
             {
                 _tree = TagTree.Build(notes);
                 _treeLoadedAt = DateTimeOffset.UtcNow;
+                if (_tabs.SetAvailableNotes(notes))
+                {
+                    PersistWorkspace();
+                }
             }
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
@@ -298,6 +567,18 @@
     // collapses), and the tree when it has grown old.
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(async () =>
     {
+        // Not before the stored workspace has loaded, which would overwrite it: LoadWorkspaceAsync applies the URL itself.
+        if (_workspaceReady)
+        {
+            if (_tabs.NavigatedTo(NoteRoute.Parse(Navigation.ToBaseRelativePath(e.Location))))
+            {
+                PersistWorkspace();
+            }
+
+            _revealActiveTab = true;
+            _revealNewTab = false;
+        }
+
         CloseMobileOverlays();
         StateHasChanged();
 
@@ -312,12 +593,32 @@
         }
     });
 
+    private void ToggleLeft()
+    {
+        _leftCollapsed = !_leftCollapsed;
+        PersistWorkspace();
+    }
+
+    private void ToggleRight()
+    {
+        _rightCollapsed = !_rightCollapsed;
+        PersistWorkspace();
+    }
+
     private void ToggleFolder(string key)
     {
         if (!_expanded.Remove(key))
         {
             _expanded.Add(key);
         }
+
+        PersistWorkspace();
+    }
+
+    private void CollapseAll()
+    {
+        _expanded.Clear();
+        PersistWorkspace();
     }
 
     private void CloseMobileOverlays()
@@ -334,8 +635,22 @@
         _recentCts?.Dispose();
         _treeRefresher.Refresh = null;
         _overlays.CloseRequested = null;
+        _tabsHandle.TitleReported = null;
+        _tabsHandle.MissingReported = null;
+        _tabsHandle.CloseRequested = null;
         _treeCts?.Cancel();
         _treeCts?.Dispose();
+
+        if (_workspaceWatched)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("jnotesWorkspace.unwatch", _workspaceWatchKey);
+            }
+            catch (Exception ex) when (ex is JSDisconnectedException or JSException or OperationCanceledException)
+            {
+            }
+        }
 
         if (_selfReference is not null)
         {
@@ -343,7 +658,7 @@
             {
                 await JS.InvokeVoidAsync("jnotesTheme.unwatch", _themeWatchKey);
             }
-            catch (JSDisconnectedException)
+            catch (Exception ex) when (ex is JSDisconnectedException or JSException or OperationCanceledException)
             {
             }
 

@@ -17,6 +17,11 @@ A few things that aren't obvious from the screen:
   Folders merge regardless of upper and lower case.
 - **Reading and source.** A note opens for reading. **Ctrl/Cmd+E**, or the button above the note, switches to the markdown
   source and back.
+- **Tabs.** A click opens a note in the current tab; **Ctrl/Cmd+click** or a middle-click opens it in a new one, in the
+  background. New tabs always open at the right end, and when the tabs no longer fit, opening one closes the leftmost tab
+  you aren't on. (**Shift+click** or the right-click menu still opens a browser tab.) Close a tab with its **×** or a
+  middle-click. The sidebars, open folders and tabs are remembered in this browser, separately for each user, until you
+  sign out. The tabs are hidden on narrow screens.
 - **Theme.** Choose **Match system**, **Light** or **Dark** under **My account → Appearance**, or use the theme button at the
   bottom of the left ribbon (in the sidebar's account section on a narrow screen). The choice follows your account.
 

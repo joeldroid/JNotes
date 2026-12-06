@@ -173,6 +173,15 @@ public sealed class UiAppFixture : IAsyncLifetime
         return note.Id;
     }
 
+    /// <summary>Moves a note to the trash and rescans, without the browser knowing: what another tab or machine would do.</summary>
+    public async Task TrashNoteBehindTheAppAsync(UiUser owner, Guid id)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<INoteFileStore>().TrashAsync(owner.Id, id);
+        var result = await scope.ServiceProvider.GetRequiredService<INoteIndexReconciler>().RescanAsync(owner.Id);
+        Assert.Empty(result.Errors);
+    }
+
     public string NoteFilePath(UiUser owner, Guid id) => Path.Combine(NotesPath, owner.Id.ToString(), $"{id}.md");
 
     public string TrashedNoteFilePath(UiUser owner, Guid id) => Path.Combine(NotesPath, owner.Id.ToString(), "trash", $"{id}.md");
