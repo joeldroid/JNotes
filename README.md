@@ -88,8 +88,14 @@ With Docker, using the prebuilt image and the minimal [`docker-compose.example.y
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/joeldroid/JNotes/main/docker-compose.example.yml
+curl -fsSLO https://raw.githubusercontent.com/joeldroid/JNotes/main/.env.example
 mv docker-compose.example.yml docker-compose.yml
-echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" > .env
+cp .env.example .env
+```
+
+Edit `.env` and set `POSTGRES_PASSWORD` (compose refuses to start while it is empty; `openssl rand -hex 16` makes a good one). Set `TZ` if you want timestamps in your own time zone, and uncomment the PDF export and/or auto-tagging lines if you want those optional features (see [PDF export](docs/pdf-export.md) and [Auto-tagging](docs/auto-tagging.md)). Then start it:
+
+```bash
 mkdir -p ./data && sudo chown -R 1654:1654 ./data   # Linux hosts: the container runs as UID 1654
 docker compose up -d
 ```
@@ -107,7 +113,7 @@ The image is published to both registries (`linux/amd64`, tagged `latest`, a bui
 
 The example file uses Docker Hub; to use the GitHub Container Registry instead, change `image:` to `ghcr.io/joeldroid/jnotes:latest`.
 
-To build the image from source instead, use the project's own [`docker-compose.yml`](docker-compose.yml), which also has the optional OIDC, PDF export and auto-tagging settings:
+To build the image from source instead, use the project's own [`docker-compose.yml`](docker-compose.yml), which also has the optional OIDC settings:
 
 ```bash
 docker compose up --build
