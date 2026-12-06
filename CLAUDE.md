@@ -394,7 +394,7 @@ would, so every access check is unchanged and **the client is untrusted**.
   (so the menu, and its search box state, exists once); the scrim, Escape, any navigation or picking an outline entry closes them — plain flags, with
   no viewport detection. Escape is a delegated listener in `ui.js` that clicks the scrim while an overlay is open; the
   layout has no key handler, which would run (a round trip on `/settings`) for every key typed. The right toggle is two buttons switched by CSS, because that column starts open on a wide
-  screen and the overlay starts closed. The ribbon repeats the sidebar's link names.
+  screen and the overlay starts closed. The ribbon repeats the sidebar's link names. **Skip link:** the first element in the shell is `a.jn-skip` ("Skip to content", `shell.css`: off-screen until focused, fixed so it takes no grid cell), so the ribbon, sidebar and up to 20 tabs (two stops each) can be passed in one keypress. Its `href="#jn-page"` is never followed: a capture-phase `click` listener in `ui.js` stops the event before the router sees it and focuses `main.jn-page` (`id="jn-page"`, `tabindex="-1"`, no focus ring).
 - **Account widget:** `AccountMenu.razor` (injects nothing) is rendered twice — in the ribbon (`InRibbon`, a `PopoverMenu`
   opening to the right; its trigger shows the initials and has the display name as its title; items "My account", for admins
   only "Administration", and "Sign out") and at the bottom of `NavMenu` (`.jn-mobile-only`, shown below 900px: a toggle

@@ -20,6 +20,9 @@
 @if (_workspaceReady)
 {
     <div class="jn-shell @(_leftCollapsed ? "jn-no-left" : null) @(_rightCollapsed ? "jn-no-right" : null) @(_mobileNavOpen ? "jn-m-left" : null) @(_mobileRightOpen ? "jn-m-right" : null)">
+        @* First in the tab order, so a keyboard user can pass the ribbon, the sidebar and up to 20 note tabs (two stops each).
+           ui.js focuses the page: a plain "#" link would be a navigation to the router. *@
+        <a class="jn-skip" href="#jn-page">Skip to content</a>
         <nav class="jn-ribbon" aria-label="Ribbon">
             <AuthorizeView Context="auth">
                 <button type="button" class="jn-icon-btn" aria-label="Toggle left sidebar" title="Toggle left sidebar"
@@ -71,7 +74,7 @@
                     <SvgIcon Name="IconName.PanelRight" />
                 </button>
             </header>
-            <main class="jn-page">
+            <main class="jn-page" id="jn-page" tabindex="-1">
                 <CascadingValue Value="_treeRefresher" IsFixed="true">
                     <CascadingValue Value="_overlays" IsFixed="true">
                         <CascadingValue Value="_tabsHandle" IsFixed="true">

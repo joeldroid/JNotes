@@ -63,6 +63,34 @@ public sealed class ShellTests(UiAppFixture app, ITestOutputHelper output)
     }
 
     [UiFact]
+    public async Task Skip_link_is_first_and_moves_the_focus_to_the_page()
+    {
+        var id = await app.SeedNoteAsync(app.Admin, Ui.Unique("Skipped"), "body");
+
+        await using var s = await UiSession.StartAsync(app, app.Admin, output, viewport: new() { Width = 1280, Height = 800 });
+        await UiSession.RunAsync(async () =>
+        {
+            // Both hosts: the WebAssembly notes UI and Administration's circuit.
+            foreach (var path in new[] { $"/notes/{id}", "/settings" })
+            {
+                await s.GotoInteractiveAsync(path);
+                var skip = s.Page.GetByRole(AriaRole.Link, new() { Name = "Skip to content", Exact = true });
+                Assert.True(await s.Page.EvaluateAsync<bool>(
+                    "() => document.querySelector('.jn-shell a, .jn-shell button') === document.querySelector('.jn-skip')"));
+                await Expect(skip).ToHaveCSSAsync("clip-path", "inset(50%)"); // off-screen until focused
+
+                await skip.FocusAsync();
+                await Expect(skip).ToHaveCSSAsync("clip-path", "none");
+                await s.Page.Keyboard.PressAsync("Enter");
+
+                await Expect(s.Page.Locator("main.jn-page")).ToBeFocusedAsync();
+                Assert.EndsWith(path, new Uri(s.Page.Url).AbsolutePath); // no navigation, no fragment
+                Assert.DoesNotContain('#', s.Page.Url);
+            }
+        }, s);
+    }
+
+    [UiFact]
     public async Task Tag_combobox_works_by_keyboard()
     {
         var tag = $"tag-{Ui.Token()}";
