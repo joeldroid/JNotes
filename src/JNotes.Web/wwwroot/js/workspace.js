@@ -99,6 +99,16 @@
             return capacity;
         },
 
+        // After a tab was closed from the keyboard: the close button now at this position, else (no tabs) the page heading.
+        focusCloseButton(index) {
+            const button = document.querySelectorAll('.jn-tabs .jn-tab-close')[index];
+            if (button) {
+                button.focus();
+            } else {
+                window.jnotesUi?.focusHeading();
+            }
+        },
+
         // New tabs are at the right end.
         revealNewTab() {
             document.querySelector('.jn-tabs .jn-tab:last-child')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });

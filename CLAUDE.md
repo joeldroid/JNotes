@@ -459,7 +459,10 @@ would, so every access check is unchanged and **the client is untrusted**.
     and is never stored. Each tab keeps its mode from the URL. Switching tabs is an ordinary navigation: scroll, caret and
     undo are not preserved.
   - **Closing** the shown tab navigates to the neighbour (right, else left) or `/`; the shown *draft* only navigates, so the
-    "Discard this new note?" lock decides (its own Discard button goes to `/`). Move to Trash and Leave close their own tab.
+    "Discard this new note?" lock decides (its own Discard button goes to `/`). Move to Trash and Leave close their own tab. A tab that isn't shown closes with
+    no navigation, so when it was closed from the keyboard (`TabCloseRequest.ViaKeyboard`: the click's `Detail` is 0) the
+    layout moves focus to the right neighbour's close button, else the left one, else the heading
+    (`jnotesWorkspace.focusCloseButton`); otherwise focus would fall to `<body>`.
   - **Pages talk to the layout through `OpenNoteTabs`** (a cascading value, like `NoteTreeRefresher`): title reports (which
     re-render only the strip), "missing", and close. **No titles are stored.** The first tree load after a restore drops tabs
     whose note isn't listed (except the shown one); later ones only mark them "No longer available".

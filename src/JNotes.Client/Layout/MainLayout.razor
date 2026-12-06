@@ -149,6 +149,8 @@
     // What the next render scrolls the tab strip to.
     private bool _revealActiveTab;
     private bool _revealNewTab;
+    // The close button to focus once a tab closed with the keyboard is gone (-1: no tabs left), else focus would drop to <body>.
+    private int? _focusCloseButton;
     // Set by the first render that has the shell; the heading is only ever focused then.
     private bool _shellRendered;
 
@@ -398,6 +400,12 @@
                 _revealNewTab = false;
                 await JS.InvokeVoidAsync("jnotesWorkspace.revealNewTab");
             }
+
+            if (_focusCloseButton is { } index && !_disposed)
+            {
+                _focusCloseButton = null;
+                await JS.InvokeVoidAsync("jnotesWorkspace.focusCloseButton", index);
+            }
         }
         catch (Exception ex) when (ex is JSDisconnectedException or JSException or OperationCanceledException)
         {
@@ -426,12 +434,20 @@
         }
     });
 
-    private void CloseTab(string key)
+    private void CloseTab(TabCloseRequest request)
     {
-        var result = _tabs.Close(key);
+        var position = _tabs.Views().ToList().FindIndex(view => view.Key == request.Key);
+        var result = _tabs.Close(request.Key);
         if (result.Changed)
         {
             PersistWorkspace();
+        }
+
+        // A tab that isn't shown closes without a navigation, so nothing else moves the focus off the removed button: it goes
+        // to the right neighbour's close button (now at the same position), else the left one.
+        if (request.ViaKeyboard && result.Changed && result.NavigateTo is null && position >= 0)
+        {
+            _focusCloseButton = Math.Min(position, _tabs.Views().Count - 1);
         }
 
         if (result.NavigateTo is { } target)

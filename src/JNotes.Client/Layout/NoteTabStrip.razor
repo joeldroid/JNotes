@@ -11,7 +11,7 @@
                     <SvgIcon Name="IconName.FileText" />
                     <span class="jn-tab-label">@view.Label</span>
                 </a>
-                <button type="button" class="jn-tab-close" aria-label="Close @view.Label" title="Close" @onclick="() => OnClose.InvokeAsync(view.Key)">
+                <button type="button" class="jn-tab-close" aria-label="Close @view.Label" title="Close" @onclick="e => OnClose.InvokeAsync(new TabCloseRequest(view.Key, e.Detail == 0))">
                     <SvgIcon Name="IconName.X" />
                 </button>
             </div>
@@ -22,8 +22,8 @@
 @code {
     [Parameter, EditorRequired] public NoteTabs Tabs { get; set; } = default!;
 
-    /// <summary>A tab's key.</summary>
-    [Parameter] public EventCallback<string> OnClose { get; set; }
+    /// <summary>A close button was pressed. A click's detail is 0 only when the keyboard (or a script) made it.</summary>
+    [Parameter] public EventCallback<TabCloseRequest> OnClose { get; set; }
 
     /// <summary>Re-renders the strip alone, so a title being typed doesn't re-render the whole layout.</summary>
     public void Refresh() => StateHasChanged();

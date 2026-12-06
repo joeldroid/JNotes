@@ -95,6 +95,40 @@ public sealed class NoteTabsTests(UiAppFixture app, ITestOutputHelper output)
     }
 
     [UiFact]
+    public async Task Closing_a_tab_with_the_keyboard_keeps_the_focus_in_the_strip()
+    {
+        var tag = "nt" + Ui.Token();
+        var titleA = Ui.Unique("Alpha");
+        var titleB = Ui.Unique("Bravo");
+        var titleC = Ui.Unique("Charlie");
+        var idA = await app.SeedNoteAsync(app.Admin, titleA, "body of A", tag);
+        await app.SeedNoteAsync(app.Admin, titleB, "body of B", tag);
+        await app.SeedNoteAsync(app.Admin, titleC, "body of C", tag);
+
+        await using var s = await UiSession.StartAsync(app, app.Admin, output, viewport: Wide);
+        await UiSession.RunAsync(async () =>
+        {
+            await s.GotoInteractiveAsync($"/notes/{idA}");
+            await OpenFolderAsync(s.Page, tag);
+            await CtrlClickAsync(SidebarNote(s.Page, titleB));
+            await CtrlClickAsync(SidebarNote(s.Page, titleC));
+            await ExpectTabsAsync(s.Page, titleA, titleB, titleC);
+
+            // A tab that isn't shown: the right neighbour's close button takes the focus.
+            await CloseButton(s.Page, titleB).FocusAsync();
+            await s.Page.Keyboard.PressAsync("Enter");
+            await ExpectTabsAsync(s.Page, titleA, titleC);
+            await Expect(CloseButton(s.Page, titleC)).ToBeFocusedAsync();
+
+            // The last tab: the left one.
+            await s.Page.Keyboard.PressAsync("Enter");
+            await ExpectTabsAsync(s.Page, titleA);
+            await Expect(CloseButton(s.Page, titleA)).ToBeFocusedAsync();
+            await Expect(s.Page).ToHaveURLAsync(new Regex($"/notes/{idA}$"));
+        }, s);
+    }
+
+    [UiFact]
     public async Task Switching_tabs_keeps_typing()
     {
         var tag = "nt" + Ui.Token();
