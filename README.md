@@ -45,21 +45,21 @@ human before it is merged.
 ## Screenshots
 
 <p align="center">
-  <img src="docs/images/note-list.jpg" alt="Notes list grouped by date, with tags and a Recent section in the sidebar" width="800">
+  <img src="docs/images/note-list.jpg" alt="The notes list grouped by date, with open note tabs and a tag tree in the sidebar" width="800">
   <br>
-  <em>Your notes, grouped by when they were last updated, with search and a Recent list in the sidebar.</em>
+  <em>Your notes, grouped by when they were last updated, with the tag tree and open note tabs.</em>
 </p>
 
 <p align="center">
-  <img src="docs/images/note-view.jpg" alt="A note rendered with headings, a task list and a mermaid flowchart" width="800">
+  <img src="docs/images/note-view.jpg" alt="A note in Reading, with headings, a task list and a mermaid flowchart, and its outline and details on the right" width="800">
   <br>
-  <em>Reading a note: markdown, task lists and mermaid diagrams.</em>
+  <em>Reading a note: markdown, task lists and mermaid diagrams, with an outline and the note's details alongside.</em>
 </p>
 
 <p align="center">
-  <img src="docs/images/note-editor.jpg" alt="The note editor with markdown on the left and a live preview on the right" width="800">
+  <img src="docs/images/note-editor.jpg" alt="The note editor in Source, with a markdown toolbar over the note's text" width="800">
   <br>
-  <em>Editing with a markdown toolbar and a live preview. Changes are saved automatically.</em>
+  <em>Editing the markdown source with a toolbar; switch back to Reading with Ctrl/Cmd+E. Changes are saved automatically.</em>
 </p>
 
 ## Features
