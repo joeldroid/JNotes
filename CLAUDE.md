@@ -425,7 +425,13 @@ would, so every access check is unchanged and **the client is untrusted**.
   navigation. **Refresh:** at layout start; when a page asks through the cascading `NoteTreeRefresher` (a value, not a DI
   service, so the layout's dual-mode dependencies don't change) after a create, trash, leave, share change or a saved
   title/tag change; and on a navigation once the tree is older than 60 s, which is how other tabs and users show up. No
-  timer or push. It shares Recent's error rules.
+  timer or push. It shares Recent's error rules. **The tag page** (`/tags?path=<one escaped value>`,
+  `JNotes.Client/Pages/TagNotes.razor`, WASM) lists a folder and its whole subtree, shared notes included, grouped by relative
+  date like All notes: `TagTree.NotesUnder`/`Find`/`UntaggedNotes` (pure, Contracts) apply the tree's own rule to the
+  full unbounded `ListAsync` **in the browser**, so its count equals the folder's `Count` (pinned by a unit test). `/tags`
+  alone is an index of the top-level folders (the status bar counts only those) with a separate "N notes without a tag" link below, which is not a tag chip, and `/tags?untagged=true` (heading "Notes without a tag") lists those notes. The
+  URLs come from `TagLinks` (`JNotes.Client/Notes/`; the path is one `Uri.EscapeDataString` value so any tag character
+  survives and a `.`/`..` segment is never normalised away). The folder rows in the sidebar stay toggles, not links.
 - **"New note" lives in the sidebar header and the ribbon, not in `NoteList.razor`, so it works from any page.** Both are
   plain links to `/notes/new`. They only navigate — **nothing is created until Save** (see the draft rules under
   "Notes UI"). New notes start with an **empty title, tags, and body**. Navigating closes the mobile overlay for free. The
@@ -570,7 +576,8 @@ would, so every access check is unchanged and **the client is untrusted**.
   `Combobox<string>`; typed text that matches no suggestion is offered last as "Add new tag …",
   so every add goes through `ValueChanged`, and a comma-separated entry adds several tags (`TagList`, pure
   static). The list page has no tag filter (removed from the UI); `NoteSearchQuery.Tag`
-  still exists in Core, and tags are still searchable through the free-text box.
+  still exists in Core, and tags are still searchable through the free-text box. The tag page (`/tags`) doesn't use it
+  either (it is exact and case-sensitive) and matches the tree's rule client-side instead.
 - **`IndexedFileWriteTimeUtc` is rounded to whole microseconds on both write and compare**
   (`IndexTimestamp.ToIndexResolution`), because PostgreSQL `timestamptz` has microsecond precision
   while `File.GetLastWriteTimeUtc` has 100-nanosecond ticks. Without the rounding,
@@ -593,8 +600,8 @@ preview — the preview *is* Reading, and it is rendered only then, so typing do
 - **Toggling** is the view header's icon link ("Edit" / "Read", a real link between the two routes, so Back toggles) or
   **Ctrl/Cmd+E**, handled in `wwwroot/js/editor-lifecycle.js` (which ignores auto-repeat and an open `dialog[open]`, and
   always prevents the browser's own shortcut). A draft has no reading route, so its toggle flips the mode in place.
-- **The view header** holds the breadcrumb (plain text: the first tag's folders, then the title, "Untitled note" when
-  empty), the mode toggle and a "More actions" `PopoverMenu`: owner — **Share**, **Export PDF** (when enabled), **Move to
+- **The view header** holds the breadcrumb (the first tag's folders, each a link to its tag page through `TagLinks.Crumbs`,
+  then the title as text, "Untitled note" when empty; a draft's is plain "New note"), the mode toggle and a "More actions" `PopoverMenu`: owner — **Share**, **Export PDF** (when enabled), **Move to
   Trash**; recipient — Export PDF, **Leave**. Move to Trash confirms (`Move "X" to Trash?`, "You can restore it from Trash
   until you delete it there.") and lands on `/`; Leave confirms, saves anything still pending, calls
   `INoteSharingService.LeaveAsync` and goes to `/shared`. Both do nothing if the page moved to another note behind the
@@ -668,7 +675,13 @@ skipping empty buckets and never re-sorting. It's pure static with no clock/time
 (today → … → previous), not as independent ranges, because `monthStart` can fall *after*
 `lastWeekStart` early in a month.
 
-**The notes screen is split across three files, and the split is deliberate.**
+**Reading's tag chips are links** (`TagLinks.For(tag)`, class `jn-tag` kept); a draft's stay plain spans, because a link
+would only trigger the "Discard this new note?" prompt, and the note-list row's chips stay plain (the row is already an
+anchor). The breadcrumb keeps the **note's own spelling** of the first tag, while the tag page's heading and the tree use the
+merged label, so the two can differ in case **by design** (the tag page ignores case): don't "fix" one to match the other.
+
+**The notes screen is split across three files, and the split is deliberate.** (`TagNotes.razor` is another thin routed
+page of the same kind: it owns the `ListAsync` call and reuses `NoteGroupList`.)
 - `JNotes.Client/Pages/NoteList.razor` (`/`) owns the URL, the `Query` and all `INoteService`
   calls. `_groups` is `null` until the first load finishes, an empty list when nothing matched (safe as
   the "empty" signal only because `GroupByRelativeDate` drops empty buckets). The components below inject
@@ -945,8 +958,8 @@ CSRF token from `/api/session`. Covers auth and antiforgery (401 with no `Locati
 role → 401 on the next call), the notes, trash, sharing (the permission matrix over HTTP), image and account endpoints, the
 client's `Http*` services over the TestServer `HttpClient` (typed exceptions, 401 → handler, antiforgery retry, no retry after an identity switch),
 an enumeration of every `/api` route from the endpoint data source (authorization metadata, anonymous 401, antiforgery on every non-GET, no admin routes),
-`ApiErrorMapper`, `LoginUrl`, the Client's pure tab and workspace rules (`NoteRouteTests`, `NoteTabsTests`,
-`WorkspaceStorageTests`), and `ArchitectureTests` (Client/Contracts/Markdown reference no Core, EF Core, Npgsql or YamlDotNet;
+`ApiErrorMapper`, `LoginUrl`, the Client's pure tab, workspace and tag-link rules (`NoteRouteTests`, `NoteTabsTests`,
+`WorkspaceStorageTests`, `TagLinksTests`), and `ArchitectureTests` (Client/Contracts/Markdown reference no Core, EF Core, Npgsql or YamlDotNet;
 neither Client nor Web references MudBlazor).
 Core's own `JsonContractTests` round-trips the DTOs through `JNotesJsonContext`.
 
@@ -992,7 +1005,7 @@ class). The first opt-in run downloads Chromium (~150 MB, to `~/Library/Caches/m
   prompt), create/read/list/Recent (no type chip, read-only task lists, mermaid, image upload through the Image
   button), edit + autosave, the note page (`NotePageTests`: Ctrl/Cmd+E keeping unsaved typing and undo, a Read recipient
   held in Reading, a draft previewed before Save, switching notes, the outline, the sidebar toggles and overlays, every
-  ribbon action on a narrow screen), the tag tree (`TagTreeTests`), light/dark/system theme including no flash and the
+  ribbon action on a narrow screen), the tag tree (`TagTreeTests`), the tag page and the breadcrumb/tag-chip links to it (`TagPageTests`), light/dark/system theme including no flash and the
   `/settings` circuit (`ThemeTests`), the New-note-right-after-an-edit race, search by body and tag, sharing (Edit then View
   only), trash/restore/purge, a legacy `type: checklist` file, PDF export as an HTTP response, the sidebar overlay on a
   narrow viewport, keyboard and focus behaviour of the dialog, account menu and tag combobox plus an Administration dialog in

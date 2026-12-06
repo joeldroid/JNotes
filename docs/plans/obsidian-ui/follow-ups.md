@@ -6,13 +6,15 @@ Neither is part of those two plans. The first has since been done.
 1. **Done** ([`3-note-tabs-and-workspace.md`](3-note-tabs-and-workspace.md)). **Remember the workspace across reloads:**
    which sidebars are open or collapsed, expanded tree folders, and the notes already open in tabs. This implied **tabs for
    open notes**, which were out of scope in the first two plans.
-2. **A page that lists notes by tag.** Once it exists, make the breadcrumb tags on a note link to it. Note that
-   `NoteSearchQuery.Tag` is an exact, case-sensitive match today, while the tag tree merges case and nests on `/`.
+2. **Done** ([`4-notes-by-tag-page.md`](4-notes-by-tag-page.md)). **A page that lists notes by tag**, with the breadcrumb
+   tags and Reading's tag chips on a note linking to it. `NoteSearchQuery.Tag` is an exact, case-sensitive match, while the
+   tag tree merges case and nests on `/`, so the page filters with the tree's rule in the browser instead.
 
 ## Smaller items noticed during testing (2026-12-05), not scheduled
 
 - The breadcrumb shows the note's own tag spelling ("Home / garden") where the tree folder merges case ("home").
-  Plan 2 contradicts itself here; settle it when the breadcrumb becomes links.
+  Plan 2 contradicts itself here. **Resolved** (plan 4): settled: own spelling in the breadcrumb, merged label on the tag
+  page and in the tree.
 - In Reading below 900px, picking an outline entry closes the overlay and keyboard focus falls back to the page body.
 - The README screenshots and captions still show the old UI.
 - A comment in `src/JNotes.Core/Data/JNotesDbContext.cs` still says "Rescan Now".

@@ -66,7 +66,7 @@ human before it is merged.
 
 - **Notes** — free-form markdown, with `mermaid` code blocks rendered as diagrams (toolbar buttons insert a starter flow chart), and images inserted with the **Image** button or by pasting one (PNG, JPEG, GIF or WebP, up to 10 MB). Changes are saved automatically.
 - **Source and Reading** — each note opens for reading; switch to the markdown source and back with the button above it or **Ctrl/Cmd+E**. An outline of the headings, the note's details and who it's shared with sit beside it.
-- **Tag tree** — the sidebar shows your notes as folders by tag, and a `/` in a tag (`home/renovation`) nests one folder inside another.
+- **Tag tree** — the sidebar shows your notes as folders by tag, and a `/` in a tag (`home/renovation`) nests one folder inside another; a tag page lists every note under a folder.
 - **Tabs and a remembered workspace** — Ctrl/Cmd+click or middle-click a note to open it in a new tab; the tabs, sidebars and open folders come back after a reload (kept in the browser, per user, until you sign out).
 - **Task lists** — markdown task lists (`- [ ] item` / `- [x] item`) render as read-only checkboxes in previews and in the PDF export; edit the markdown to change them.
 - **PDF export (optional)** — an **Export PDF** item in a note's **More actions** menu opens it as a light-themed A4 PDF (images and diagrams included), rendered by a [Gotenberg](https://gotenberg.dev) container. Off unless `GOTENBERG_URL` is set.

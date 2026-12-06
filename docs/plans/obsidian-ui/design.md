@@ -15,7 +15,7 @@ screen, theme and accent and is not part of the product). This file records the 
 | Out of scope | Quick switcher / command palette, wikilinks and backlinks, graph, real folders. (Tabs came later: [`3-note-tabs-and-workspace.md`](3-note-tabs-and-workspace.md).) |
 | Accent | Violet (`#6d55d9`). |
 | Shared notes in the tag tree | Included, under the owner's tags, with a "shared" icon. |
-| Breadcrumb | Plain text until the notes-by-tag page exists (see [`follow-ups.md`](follow-ups.md)). |
+| Breadcrumb | Links to the tag page ([`4-notes-by-tag-page.md`](4-notes-by-tag-page.md)); the note's own tag spelling. |
 | Administration user list | Stays a styled table. |
 | Sidebar and folder state across reloads | Done in [`3-note-tabs-and-workspace.md`](3-note-tabs-and-workspace.md). |
 

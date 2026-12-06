@@ -40,7 +40,13 @@ else
         }
         else
         {
-            @CrumbFolders<b>@DisplayTitle</b>
+            <nav class="jn-crumb-trail" aria-label="Breadcrumb">
+                @foreach (var c in Crumbs)
+                {
+                    <a href="@c.Href">@c.Label</a><span aria-hidden="true"> / </span>
+                }
+                <b>@DisplayTitle</b>
+            </nav>
         }
     </SectionContent>
 
@@ -129,7 +135,15 @@ else
                     <div class="jn-tags">
                         @foreach (var tag in _note.Tags)
                         {
-                            <span class="jn-tag">@tag</span>
+                            @* A draft's links would only prompt "Discard this new note?". *@
+                            @if (IsDraft)
+                            {
+                                <span class="jn-tag">@tag</span>
+                            }
+                            else
+                            {
+                                <a class="jn-tag" href="@TagLinks.For(tag)">@tag</a>
+                            }
                         }
                     </div>
                 </div>
