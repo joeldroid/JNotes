@@ -1,0 +1,238 @@
+@page "/tags"
+@attribute [Authorize]
+@inject INoteService NoteService
+@inject IAppTimeZoneProvider TimeZoneProvider
+@inject IJSRuntime JS
+
+@* Thin routed page, like SharedWithMe: it owns the INoteService call and hands the grouped result to NoteGroupList,
+   which injects nothing. It filters the full list in the browser with TagTree.NotesUnder (the sidebar tree's own
+   rule: segments split on "/", case ignored, the folder and everything below it), not NoteSearchQuery.Tag, which is
+   an exact, case-sensitive match. *@
+
+<PageTitle>@PageTitleText</PageTitle>
+
+<SectionContent SectionName="@ShellSections.Crumb">
+    @if (_mode == PageMode.Index)
+    {
+        <b>Tags</b>
+    }
+    else if (_mode == PageMode.Untagged)
+    {
+        <b>Notes without a tag</b>
+    }
+    else
+    {
+        <nav class="jn-crumb-trail" aria-label="Breadcrumb">
+            <a href="@TagLinks.IndexHref">Tags</a>
+            @{
+                var crumbs = TagLinks.Crumbs(HeadingPath);
+            }
+            @for (var i = 0; i < crumbs.Count; i++)
+            {
+                <span aria-hidden="true"> / </span>
+                @if (i < crumbs.Count - 1)
+                {
+                    <a href="@crumbs[i].Href">@crumbs[i].Label</a>
+                }
+                else
+                {
+                    <b>@crumbs[i].Label</b>
+                }
+            }
+        </nav>
+    }
+</SectionContent>
+
+<h1 class="jn-page-title">@Heading</h1>
+
+@if (_mode == PageMode.Tag)
+{
+    @if (_node is { Children.Count: > 0 })
+    {
+        <nav class="jn-tag-folders" aria-label="Folders">
+            @foreach (var child in _node.Children)
+            {
+                <a class="jn-tag" href="@TagLinks.For(child.Path)">@child.Label <span class="jn-count">@child.Count</span></a>
+            }
+        </nav>
+    }
+
+    @* Rendered unconditionally so its own collapsed-section state survives a change of tag. *@
+    <NoteGroupList Groups="_groups" EmptyText="@($"No notes are tagged “{HeadingPath}”.")" />
+
+    @if (_groups is { Count: 0 })
+    {
+        <p><a href="@TagLinks.IndexHref">All tags</a></p>
+    }
+}
+else if (_mode == PageMode.Untagged)
+{
+    <NoteGroupList Groups="_groups" EmptyText="Every note has a tag." />
+}
+else if (_tree is null)
+{
+    <p class="jn-loading">Loading…</p>
+}
+else
+{
+    @if (_tree.Roots.Count == 0)
+    {
+        <p class="jn-muted">No tags yet.</p>
+    }
+    else
+    {
+        <nav class="jn-tag-folders" aria-label="Tags">
+            @foreach (var root in _tree.Roots)
+            {
+                <a class="jn-tag" href="@TagLinks.For(root.Path)">@root.Label <span class="jn-count">@root.Count</span></a>
+            }
+        </nav>
+    }
+
+    @* Not a tag, so not one of the chips above (and not counted in the status bar). *@
+    @if (_tree.Untagged.Count > 0)
+    {
+        <p><a href="@TagLinks.UntaggedHref">@(_tree.Untagged.Count == 1 ? "1 note" : $"{_tree.Untagged.Count} notes") without a tag</a></p>
+    }
+}
+
+@if (StatusText is { } status)
+{
+    <SectionContent SectionName="@ShellSections.Status"><span>@status</span></SectionContent>
+}
+
+@code {
+    private enum PageMode
+    {
+        Index,
+        Tag,
+        Untagged,
+    }
+
+    // /tags?path=<one escaped value>: a "/" in the path never meets the route parser.
+    [SupplyParameterFromQuery(Name = "path")]
+    public string? TagPath { get; set; }
+
+    // A string, not a bool: Blazor throws on a value it can't parse as one (a hand-typed ?untagged=1), which would take
+    // the whole app down. Anything but "true" is simply not Untagged.
+    [SupplyParameterFromQuery(Name = "untagged")]
+    public string? UntaggedValue { get; set; }
+
+    private bool Untagged => string.Equals(UntaggedValue, "true", StringComparison.OrdinalIgnoreCase);
+
+    private PageMode _mode = PageMode.Index;
+
+    // The requested path, normalised (segments trimmed, empty ones dropped).
+    private string _requested = "";
+
+    private TagTreeResult? _tree;
+    private TagTreeNode? _node;
+
+    // null until a load finishes (NoteGroupList shows "Loading…"); empty when nothing is filed there.
+    private IReadOnlyList<NoteGroup>? _groups;
+
+    private int _loadVersion;
+    private bool _parametersSetBefore;
+    private bool _focusHeading;
+
+    // The tree's merged spelling once loaded and known, else what was asked for.
+    private string HeadingPath => _node?.Path ?? _requested;
+
+    private string Heading => _mode switch
+    {
+        PageMode.Untagged => "Notes without a tag",
+        PageMode.Tag => string.Join(" / ", TagTree.PathSegments(HeadingPath)),
+        _ => "Tags",
+    };
+
+    private string PageTitleText => _mode == PageMode.Tag ? $"Tag: {Heading}" : Heading;
+
+    private string? StatusText
+    {
+        get
+        {
+            if (_mode == PageMode.Index)
+            {
+                if (_tree is null)
+                {
+                    return null;
+                }
+
+                var tags = _tree.Roots.Count;
+                return tags == 1 ? "1 tag" : $"{tags} tags";
+            }
+
+            if (_groups is null)
+            {
+                return null;
+            }
+
+            var count = _groups.Sum(g => g.Notes.Count);
+            return count == 1 ? "1 note" : $"{count} notes";
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // The page instance is reused when only the query string changes (tag to tag), so loading is driven from here.
+        _requested = TagTree.NormalizePath(TagPath ?? "");
+        _mode = Untagged ? PageMode.Untagged : _requested.Length > 0 ? PageMode.Tag : PageMode.Index;
+
+        if (_parametersSetBefore)
+        {
+            _focusHeading = true;
+        }
+
+        _parametersSetBefore = true;
+        _groups = null;
+        _node = null;
+        _tree = null;
+        var version = ++_loadVersion;
+
+        try
+        {
+            // Already ordered by UpdatedAt descending; neither the filter nor the grouping re-sorts.
+            var notes = await NoteService.ListAsync(new NoteSearchQuery());
+            if (version != _loadVersion)
+            {
+                return;
+            }
+
+            _tree = TagTree.Build(notes);
+            IReadOnlyList<NoteSummary> filtered = [];
+            if (_mode == PageMode.Tag)
+            {
+                _node = TagTree.Find(_tree, _requested);
+                filtered = TagTree.NotesUnder(notes, _requested);
+            }
+            else if (_mode == PageMode.Untagged)
+            {
+                filtered = TagTree.UntaggedNotes(notes);
+            }
+
+            _groups = NoteGrouping.GroupByRelativeDate(filtered, DateTimeOffset.UtcNow, TimeZoneProvider.TimeZone);
+        }
+        catch (ApiException ex) when (ex.IsUnauthorized)
+        {
+            // Session lost: the unauthorized handler is already sending the browser to /login; stay in the loading state.
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // The router's FocusOnNavigate ignores a change of the query string alone, so after tag-to-tag navigation
+        // the heading is focused here (never on the first render, which FocusOnNavigate already handles).
+        if (_focusHeading)
+        {
+            _focusHeading = false;
+            try
+            {
+                await JS.InvokeVoidAsync("jnotesUi.focusHeading");
+            }
+            catch (JSException)
+            {
+                // Focus is a nicety; a missing script must not break the page.
+            }
+        }
+    }
+}

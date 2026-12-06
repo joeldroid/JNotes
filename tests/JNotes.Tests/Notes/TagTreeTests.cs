@@ -149,4 +149,131 @@ public class TagTreeTests
         Assert.Equal(0, tree.AllCount);
         Assert.Equal(0, tree.SharedCount);
     }
+
+    [Theory]
+    [InlineData(" a // b ", "a/b")]
+    [InlineData("///", "")]
+    public void NormalizePath_joins_trimmed_segments(string tag, string expected) =>
+        Assert.Equal(expected, TagTree.NormalizePath(tag));
+
+    [Fact]
+    public void NotesUnder_matches_the_folder_and_everything_below_it_ignoring_case()
+    {
+        var garden = Note("garden", "Home/garden");
+        var beds = Note("beds", "home/garden/beds");
+        var home = Note("home", "HOME");
+        var other = Note("other", "garden");
+
+        var found = TagTree.NotesUnder([garden, beds, home, other], "home");
+
+        Assert.Equal([garden, beds, home], found);
+    }
+
+    [Fact]
+    public void NotesUnder_does_not_match_a_segment_prefix()
+    {
+        var found = TagTree.NotesUnder([Note("a", "homework"), Note("b", "home-x"), Note("c", "home")], "home");
+
+        Assert.Equal(["c"], found.Select(n => n.Title));
+    }
+
+    [Fact]
+    public void NotesUnder_keeps_input_order_and_lists_a_note_once()
+    {
+        var both = Note("both", "a/x", "a/y");
+        var first = Note("first", "a");
+        var last = Note("last", "A/z");
+
+        var found = TagTree.NotesUnder([first, both, last], "a");
+
+        Assert.Equal([first, both, last], found);
+    }
+
+    [Fact]
+    public void NotesUnder_includes_shared_notes()
+    {
+        var shared = SharedNote("shared", "work/plans");
+
+        var found = TagTree.NotesUnder([Note("mine", "play"), shared], "work");
+
+        Assert.Equal([shared], found);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("//")]
+    public void NotesUnder_with_an_empty_path_is_empty(string path) =>
+        Assert.Empty(TagTree.NotesUnder([Note("a", "x"), Note("b")], path));
+
+    [Fact]
+    public void NotesUnder_count_equals_every_folders_Count()
+    {
+        var notes = new List<NoteSummary>
+        {
+            Note("1", "home/garden", "home/garden/beds"),
+            Note("2", "Home/Garden"),
+            Note("3", "home"),
+            Note("4", "work/plans/q1", "work"),
+            SharedNote("5", "WORK/plans"),
+            Note("6", "/", "  "),
+            Note("7"),
+            Note("8", "a/ b /c", "a/b"),
+        };
+        var tree = TagTree.Build(notes);
+
+        var visited = 0;
+        void Walk(IReadOnlyList<TagTreeNode> nodes)
+        {
+            foreach (var node in nodes)
+            {
+                visited++;
+                Assert.Equal(node.Count, TagTree.NotesUnder(notes, node.Path).Count);
+                Walk(node.Children);
+            }
+        }
+
+        Walk(tree.Roots);
+
+        Assert.True(visited > 5);
+    }
+
+    [Fact]
+    public void UntaggedNotes_keeps_input_order_and_equals_Build_Untagged()
+    {
+        var notes = new List<NoteSummary>
+        {
+            Note("z"), Note("tagged", "a"), Note("slash", "/"), Note("blank", " ", "//"), Note("b"),
+        };
+
+        var untagged = TagTree.UntaggedNotes(notes);
+
+        Assert.Equal(["z", "slash", "blank", "b"], untagged.Select(n => n.Title));
+        Assert.Equal(
+            TagTree.Build(notes).Untagged.Select(n => n.Id).Order(),
+            untagged.Select(n => n.Id).Order());
+    }
+
+    [Fact]
+    public void Find_returns_the_folder_ignoring_case_and_extra_slashes()
+    {
+        var tree = TagTree.Build([Note("a", "home/garden"), Note("b", "home/Garden"), Note("c", "home/garden")]);
+
+        var node = TagTree.Find(tree, "HOME//Garden ");
+
+        Assert.NotNull(node);
+        Assert.Equal("home/garden", node.Path);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("//")]
+    [InlineData("nope")]
+    [InlineData("home/nope")]
+    [InlineData("home/garden/nope")]
+    public void Find_returns_null_for_an_unknown_or_empty_path(string path)
+    {
+        var tree = TagTree.Build([Note("a", "home/garden")]);
+
+        Assert.Null(TagTree.Find(tree, path));
+    }
 }

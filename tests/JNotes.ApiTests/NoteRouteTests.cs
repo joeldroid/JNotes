@@ -39,5 +39,8 @@ public class NoteRouteTests
     [InlineData("trash")]
     [InlineData("")]
     [InlineData("settings")]
+    [InlineData("tags")]
+    [InlineData("tags?path=notes%2Fnew")]
+    [InlineData("tags?untagged=true")]
     public void Anything_else_is_not_a_note(string path) => Assert.Null(NoteRoute.Parse(path));
 }

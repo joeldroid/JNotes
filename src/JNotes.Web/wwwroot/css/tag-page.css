@@ -1,0 +1,7 @@
+/* The tag page (/tags): the row of folder links above the grouped notes. */
+.jn-tag-folders {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0 0 18px;
+}

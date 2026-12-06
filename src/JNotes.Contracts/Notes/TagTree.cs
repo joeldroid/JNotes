@@ -32,6 +32,83 @@ public static class TagTree
     public static IReadOnlyList<string> PathSegments(string tag) =>
         tag.Split(Separator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
+    /// <summary>The tag's segments joined with <c>/</c> (trimmed, empty ones dropped); empty when the tag has no segments.</summary>
+    public static string NormalizePath(string tag) => string.Join(Separator, PathSegments(tag));
+
+    /// <summary>
+    /// True when the tag's segments start with <paramref name="pathSegments"/>, compared case-insensitively segment by
+    /// segment (so <c>home/garden</c> is under <c>home</c>, <c>homework</c> is not). False for an empty path.
+    /// </summary>
+    public static bool IsUnder(string tag, IReadOnlyList<string> pathSegments)
+    {
+        if (pathSegments.Count == 0)
+        {
+            return false;
+        }
+
+        var segments = PathSegments(tag);
+        if (segments.Count < pathSegments.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < pathSegments.Count; i++)
+        {
+            if (!string.Equals(segments[i], pathSegments[i], StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// The notes filed under <paramref name="path"/>: the folder and everything below it, which is what
+    /// <see cref="TagTreeNode.Count"/> counts. Input order is kept and each note appears once; empty for a path with no segments.
+    /// </summary>
+    public static IReadOnlyList<NoteSummary> NotesUnder(IReadOnlyList<NoteSummary> notes, string path)
+    {
+        var segments = PathSegments(path);
+        if (segments.Count == 0)
+        {
+            return [];
+        }
+
+        return notes.Where(note => note.Tags.Any(tag => IsUnder(tag, segments))).ToList();
+    }
+
+    /// <summary>The notes without a usable tag (the tree's "Untagged"), in input order.</summary>
+    public static IReadOnlyList<NoteSummary> UntaggedNotes(IReadOnlyList<NoteSummary> notes) =>
+        notes.Where(note => !HasUsableTag(note)).ToList();
+
+    /// <summary>The folder at <paramref name="path"/> (case-insensitive, extra slashes ignored), or null when there is none.</summary>
+    public static TagTreeNode? Find(TagTreeResult tree, string path)
+    {
+        var segments = PathSegments(path);
+        if (segments.Count == 0)
+        {
+            return null;
+        }
+
+        TagTreeNode? node = null;
+        var level = tree.Roots;
+        foreach (var segment in segments)
+        {
+            node = level.FirstOrDefault(n => string.Equals(n.Label, segment, StringComparison.OrdinalIgnoreCase));
+            if (node is null)
+            {
+                return null;
+            }
+
+            level = node.Children;
+        }
+
+        return node;
+    }
+
+    private static bool HasUsableTag(NoteSummary note) => note.Tags.Any(tag => PathSegments(tag).Count > 0);
+
     public static TagTreeResult Build(IReadOnlyList<NoteSummary> notes)
     {
         var root = new Folder();
@@ -39,7 +116,6 @@ public static class TagTree
 
         foreach (var note in notes)
         {
-            var tagged = false;
             foreach (var tag in note.Tags)
             {
                 var segments = PathSegments(tag);
@@ -48,7 +124,6 @@ public static class TagTree
                     continue;
                 }
 
-                tagged = true;
                 var folder = root;
                 foreach (var segment in segments)
                 {
@@ -59,7 +134,7 @@ public static class TagTree
                 folder.Notes.TryAdd(note.Id, note);
             }
 
-            if (!tagged)
+            if (!HasUsableTag(note))
             {
                 untagged.Add(note);
             }

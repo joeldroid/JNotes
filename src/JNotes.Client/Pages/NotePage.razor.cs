@@ -143,9 +143,8 @@ public partial class NotePage
 
     private string DisplayTitle => string.IsNullOrWhiteSpace(_note?.Title) ? "Untitled note" : _note.Title;
 
-    // The first tag's folders, as plain text in front of the title.
-    private string CrumbFolders =>
-        string.Concat(TagTree.PathSegments(_note?.Tags.FirstOrDefault() ?? "").Select(segment => segment + " / "));
+    // The first tag's folders in the note's own spelling, each a link to its tag page (case-insensitive there).
+    private IReadOnlyList<TagCrumb> Crumbs => TagLinks.Crumbs(_note?.Tags.FirstOrDefault() ?? "");
 
     private string ModeToggleLabel => _mode == NoteMode.Reading ? "Edit" : "Read";
 
