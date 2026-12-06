@@ -104,8 +104,8 @@ Reading becomes a link to this page. There are no server, `/api`, Core or databa
    - **Status bar:** "1 note" / "N notes".
    - **No right sidebar:** with no `.jn-right-panels`, the column hides itself.
    - **Index (`/tags`, or a path that normalises to empty):** `h1` "Tags", a link per root folder with its count, then
-     "Untagged" with its count when there is any; "No tags yet." otherwise.
-   - **Untagged:** `h1` "Untagged", crumb `Tags / <b>Untagged</b>`, notes without a usable tag (the same rule as `Build`).
+     "Untagged" with its count when there is any; "No tags yet." otherwise. *(Superseded, see Revision: Untagged is a separate link, not a chip.)*
+   - **Untagged:** `h1` "Untagged", crumb `Tags / <b>Untagged</b>`, notes without a usable tag (the same rule as `Build`). *(Superseded, see Revision: heading "Notes without a tag", no `Tags /` crumb.)*
 8. **Navigation details.** Query-only changes reuse the instance, so loading happens in `OnParametersSetAsync` with a
    `_loadVersion` guard that discards a stale response. `FocusOnNavigate` doesn't refire on a query-only change, so after
    such a change the page calls `jnotesUi.focusHeading` once in `OnAfterRenderAsync`. Mobile overlays close and tabs are
@@ -155,7 +155,7 @@ apart from a private shared helper.
 - **Header comment:** a thin routed page like `SharedWithMe`; it filters the full list in the browser with
   `TagTree.NotesUnder`, the tree's own rule, not `NoteSearchQuery.Tag`, which is exact and case-sensitive.
 - **Parameters:** `[SupplyParameterFromQuery(Name = "path")] public string? TagPath { get; set; }` and
-  `[SupplyParameterFromQuery(Name = "untagged")] public bool Untagged { get; set; }`.
+  `[SupplyParameterFromQuery(Name = "untagged")] public string? UntaggedValue { get; set; }` (a string, so an unparseable value like `?untagged=1` is ignored instead of throwing; see Revision).
 - **State:** `_mode` (Index, Tag or Untagged: Untagged when `Untagged` is set, else Tag when `TagPath.NormalizePath` is
   non-empty, else Index), `_requested` (the normalised path), `_tree`, `_node`, `_groups` (null while loading), `_count`,
   `int _loadVersion`, `bool _parametersSetBefore`, `bool _focusHeading`.
@@ -169,13 +169,13 @@ apart from a private shared helper.
 - **`OnAfterRenderAsync`:** if `_focusHeading`, clear it, then `await JS.InvokeVoidAsync("jnotesUi.focusHeading")` in a
   try/catch on `JSException`. Comment: FocusOnNavigate ignores query-only changes.
 - **Markup:**
-  - `<PageTitle>`: "Tags", "Untagged" or "Tag: {heading}".
+  - `<PageTitle>`: "Tags", "Notes without a tag" or "Tag: {heading}".
   - Crumb `SectionContent` (`ShellSections.Crumb`): `<nav class="jn-crumb-trail" aria-label="Breadcrumb">`. Index:
     `<b>Tags</b>`. Otherwise `<a href="@TagLinks.IndexHref">Tags</a>`, then for Tag each entry of
     `TagLinks.Crumbs(HeadingPath)` except the last as `<span aria-hidden="true"> / </span><a href=…>label</a>`, then
-    ` / <b>last</b>`. For Untagged, ` / <b>Untagged</b>`. `HeadingPath` is `_node?.Path ?? _requested`.
+    ` / <b>last</b>`. For Untagged (superseded, see Revision), just `<b>Notes without a tag</b>`. `HeadingPath` is `_node?.Path ?? _requested`.
   - `h1.jn-page-title`, rendered immediately in every mode: Tag: the segments of `HeadingPath` joined with " / ";
-    Untagged: "Untagged"; Index: "Tags".
+    Untagged: "Notes without a tag"; Index: "Tags".
   - **Tag mode:** if `_node is { Children.Count: > 0 }`, `<nav class="jn-tag-folders" aria-label="Folders">` with each
     child as `<a class="jn-tag" href="@TagLinks.For(child.Path)">@child.Label <span class="jn-count">@child.Count</span></a>`;
     then `<NoteGroupList Groups="_groups" EmptyText="@($"No notes are tagged “{HeadingPath}”.")" />`, unconditional; when
@@ -288,7 +288,7 @@ tree".
   `Home{t}/garden` and land on the same page. Click the crumb's `home{t}` link: A, B and C are listed (3 notes). Click
   `Tags`: `h1` is "Tags" and the `home{t}` link shows count 3. Click `beds` from the `home{t}/garden` page: only B, and the
   `h1` is focused.
-- `Untagged_page_lists_notes_without_tags`: seed an untagged note, go to `/tags`, click "Untagged", see the note.
+- `Untagged_page_lists_notes_without_tags`: seed an untagged note, go to `/tags`, click the "N notes without a tag" link, see the note.
 - `Unknown_tag_shows_the_empty_state`: `/tags?path=nope{t}`; `h1` is `nope{t}`, "No notes are tagged “nope{t}”." is shown,
   the "All tags" link exists. No allow-list needed (no 4xx).
 - `Special_characters_round_trip`: seed a note tagged `q{t}/a?b#c 50%&+`. Open it, click the crumb link `a?b#c 50%&+`; the
@@ -368,3 +368,14 @@ matching links by a name a crumb link could now share, e.g. an exact tag name; i
 
 Untagged is not a tag: the index no longer shows it as a chip (the status bar counts only real tags), it is a separate
 "N notes without a tag" link below the chips, and its page is headed "Notes without a tag" with no `Tags /` crumb prefix.
+
+## Revision after review (2026-12-06)
+
+- `?untagged=` is read as a string and only `true` counts, because a `bool` query parameter throws on `?untagged=1` and takes
+  the whole WASM app down. Pinned by `An_unparseable_untagged_value_is_ignored_not_fatal`.
+- Each load clears the previous tree, so going back to `/tags` shows "Loading…" instead of the old index.
+- `A_draft_has_no_tag_links` first proves the page is in Reading (title `h1` shown, no `TagInput`), because in Source the
+  chips are plain spans anyway. New: `Dot_segments_stay_literal_in_the_tag_url` and a `TagLinks` dot-segment case.
+- Known limitation, not fixed: a tag typed in Source and clicked in the breadcrumb within the metadata debounce window can open
+  a tag page that doesn't list the note yet (the save is flushed as the note is left); the note is not lost.
+- Not changed: only a 401 is handled when loading the page, as on `NoteList`; any other failure reaches `#blazor-error-ui`.

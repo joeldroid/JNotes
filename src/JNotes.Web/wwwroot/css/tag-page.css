@@ -4,8 +4,4 @@
     flex-wrap: wrap;
     gap: 6px;
     margin: 0 0 18px;
-
-    & .jn-count {
-        color: var(--faint);
-    }
 }

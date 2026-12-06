@@ -113,8 +113,12 @@ else
     [SupplyParameterFromQuery(Name = "path")]
     public string? TagPath { get; set; }
 
+    // A string, not a bool: Blazor throws on a value it can't parse as one (a hand-typed ?untagged=1), which would take
+    // the whole app down. Anything but "true" is simply not Untagged.
     [SupplyParameterFromQuery(Name = "untagged")]
-    public bool Untagged { get; set; }
+    public string? UntaggedValue { get; set; }
+
+    private bool Untagged => string.Equals(UntaggedValue, "true", StringComparison.OrdinalIgnoreCase);
 
     private PageMode _mode = PageMode.Index;
 
@@ -182,6 +186,7 @@ else
         _parametersSetBefore = true;
         _groups = null;
         _node = null;
+        _tree = null;
         var version = ++_loadVersion;
 
         try

@@ -166,6 +166,38 @@ public sealed class TagPageTests(UiAppFixture app, ITestOutputHelper output)
     }
 
     [UiFact]
+    public async Task Dot_segments_stay_literal_in_the_tag_url()
+    {
+        var t = Ui.Token();
+        var title = Ui.Unique("Dots");
+        var id = await app.SeedNoteAsync(app.Admin, title, "dots", $"dots{t}/../x");
+
+        await using var s = await UiSession.StartAsync(app, app.Admin, output, viewport: Wide);
+        await UiSession.RunAsync(async () =>
+        {
+            await s.GotoInteractiveAsync($"/notes/{id}");
+            await Crumb(s.Page).GetByRole(AriaRole.Link, new() { Name = "..", Exact = true }).ClickAsync();
+
+            await s.Page.WaitForURLAsync(new Regex($@"/tags\?path=dots{t}%2F\.\.$"));
+            await Expect(Heading(s.Page)).ToHaveTextAsync($"dots{t} / ..");
+            await Expect(NoteLink(s.Page, title)).ToBeVisibleAsync();
+        }, s);
+    }
+
+    [UiFact]
+    public async Task An_unparseable_untagged_value_is_ignored_not_fatal()
+    {
+        await using var s = await UiSession.StartAsync(app, app.Admin, output, viewport: Wide);
+        await UiSession.RunAsync(async () =>
+        {
+            await s.GotoInteractiveAsync("/tags?untagged=1");
+
+            await Expect(Heading(s.Page)).ToHaveTextAsync("Tags");
+            await Expect(s.Page.Locator("#blazor-error-ui")).Not.ToBeVisibleAsync();
+        }, s);
+    }
+
+    [UiFact]
     public async Task Recipient_sees_a_shared_note_under_the_owners_tag()
     {
         var t = Ui.Token();
@@ -229,7 +261,11 @@ public sealed class TagPageTests(UiAppFixture app, ITestOutputHelper output)
             await s.Page.GetByText($"Add new tag “{tag}”").ClickAsync();
 
             await s.Page.Keyboard.PressAsync("Control+e");
-            await Expect(s.Page.Locator(".jn-props span.jn-tag")).ToHaveCountAsync(1);
+            // In Source the chips are TagInput's own plain spans, so first prove the page is in Reading, whose chips are
+            // the ones that become links for a saved note.
+            await Expect(s.Page.Locator("h1.jn-note-title")).ToBeVisibleAsync();
+            await Expect(s.Page.Locator(".jn-tag-input")).ToHaveCountAsync(0);
+            await Expect(s.Page.Locator(".jn-props .jn-tags > span.jn-tag")).ToHaveCountAsync(1);
             await Expect(s.Page.Locator(".jn-props a.jn-tag")).ToHaveCountAsync(0);
             await Expect(Crumb(s.Page)).ToHaveTextAsync("New note");
             await Expect(Crumb(s.Page).GetByRole(AriaRole.Link)).ToHaveCountAsync(0);
