@@ -1,0 +1,37 @@
+services:
+  jnotes:
+    image: joeldroid/jnotes:latest
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
+    environment:
+      - NOTES_PATH=/data/notes
+      - DATA_PROTECTION_KEYS_PATH=/data/keys
+      - POSTGRES_HOST=postgres
+      - POSTGRES_DB=jnotes
+      - POSTGRES_USER=jnotes
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in a .env file}
+      - TZ=${TZ:-UTC}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      - POSTGRES_DB=jnotes
+      - POSTGRES_USER=jnotes
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in a .env file}
+    volumes:
+      - jnotes-pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jnotes -d jnotes"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  jnotes-pgdata:

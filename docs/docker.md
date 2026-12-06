@@ -1,10 +1,23 @@
 # Running with Docker
 
+The quickest way to run JNotes is the prebuilt image (`joeldroid/jnotes` on Docker Hub, `ghcr.io/joeldroid/jnotes` on the
+GitHub Container Registry) with the minimal [`docker-compose.example.yml`](../docker-compose.example.yml), which starts JNotes
+and PostgreSQL. Save it as `docker-compose.yml`, set a database password in a `.env` file next to it (compose refuses to
+start without `POSTGRES_PASSWORD`) and start it:
+
+```bash
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" > .env
+docker compose up -d
+```
+
+To build the image from source instead, run the project's own [`docker-compose.yml`](../docker-compose.yml) from a checkout:
+
 ```bash
 docker compose up --build
 ```
 
-Prebuilt images are also available from Docker Hub (`docker pull joeldroid/jnotes`) and the GitHub Container Registry (`docker pull ghcr.io/joeldroid/jnotes`); see the [README quick start](../README.md#quick-start) for using one in the compose file.
+That file also carries the optional settings the example leaves out (OIDC, PDF export, auto-tagging); see
+[Optional services](#optional-services) below. The README's [quick start](../README.md#quick-start) has the full steps.
 
 The app listens on `http://localhost:8080`. Notes and the Data Protection keys are bind-mounted to
 `./data` on the host (`./data/notes/<user-id>/*.md`, `./data/keys`) — edit note files there
@@ -34,6 +47,8 @@ Each should answer `200` with `content-encoding: br` (gzip if the client doesn't
 `.wasm` files referenced from the page. The first visit downloads the runtime (several MB); later visits come from the browser cache.
 
 ## Optional services
+
+These services and their settings are in the project's `docker-compose.yml`, not in the minimal example; copy the parts you need into your compose file.
 
 - [PDF export](pdf-export.md) — adds a Gotenberg container.
 - [Auto-tagging with Ollama](auto-tagging.md) — adds (or points at) an Ollama server.
