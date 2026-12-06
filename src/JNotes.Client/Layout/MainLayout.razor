@@ -20,6 +20,9 @@
 @if (_workspaceReady)
 {
     <div class="jn-shell @(_leftCollapsed ? "jn-no-left" : null) @(_rightCollapsed ? "jn-no-right" : null) @(_mobileNavOpen ? "jn-m-left" : null) @(_mobileRightOpen ? "jn-m-right" : null)">
+        @* First in the tab order, so a keyboard user can pass the ribbon, the sidebar and up to 20 note tabs (two stops each).
+           ui.js focuses the page: a plain "#" link would be a navigation to the router. *@
+        <a class="jn-skip" href="#jn-page">Skip to content</a>
         <nav class="jn-ribbon" aria-label="Ribbon">
             <AuthorizeView Context="auth">
                 <button type="button" class="jn-icon-btn" aria-label="Toggle left sidebar" title="Toggle left sidebar"
@@ -71,7 +74,7 @@
                     <SvgIcon Name="IconName.PanelRight" />
                 </button>
             </header>
-            <main class="jn-page">
+            <main class="jn-page" id="jn-page" tabindex="-1">
                 <CascadingValue Value="_treeRefresher" IsFixed="true">
                     <CascadingValue Value="_overlays" IsFixed="true">
                         <CascadingValue Value="_tabsHandle" IsFixed="true">
@@ -149,6 +152,8 @@
     // What the next render scrolls the tab strip to.
     private bool _revealActiveTab;
     private bool _revealNewTab;
+    // The close button to focus once a tab closed with the keyboard is gone (-1: no tabs left), else focus would drop to <body>.
+    private int? _focusCloseButton;
     // Set by the first render that has the shell; the heading is only ever focused then.
     private bool _shellRendered;
 
@@ -398,6 +403,12 @@
                 _revealNewTab = false;
                 await JS.InvokeVoidAsync("jnotesWorkspace.revealNewTab");
             }
+
+            if (_focusCloseButton is { } index && !_disposed)
+            {
+                _focusCloseButton = null;
+                await JS.InvokeVoidAsync("jnotesWorkspace.focusCloseButton", index);
+            }
         }
         catch (Exception ex) when (ex is JSDisconnectedException or JSException or OperationCanceledException)
         {
@@ -426,12 +437,20 @@
         }
     });
 
-    private void CloseTab(string key)
+    private void CloseTab(TabCloseRequest request)
     {
-        var result = _tabs.Close(key);
+        var position = _tabs.Views().ToList().FindIndex(view => view.Key == request.Key);
+        var result = _tabs.Close(request.Key);
         if (result.Changed)
         {
             PersistWorkspace();
+        }
+
+        // A tab that isn't shown closes without a navigation, so nothing else moves the focus off the removed button: it goes
+        // to the right neighbour's close button (now at the same position), else the left one.
+        if (request.ViaKeyboard && result.Changed && result.NavigateTo is null && position >= 0)
+        {
+            _focusCloseButton = Math.Min(position, _tabs.Views().Count - 1);
         }
 
         if (result.NavigateTo is { } target)

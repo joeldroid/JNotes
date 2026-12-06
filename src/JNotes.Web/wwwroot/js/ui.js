@@ -81,6 +81,15 @@
 
     // Remembered from the press, so a drag that starts inside the dialog and ends outside it doesn't close it.
     let pressedOnBackdrop = false;
+    // The skip link. Capture phase and stopped, so the router never sees a click on a "#" link; the page takes the focus.
+    document.addEventListener('click', event => {
+        if (event.target instanceof Element && event.target.closest('.jn-skip')) {
+            event.preventDefault();
+            event.stopPropagation();
+            document.getElementById('jn-page')?.focus();
+        }
+    }, true);
+
     document.addEventListener('pointerdown', event => {
         pressedOnBackdrop = isOnBackdrop(event);
     });

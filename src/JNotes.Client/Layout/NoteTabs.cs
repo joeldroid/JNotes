@@ -8,6 +8,9 @@ public sealed record NoteTabView(string Key, string Href, string Label, bool Sel
 /// <summary>The outcome of closing a tab.</summary>
 /// <param name="Changed">A tab was removed.</param>
 /// <param name="NavigateTo">Where to go, when the closed tab was the one shown.</param>
+/// <summary>A tab's close button was pressed. <paramref name="ViaKeyboard"/>: it was Enter or Space, not a pointer.</summary>
+public sealed record TabCloseRequest(string Key, bool ViaKeyboard);
+
 public sealed record TabCloseResult(bool Changed, string? NavigateTo);
 
 /// <summary>

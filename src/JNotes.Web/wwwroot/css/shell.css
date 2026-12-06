@@ -288,6 +288,30 @@
     white-space: nowrap;
 }
 
+/* The skip link: off-screen until it has the focus. Fixed, so it takes no grid cell and the shell's overflow doesn't clip it. */
+.jn-skip {
+    position: fixed;
+    top: 8px;
+    left: 8px;
+    z-index: 30;
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-s);
+    background: var(--bg-raised);
+    color: var(--link);
+    box-shadow: var(--shadow);
+
+    &:not(:focus) {
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        border: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
 /* The page scrolls across the whole pane; its padding keeps the content in a centred column. */
 .jn-page {
     --page-measure: var(--measure);
@@ -295,6 +319,11 @@
     min-height: 0;
     padding: 20px max(24px, calc((100% - var(--page-measure)) / 2)) 96px;
     overflow: auto;
+
+    /* Only the skip link and script put the focus here: it isn't a control, so no ring. */
+    &:focus {
+        outline: none;
+    }
 
     /* The user table needs more than the reading measure. */
     &:has(.jn-settings-wide) {
