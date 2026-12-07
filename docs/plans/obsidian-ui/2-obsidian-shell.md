@@ -27,7 +27,6 @@ Prerequisite: Plan 1 is merged (tokens, `controls.css`, `shell.css`, `JNotes.Cli
   - Extensions use `DocumentProcessed` walks (`ImageLinkMarkdownExtension`), and `Setup(MarkdownPipeline, Markdig.Renderers.IMarkdownRenderer)` must be fully qualified.
 - **Tags.**
   - `TagList.ParseInput` splits only on commas, so `/` survives tag input.
-  - `AutoTagNormalizer.NormalizeOne` keeps interior `/` (it only trims `-`, `.`, `/` at the ends), so the auto-tagger can produce nested tags.
   - YAML front matter stores tags as a `List<string>`, so `/` is a plain scalar.
   - Search matches tags with `ILIKE` over `NoteIndexTags`.
   - Tags are case-sensitive in storage (`NoteIndexUserTags` key, exact `Tag` filter) but de-duplicated case-insensitively per note (`TagList.AddTags`).

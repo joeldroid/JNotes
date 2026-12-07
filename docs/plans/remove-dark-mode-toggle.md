@@ -125,7 +125,7 @@ Setup: use a throwaway database and notes folder, never the user's `jnotes` DB o
     $env:POSTGRES_DB="jnotes_manual_theme"
     $env:NOTES_PATH="C:\Users\Joel\AppData\Local\Temp\claude\C--Data-Code-JNotes\dced776c-09ae-40f3-8dbb-01ce79689eac\scratchpad\notes"
     $env:DATA_PROTECTION_KEYS_PATH="C:\Users\Joel\AppData\Local\Temp\claude\C--Data-Code-JNotes\dced776c-09ae-40f3-8dbb-01ce79689eac\scratchpad\keys"
-    $env:GOTENBERG_URL="http://localhost:3000"; $env:OLLAMA_URL=""
+    $env:GOTENBERG_URL="http://localhost:3000"
     dotnet run --project src/JNotes.Web --no-launch-profile
 
 (`jnotes-debug-pdf` must be running on `localhost:3000`. Do not `docker compose up` the whole debug file.)

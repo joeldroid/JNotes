@@ -7,7 +7,6 @@ using JNotes.Core.Serialization;
 using JNotes.Core.Settings;
 using JNotes.Core.Sharing;
 using JNotes.Core.Storage;
-using JNotes.Core.Tagging;
 using JNotes.Core.Time;
 using JNotes.Core.Users;
 using Microsoft.AspNetCore.Identity;
@@ -25,7 +24,7 @@ namespace JNotes.Core;
 /// this (plus <see cref="HostExtensions"/>) — it never registers a <see cref="DbContext"/> or
 /// file-store implementation itself, which is what keeps Web from having a reason to reach past
 /// <c>INoteService</c>/<c>ISettingsService</c>/<c>INoteIndexReconciler</c>/<c>IUserRepository</c>/
-/// <c>IUserManagementService</c>/<c>IImageService</c>/<c>INoteExportService</c>/<c>INoteAutoTagger</c>/<c>INoteSharingService</c>/<c>IAccountService</c>/<c>INoteImageReader</c> into Core's internals.
+/// <c>IUserManagementService</c>/<c>IImageService</c>/<c>INoteExportService</c>/<c>INoteSharingService</c>/<c>IAccountService</c>/<c>INoteImageReader</c> into Core's internals.
 /// (<c>INoteService</c>, <c>INoteSharingService</c>, <c>IImageUploadService</c> and <c>IAccountService</c> are declared in <c>JNotes.Contracts</c>, which the
 /// browser-side client implements over HTTP.)
 /// Two deliberate exceptions: <c>ICurrentUserContext</c> and <c>IPdfExportAssetSource</c> are declared
@@ -98,36 +97,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<INoteExportService, NoteExportService>();
         // IPdfExportAssetSource is intentionally NOT registered here — like ICurrentUserContext, JNotes.Web does (its files are Web's wwwroot).
 
-        // Optional background Ollama auto-tagging — off unless OLLAMA_URL is a valid http(s) URL (AutoTagOptions.IsEnabled).
-        services.Configure<AutoTagOptions>(options =>
-        {
-            options.OllamaUrl = configuration["OLLAMA_URL"] ?? options.OllamaUrl;
-            if (!string.IsNullOrWhiteSpace(configuration["OLLAMA_MODEL"]))
-            {
-                options.Model = configuration["OLLAMA_MODEL"]!.Trim();
-            }
-
-            options.Timeout = AutoTagOptions.ParseTimeout(configuration["OLLAMA_TIMEOUT_SECONDS"]);
-            options.IntervalMinutes = AutoTagOptions.ParseIntervalMinutes(configuration["AUTO_TAG_INTERVAL_MINUTES"]);
-            options.BatchSize = AutoTagOptions.ParseBatchSize(configuration["AUTO_TAG_BATCH_SIZE"]);
-        });
-        services.AddHttpClient<ITagModelClient, OllamaTagModelClient>((sp, client) =>
-        {
-            var autoTag = sp.GetRequiredService<IOptions<AutoTagOptions>>().Value;
-            if (autoTag.OllamaBaseUri is { } baseUri)
-            {
-                client.BaseAddress = baseUri;
-            }
-
-            client.Timeout = autoTag.Timeout;
-        })
-        // The default handler logs the full request URL at Information on every call; the Ollama URL must never be logged.
-        .RemoveAllLoggers();
         services.TryAddSingleton(TimeProvider.System);
-        // Not derived from the files, unlike the NoteIndex* tables — see NoteAutoTagAttempt.
-        services.AddSingleton<IAutoTagStateRepository, PostgresAutoTagStateRepository>();
-        // Scoped like IImageCleanupService: the singleton hosted service that drives it makes a scope per pass.
-        services.AddScoped<INoteAutoTagger, NoteAutoTagger>();
 
         services.AddDbContextFactory<JNotesDbContext>((sp, options) =>
         {

@@ -166,7 +166,7 @@ Integration tests (real PostgreSQL via `CoreServicesFixture`):
 - Run: `dotnet test tests/JNotes.Tests --filter "FullyQualifiedName~NoteIndexRepositoryTests|FullyQualifiedName~NoteSharingTests"`, then the full suite.
 
 ## Manual verification
-**Setup:** throwaway database and folder, never `jnotes` or `App_Data/notes`; don't stop or recreate `jnotes-debug-*` containers; `OLLAMA_URL` empty.
+**Setup:** throwaway database and folder, never `jnotes` or `App_Data/notes`; don't stop or recreate `jnotes-debug-*` containers.
 
 ```powershell
 docker exec jnotes-debug-db createdb -U jnotes jnotes_manual_recent   # "already exists" error is fine
@@ -174,7 +174,7 @@ $env:ASPNETCORE_ENVIRONMENT="Development"; $env:ASPNETCORE_URLS="http://localhos
 $env:POSTGRES_HOST="localhost"; $env:POSTGRES_PORT="5432"; $env:POSTGRES_DB="jnotes_manual_recent"
 $env:POSTGRES_USER="jnotes"; $env:POSTGRES_PASSWORD="jnotes"; $env:TZ="Australia/Melbourne"
 $env:NOTES_PATH="C:\Users\Joel\AppData\Local\Temp\jnotes-manual-recent\notes"
-$env:DATA_PROTECTION_KEYS_PATH="C:\Users\Joel\AppData\Local\Temp\jnotes-manual-recent\keys"; $env:OLLAMA_URL=""
+$env:DATA_PROTECTION_KEYS_PATH="C:\Users\Joel\AppData\Local\Temp\jnotes-manual-recent\keys"
 dotnet build JNotes.slnx            # 0 errors, no new warnings
 dotnet format JNotes.slnx --verify-no-changes
 dotnet test JNotes.slnx

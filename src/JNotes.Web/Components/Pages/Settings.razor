@@ -2,7 +2,6 @@
 @attribute [Authorize(Roles = nameof(UserRole.Admin))]
 @using System.ComponentModel.DataAnnotations
 @using JNotes.Core
-@using JNotes.Web.Tagging
 @using Microsoft.Extensions.Options
 @inject ISettingsService SettingsService
 @inject INoteIndexReconciler Reconciler
@@ -14,8 +13,6 @@
 @inject ICurrentUserContext CurrentUser
 @inject IOptions<OidcOptions> OidcOptionsAccessor
 @inject IOptions<JNotesOptions> JNotesOptionsAccessor
-@inject IOptions<AutoTagOptions> AutoTagOptionsAccessor
-@inject AutoTagStatus AutoTagStatus
 @inject NavigationManager NavigationManager
 @inject AuthenticationStateProvider AuthenticationStateProvider
 
@@ -165,45 +162,6 @@
                     <div class="jn-alert-detail">Cleanup failed for @cleanup.UsersFailed user(s) — see the server log.</div>
                 }
             </Alert>
-        }
-    </section>
-
-    <section class="jn-settings">
-        <h2>Auto-tagging</h2>
-        @if (!AutoTagOptionsAccessor.Value.IsEnabled)
-        {
-            <p class="jn-settings-intro">
-                Off. Set OLLAMA_URL to tag untagged notes automatically with a local Ollama model.
-            </p>
-        }
-        else
-        {
-            <p class="jn-settings-intro">
-                Every @AutoTagOptionsAccessor.Value.IntervalMinutes minute(s), up to @AutoTagOptionsAccessor.Value.BatchSize untagged
-                note(s) per pass are sent to the Ollama model <code class="jn-code">@AutoTagOptionsAccessor.Value.Model</code> and tagged.
-                Notes changed in the last @((int)AutoTagSchedule.MinNoteAge.TotalMinutes) minutes wait. Tags you've written are never
-                changed, and each note is tried once.
-            </p>
-            <div class="jn-setrow">
-                <div>Last pass</div>
-                <span>
-                    @(_autoTagStatus.IsRunning
-                        ? "running now"
-                        : _autoTagStatus.LastPassFinishedUtc is { } lastPass
-                            ? $"{TimeZoneProvider.ToAppTimeZone(lastPass):f}, {_autoTagStatus.LastPassTagged} tagged"
-                            : "not yet")
-                </span>
-            </div>
-            <div class="jn-setrow">
-                <div>Tagged since startup</div>
-                <span>@_autoTagStatus.TaggedSinceStartup</span>
-            </div>
-            @if (_autoTagStatus.UnavailableReason is { } unavailableReason)
-            {
-                <Alert Severity="AlertSeverity.Warning">
-                    Ollama unavailable@(_autoTagStatus.UnavailableSinceUtc is { } since ? $" since {TimeZoneProvider.ToAppTimeZone(since):f}" : ""): @unavailableReason
-                </Alert>
-            }
         }
     </section>
 
@@ -376,9 +334,6 @@
     private AllUsersImageCleanupResult? _imageCleanupResult;
     private string? _imageCleanupError;
 
-    // A snapshot taken at page load (admins only): the card doesn't update live.
-    private AutoTagStatusSnapshot _autoTagStatus = new(false, null, 0, 0, null, null);
-
     private bool _passwordAuthEnabled;
     private OidcOptions _oidc = new();
     private string? _securityError;
@@ -415,7 +370,6 @@
             await RefreshCountAsync();
             _imageCleanupDays = await SettingsService.GetImageCleanupIntervalDaysAsync();
             _imageCleanupLastRun = await SettingsService.GetImageCleanupLastRunUtcAsync();
-            _autoTagStatus = AutoTagStatus.Snapshot;
 
             _oidc = OidcOptionsAccessor.Value;
             _passwordAuthEnabled = await SettingsService.GetPasswordAuthEnabledAsync();

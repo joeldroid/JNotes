@@ -102,7 +102,7 @@ public class NoteMarkdownSerializerTests
     [Fact]
     public void Serialize_of_a_canonical_file_is_byte_identical()
     {
-        // The auto-tagger rewrites a note only if Serialize(Deserialize(raw)) == raw, so the front matter's
+        // Existing files must round-trip unchanged (Serialize(Deserialize(raw)) == raw), so the front matter's
         // key order and the `type: text` line must stay exactly as existing files have them.
         var raw = "---\n" +
                   "id: 3fa85f64-5717-4562-b3fc-2c963f66afa6\n" +

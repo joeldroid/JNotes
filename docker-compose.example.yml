@@ -13,9 +13,8 @@ services:
       - POSTGRES_USER=jnotes
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in a .env file}
       - TZ=${TZ:-UTC}
-      # Optional: PDF export and auto-tagging. Both stay off while these are empty.
+      # Optional: PDF export. Stays off while this is empty.
       - GOTENBERG_URL=${GOTENBERG_URL:-}
-      - OLLAMA_URL=${OLLAMA_URL:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -47,17 +46,5 @@ services:
       - "--chromium-allow-list=^file:///tmp/.*"
     restart: unless-stopped
 
-  # Optional: AI auto-tagging. Add to .env:
-  #   COMPOSE_PROFILES=ollama   (or pdf,ollama for both)
-  #   OLLAMA_URL=http://ollama:11434
-  # Then pull the model once: docker compose exec ollama ollama pull phi4
-  ollama:
-    image: ollama/ollama:0.34.4
-    profiles: ["ollama"]
-    volumes:
-      - ollama-models:/root/.ollama
-    restart: unless-stopped
-
 volumes:
   jnotes-pgdata:
-  ollama-models:

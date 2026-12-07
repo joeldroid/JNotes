@@ -219,7 +219,7 @@ New tests:
   This uses Playwright's network fulfilment to inject a fault. Nothing in the app is mocked.
 
 ## Manual verification (for the tester)
-Never stop, remove or recreate `jnotes-debug-db`, `jnotes-debug-pdf` or `jnotes-debug-ollama`, and never run a whole-file `docker compose up` on `docker-compose.debug.yml`.
+Never stop, remove or recreate `jnotes-debug-db` or `jnotes-debug-pdf`, and never run a whole-file `docker compose up` on `docker-compose.debug.yml`.
 
 1. **Build and format**
    - `dotnet build JNotes.slnx`: no warnings or errors.
@@ -233,7 +233,7 @@ Never stop, remove or recreate `jnotes-debug-db`, `jnotes-debug-pdf` or `jnotes-
    - `JNOTES_UI_TESTS=1 dotnet test tests/JNotes.UiTests --filter "FullyQualifiedName~BootFailureTests"`, then the whole UI suite with `JNOTES_UI_TESTS=1 dotnet test tests/JNotes.UiTests`. `EditorTests`, `SessionLossTests` and `CreateNoteTests` must stay green.
 4. **Scratch instance** (throwaway database and folder; never the `jnotes` database or `App_Data`):
    ```
-   S=$(mktemp -d); POSTGRES_HOST=localhost POSTGRES_DB=jnotes_scratch_review POSTGRES_USER=jnotes POSTGRES_PASSWORD=jnotes NOTES_PATH=$S/notes DATA_PROTECTION_KEYS_PATH=$S/keys ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://localhost:5199 OLLAMA_URL= dotnet run --project src/JNotes.Web --no-launch-profile
+   S=$(mktemp -d); POSTGRES_HOST=localhost POSTGRES_DB=jnotes_scratch_review POSTGRES_USER=jnotes POSTGRES_PASSWORD=jnotes NOTES_PATH=$S/notes DATA_PROTECTION_KEYS_PATH=$S/keys ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://localhost:5199 dotnet run --project src/JNotes.Web --no-launch-profile
    ```
    Open http://localhost:5199/setup and create admin `admin` / `admin@example.com` / `Test1234`. In Administration, add a Member `bob` and reset his password.
    - **Boot retry (F5):**

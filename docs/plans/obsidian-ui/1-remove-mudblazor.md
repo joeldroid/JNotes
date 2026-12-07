@@ -259,7 +259,7 @@ For every file: remove every `<Mud…>` and `Icons.Material…`, keep every clas
 Settings must leave MudBlazor **before** Phase D removes `MudDialogProvider`/`MudPopoverProvider` from the layout.
 
 28. **`src/JNotes.Web/Components/Pages/Settings.razor`.**
-    - Use sections with `<h2>` and `.jn-setrow` rows (label and explanation left, control right), as in the mockup. Every existing section and function stays: Security, Storage, Index, Images, Auto-tagging, User management, Add user, and the three dialogs. Page title stays "Administration".
+    - Use sections with `<h2>` and `.jn-setrow` rows (label and explanation left, control right), as in the mockup. Every existing section and function stays: Security, Storage, Index, Images, User management, Add user, and the three dialogs. Page title stays "Administration".
     - Switch: `<input type="checkbox" role="switch" class="jn-switch" id="password-auth" @key="_securityVersion" checked="@_passwordAuthEnabled" disabled="@(!_oidc.IsConfigured && _passwordAuthEnabled)" @onchange="e => TogglePasswordAuthAsync((bool)e.Value!)">` with `<label for="password-auth">Allow username/password login</label>`. Keep the `_securityVersion` comment.
     - Numeric field: `<input type="number" class="jn-field jn-days-field" min max step="1" @bind="_imageCleanupDays" @bind:event="oninput" aria-label="Days between image cleanups">`.
     - Table: `<table class="jn-table">` with the same columns and the same disabled logic and titles on the row buttons ("Edit profile", "Reset password", "Delete").
@@ -430,7 +430,7 @@ Use a throwaway instance, never the `jnotes` DB or `App_Data`. Use `scripts/scra
 ```bash
 export ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://localhost:5231
 export POSTGRES_HOST=localhost POSTGRES_PORT=5432 POSTGRES_USER=jnotes POSTGRES_PASSWORD=jnotes POSTGRES_DB=jnotes_manual_ui
-export NOTES_PATH=/tmp/jnotes-manual/notes DATA_PROTECTION_KEYS_PATH=/tmp/jnotes-manual/keys OLLAMA_URL= GOTENBERG_URL=http://localhost:3000
+export NOTES_PATH=/tmp/jnotes-manual/notes DATA_PROTECTION_KEYS_PATH=/tmp/jnotes-manual/keys GOTENBERG_URL=http://localhost:3000
 dotnet run --project src/JNotes.Web --no-launch-profile
 ```
 

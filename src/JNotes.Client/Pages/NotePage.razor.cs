@@ -522,7 +522,7 @@ public partial class NotePage
             // The save response is always a new instance (it came over HTTP), and the user may have kept typing while it
             // was in flight, so never copy the body back. The owner adopts only UpdatedAt; an Edit recipient's response
             // is the owner's file with just the body merged in, so they also adopt the owner's current title/tags (a
-            // concurrent rename or auto-tag), which they can't edit themselves.
+            // concurrent rename), which they can't edit themselves.
             if (_access is { IsOwner: false })
             {
                 _note.Title = saved.Title;

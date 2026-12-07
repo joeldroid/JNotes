@@ -18,7 +18,7 @@ The notes UI is rewritten to run in the browser, and `/settings` (Administration
   - `NoteEditor`: `INoteService`, `IAppTimeZoneProvider`, `IDialogService`.
   - `Account`: `IUserRepository`, `IUserManagementService`, `ICurrentUserContext`.
   - `ChangePassword`: `IUserRepository`, `ICurrentUserContext`. **The 8-character password rule is enforced only in the page.**
-  - `Settings` (`[Authorize(Roles=Admin)]`): many Core services, `AutoTagStatus`, `UpdateProfileAsync`, `DeleteUserAsync`, `NavigateTo("/settings", forceLoad:true)`.
+  - `Settings` (`[Authorize(Roles=Admin)]`): many Core services, `UpdateProfileAsync`, `DeleteUserAsync`, `NavigateTo("/settings", forceLoad:true)`.
   - `NotFound`, `AccessDenied`: `[AllowAnonymous]`.
   - `Error`: cascading `HttpContext`.
 - Layout: `MainLayout` injects `IBrowserViewportService`, `AuthenticationStateProvider`, `IUserRepository`, `ICurrentUserContext`, `INoteService`, and refreshes Recent on every `LocationChanged`. `NavMenu` searches by programmatic `NavigateTo("/?q=…")`. `AccountMenu` and `RecentNotes` inject nothing. `AuthLayout` is static-only. `MainLayout.razor.css` and `ReconnectModal.razor(.css/.js)` are the only scoped assets.
@@ -366,7 +366,7 @@ Every route also returns 401 when unauthenticated (no redirect), 400 `antiforger
   - `NoteSharingTests`: resolve `INoteImageReader`.
   - The rest stays valid apart from namespaces (`MarkdownRendererTests` and `PdfMarkdownRendererTests` now run against `JNotes.Markdown`).
 - **New `tests/JNotes.ApiTests`** (xUnit 2.9.3, `Microsoft.AspNetCore.Mvc.Testing` 10.0.12, Test.Sdk, Npgsql; references Web and Client; links `../JNotes.Tests/Infrastructure/TestPostgresDatabase.cs` like UiTests; **runs by default**, needs PostgreSQL like the integration tests).
-  - `Infrastructure/ApiAppFixture.cs`: a collection fixture with a `jnotes_api_<guid>` DB, temp notes and keys folders, and env vars set under a static lock exactly like `UiAppFixture` (including `ASPNETCORE_APPLICATIONNAME`, nulling `OLLAMA_URL`/`OIDC_*`, `AUTO_INDEX_INTERVAL_MINUTES=0`). It hosts on TestServer and creates `admin` (Admin), `alice` and `bob` (Members) through `IUserRepository`.
+  - `Infrastructure/ApiAppFixture.cs`: a collection fixture with a `jnotes_api_<guid>` DB, temp notes and keys folders, and env vars set under a static lock exactly like `UiAppFixture` (including `ASPNETCORE_APPLICATIONNAME`, nulling `OIDC_*`, `AUTO_INDEX_INTERVAL_MINUTES=0`). It hosts on TestServer and creates `admin` (Admin), `alice` and `bob` (Members) through `IUserRepository`.
   - `ApiTestClient`: `CreateClient(new() { HandleCookies = true, AllowAutoRedirect = false })`. It signs in through the real `/login` form: GET it, post back every hidden `<input>`, and fill the inputs whose `id` is `username`/`password` (read their `name` from the HTML; don't hard-code). It then reads `/api/session` for the CSRF token.
   - `ApiAuthTests`:
     - anonymous `/api/notes` → 401 with no `Location`;
@@ -407,7 +407,7 @@ Every route also returns 401 when unauthenticated (no redirect), 400 `antiforger
   ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://localhost:5231 \
   POSTGRES_HOST=localhost POSTGRES_PORT=5432 POSTGRES_DB=jnotes_wasm_scratch POSTGRES_USER=jnotes POSTGRES_PASSWORD=jnotes \
   NOTES_PATH=$TMPDIR/jnotes-wasm/notes DATA_PROTECTION_KEYS_PATH=$TMPDIR/jnotes-wasm/keys TZ=Australia/Melbourne \
-  GOTENBERG_URL=http://localhost:3000 OLLAMA_URL= \
+  GOTENBERG_URL=http://localhost:3000 \
   dotnet run --project src/JNotes.Web --no-launch-profile
   ```
   EF `MigrateAsync` creates the database. If it doesn't, run `docker exec jnotes-debug-db createdb -U jnotes jnotes_wasm_scratch`. Open `http://localhost:5231`, create the first admin at `/setup`, then add a Member in Administration for the two-user checks.
@@ -468,7 +468,7 @@ Also decided: do not commit unless the user asks. Each phase is left as uncommit
 ## Out of scope
 - Offline, PWA or service worker; mobile or native clients; public API versioning, OpenAPI or tokens; CORS; AOT or `wasm-tools` native relinking.
 - Moving Administration (`Settings.razor`), `/login` or `/setup` off their current modes, and adding any admin, user-management, settings, reconcile or image-cleanup HTTP endpoint.
-- Changing autosave semantics beyond D15 (cross-tab locking stays last-writer-wins), the note file format, the index, migrations, auto-tagging, PDF export behaviour, or the theme.
+- Changing autosave semantics beyond D15 (cross-tab locking stays last-writer-wins), the note file format, the index, migrations, PDF export behaviour, or the theme.
 - The standing debug containers (`jnotes-debug-*`): never stop, recreate or `down` them. Never touch the user's `jnotes` database or `App_Data`.
 - Fixing the pre-existing `ReturnUrl` open-redirect and `/logout` CSRF (report them to the user only).
 

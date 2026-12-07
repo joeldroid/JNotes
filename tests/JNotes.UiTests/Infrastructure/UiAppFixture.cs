@@ -69,8 +69,8 @@ public sealed class UiAppFixture : IAsyncLifetime
         _database = await TestPostgresDatabase.CreateAsync("jnotes_ui_");
         var pg = new NpgsqlConnectionStringBuilder(_database.ConnectionString);
 
-        // A null value is removed from the environment for the duration, so a developer's own OLLAMA_URL or OIDC_*
-        // can't leak into the app (and can't turn on auto-tagging or the OIDC button).
+        // A null value is removed from the environment for the duration, so a developer's own OIDC_*
+        // can't leak into the app (and can't turn on the OIDC button).
         var environment = new Dictionary<string, string?>
         {
             ["POSTGRES_HOST"] = pg.Host,
@@ -81,8 +81,6 @@ public sealed class UiAppFixture : IAsyncLifetime
             ["NOTES_PATH"] = NotesPath,
             ["DATA_PROTECTION_KEYS_PATH"] = Path.Combine(_root, "keys"),
             ["GOTENBERG_URL"] = UiSettings.GotenbergUrl, // the route is mapped; the PDF test itself skips if unreachable
-            ["OLLAMA_URL"] = null,
-            ["AUTO_TAG_ENABLED"] = null,
             ["AUTO_INDEX_INTERVAL_MINUTES"] = "0",
             ["TZ"] = "UTC",
             ["ASPNETCORE_ENVIRONMENT"] = "Development",

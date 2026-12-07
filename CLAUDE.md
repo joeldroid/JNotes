@@ -74,7 +74,7 @@ suppressed in place at the three deliberate point-in-time `GetAuthenticationStat
 **Web never touches the filesystem or EF Core/PostgreSQL directly** — only Core's interfaces
 (`INoteService`, `ISettingsService`, `INoteIndexReconciler`, `IUserRepository`,
 `IUserManagementService`, `IAccountService`, `IImageService`, `IImageCleanupService`, `INoteExportService`,
-`INoteAutoTagger`, `INoteSharingService`; the page-facing ones are declared in Contracts, the rest in Core).
+`INoteSharingService`; the page-facing ones are declared in Contracts, the rest in Core).
 Enforced at build time: `Microsoft.CodeAnalysis.BannedApiAnalyzers`
 (`src/JNotes.Web/BannedSymbols.txt`) bans `System.IO.File`/`Directory`, `DbContext`, and Npgsql's
 `NpgsqlConnection`/`NpgsqlDataSource` in Web. Client, Contracts and Markdown have their own `BannedSymbols.txt`
@@ -108,8 +108,7 @@ providers that supply `urls`/`http_ports`, and clearing them would break Kestrel
 Logging defaults (`Default=Information`, `Microsoft.AspNetCore=Warning`) live there too, as the
 lowest-priority in-memory source (not `AddFilter`, which would beat an env override). Local-dev values live
 in `src/JNotes.Web/Properties/launchSettings.json` (committed; the debug DB password is already public; no
-secrets — `OIDC_*` is absent so it comes from the developer's own environment; `OLLAMA_URL` is present and
-empty on purpose). The `http` and `https` profiles' env blocks are duplicated (JSON can't share them) and
+secrets — `OIDC_*` is absent so it comes from the developer's own environment). The `http` and `https` profiles' env blocks are duplicated (JSON can't share them) and
 must be edited together. `POSTGRES_HOST`/`POSTGRES_DB`/`POSTGRES_USER` are required
 (`JNotesOptions.GetMissingRequiredPostgresSettings`; the fail-fast error names them); blank counts as unset
 for the string settings. `JNotesDbContextFactory` (design-time, `dotnet ef`) reads `POSTGRES_*` straight
@@ -360,7 +359,7 @@ would, so every access check is unchanged and **the client is untrusted**.
   (there is no sidebar entry) and talks to `IAccountService` only (so no `ICurrentUserContext` and no first-lifecycle-method
   rule). `Settings.razor` (`/settings`, page title "Administration", `[Authorize(Roles = "Admin")]`, **the only page left on a
   Blazor Server circuit**)
-  holds Security, Storage, Index, Images, Auto-tagging, the user table and add/edit/delete user; its
+  holds Security, Storage, Index, Images, the user table and add/edit/delete user; its
   "Administration" item in the account widget (and the ribbon's gear; there is no sidebar link) sits inside
   `<AuthorizeView Roles="Admin" Context="adminAuth">`, but that is cosmetic — the
   route attribute is what stops a Member (they get `Routes.razor`'s "not authorized" message). The links between the two
@@ -540,7 +539,7 @@ would, so every access check is unchanged and **the client is untrusted**.
   Timestamps are UTC in storage; `JNotesOptions.TimeZoneId`/`AppTimeZoneProvider` (`TZ` env var)
   affect only *display*.
   The front matter `type` key is a fixed `text` marker, written in its original position (so existing files stay
-  byte-identical for the auto-tagger's canonical-format guard) and ignored on read; legacy `type: checklist` files
+  byte-identical) and ignored on read; legacy `type: checklist` files
   are read as text notes, and the index has no type column.
 - **The index lives in the same PostgreSQL database and schema as users/settings** — one connection
   string (assembled from `POSTGRES_HOST`/`POSTGRES_PORT`/`POSTGRES_DB`/`POSTGRES_USER`/
@@ -550,9 +549,8 @@ would, so every access check is unchanged and **the client is untrusted**.
   `NoteIndex*` table prefix (`NoteIndexEntries`, `NoteIndexTags`) is the "these are the throwaway,
   rebuildable ones" marker in `psql` — a schema boundary would add no guarantee `NoteIndexReconciler`
   doesn't already provide, since the tables can be `TRUNCATE`d and rebuilt from disk at any time.
-  `NoteAutoTagAttempts` (the background tagger's memory, see "Auto-tagging") and `NoteShares` (per-note
-  sharing grants, see "Note sharing") are the only **non-`NoteIndex*`** note-related tables, precisely because
-  they are *not* derived: neither can be rebuilt from the files.
+  `NoteShares` (per-note sharing grants, see "Note sharing") is the only **non-`NoteIndex*`** note-related
+  table, precisely because it is *not* derived: it can't be rebuilt from the files.
 - **Tags are a child table (`NoteIndexTags`), not a `jsonb`/`text[]` column**, because search has to
   match title OR body OR *any tag* with `ILIKE` in one translatable LINQ query —
   `jsonb_array_elements_text` isn't expressible in LINQ, and Npgsql's `text[]` mapping has no "any
@@ -837,8 +835,8 @@ implement the interface.
 An owner shares one note with any other user as **Read** or **Edit**. **The file never moves or gets copied**
 — it stays at `{NotesFolder}/{ownerId}/{noteId}.md` — and every access check is made in Core, on every call.
 
-**Model.** `NoteShares` (`NoteShare`, `Data/`) is the source of truth for grants and is **not derived** (like
-`NoteAutoTagAttempts`, so no `NoteIndex*` prefix): PK `(NoteId, SharedWithUserId)` (the resolver's lookup; one
+**Model.** `NoteShares` (`NoteShare`, `Data/`) is the source of truth for grants and is **not derived** (so no
+`NoteIndex*` prefix): PK `(NoteId, SharedWithUserId)` (the resolver's lookup; one
 owner per recipient), indexes on `(OwnerUserId, NoteId)` and `SharedWithUserId`, `Permission` stored as the enum
 name, **both FKs to `Users` cascade** (PostgreSQL allows two cascade paths), a check constraint
 `CK_NoteShares_NotSelf`, and deliberately no FK to the truncatable `NoteIndexEntries`. Grants are **not** in front
@@ -865,12 +863,11 @@ and images). Owner only: title, tags, share management, trash/restore/purge.
 Tags, CreatedAt stay the file's, `UpdatedAt` = now) → `ReplaceIfUnchangedAsync`, up to 3 tries, then an
 `IOException`. So a trashed/purged/archived note is never recreated, a recipient's metadata is never persisted
 (differing Title/Tags are **ignored**, since throwing on a
-rename would break every recipient autosave after the owner renames), and the owner's concurrent rename or the
-auto-tagger's tags survive a recipient's save. The `Metadata` scope also reindexes the owner's row
+rename would break every recipient autosave after the owner renames), and the owner's concurrent rename survives
+a recipient's save. The `Metadata` scope also reindexes the owner's row
 (`IndexAsync(ownerId, …)`); `ContentOnly` makes the same narrow `UpdateContentAsync` call on the **owner's** row
 (`Body`/`UpdatedAt`), so a recipient's body edit reaches search and list order for both users at once. Saves are last-writer-wins between owner and recipient
 (the owner's `WriteAsync` sends its whole in-memory note); the CAS only closes the read-to-write window.
-The auto-tagger runs per owner and a recipient's merge re-reads the file, so auto-added tags survive.
 
 **Owners' autosave needs a live file:** `AutosaveAsync` requires the live file to exist (resolver step a), so an
 autosave after the note was trashed in another tab throws `NoteNotFoundException` instead of silently recreating
@@ -920,22 +917,6 @@ ordered by username, limit clamped 1..20. **It never matches on or returns an em
 
 Compose: the `gotenberg` service sits behind the `pdf` profile, with no published port, and `jnotes` has no `depends_on` on it (that would break a plain `up` with the profile off). The app always gets `GOTENBERG_URL=${GOTENBERG_URL:-}`, which is empty (off) unless `.env` sets it.
 
-## Auto-tagging (optional)
-
-**Runs whenever `OLLAMA_URL` is a valid absolute http(s) URL — there is no separate flag** (`AutoTagOptions.IsEnabled` = URL via `PdfExportOptions.ParseBaseUri` + a non-blank `OLLAMA_MODEL`, default `phi4`; also `OLLAMA_TIMEOUT_SECONDS` 120 clamped 10..600, `AUTO_TAG_INTERVAL_MINUTES` 10 clamped 1..1440, `AUTO_TAG_BATCH_SIZE` 10 clamped 1..100, all flat keys read in `AddJNotesCore`). `AUTO_TAG_ENABLED` is ignored: `Program.cs` logs one warning if it is still set. The launch profiles set `OLLAMA_URL` empty and tests pass an empty `ConfigurationBuilder`, so dev and tests never auto-enable. There is deliberately no UI on the note page and no per-user opt-out (an admin decision; documented in the Privacy section of docs/auto-tagging.md). `Program.cs` logs the state and never the URL.
-
-**Layering**, in `JNotes.Core/Tagging/`: pure static helpers (`AutoTagPromptBuilder`, `AutoTagResponseParser`, `AutoTagNormalizer`, `AutoTagSchedule`, `AutoTagCandidates`); `ITagModelClient`/`OllamaTagModelClient` (typed `HttpClient`, `POST /api/chat`, non-streaming, JSON-schema `format`, `num_ctx` 8192) whose failures are `AutoTagException` with an `AutoTagFailureKind` (`Unavailable`: connection, 5xx incl. 503 overloaded, 429, 404 model missing; `Timeout`; `BadResponse`: garbage, 200 with `error`, other 4xx). The client logs at Debug only, never an exception object (its message carries host:port), and its `HttpClient` has `RemoveAllLoggers()` because the default handler logs the request URL on every call — **the Ollama URL, note text, titles and tags are never logged**. `INoteAutoTagger`/`NoteAutoTagger` (scoped, **explicit `userId`** like `IImageCleanupService`, since its caller has no current user) is driven by `Web/Tagging/AutoTagBackgroundService` — the image-cleanup pattern: one scope per pass, initial 1-minute delay then a `PeriodicTimer`, never rethrows. A pass takes up to `BatchSize` notes across all users (users shuffled, per-user candidates interleaved round-robin), one at a time; it deliberately bypasses `NoteService` (implicit user, and its autosave stamps `UpdatedAt`). Web never talks to Ollama.
-
-**Which notes:** live, indexed notes with **zero tags**, some title or body, and index `UpdatedAt` older than `AutoTagSchedule.MinNoteAge` (10 min), newest first (`PostgresAutoTagStateRepository.GetCandidateNoteIdsAsync`, one `NOT EXISTS` query over `NoteIndexTags` and the attempt table). The index only *nominates*: the file is re-read raw first and the note is deferred if it now has tags, is blank, or its mtime is too recent. Tagged notes are never touched and tags are never added to existing ones. The first enable **backfills** existing untagged notes, throttled by batch and interval; setting `OLLAMA_URL` is the opt-in. Vocabulary is the note owner's own tags (`INoteIndexRepository.SuggestTagsAsync(userId, …)`), so a matching tag takes *their* spelling; normalisation is lowercase kebab-case, generic tags dropped, at most 5.
-
-**`NoteAutoTagAttempts` is not derived and not `NoteIndex*`** (`NoteAutoTagAttempt`, PK `(UserId, NoteId)`, `Outcome` as a string, FK to `Users` with cascade, no FK to the truncatable index). It is the tagger's memory, so it can't be rebuilt from the files: truncating it is safe but re-attempts every untagged note once, including ones whose tags a user removed. One final attempt per note (`Tagged`/`NoTags`/`Skipped`), so tags a user later removes never come back and "nothing useful" isn't retried. Per-note failures (`BadResponse`, `Timeout`, IO/parse) back off 1 h/6 h/24 h/72 h (`AutoTagSchedule.RetryDelay`), and the fifth becomes `GaveUp`. `Unavailable` records nothing and stops the pass (cooldown = the next interval tick); `Timeout` records a failure *and* stops it, so one huge note can't block the queue.
-
-**Write safety** (all deliberate): (1) the `MinNoteAge` quiet period, because an open editor autosaves its whole in-memory note; (2) a **canonical-format guard** — a note is rewritten only if `Serialize(Deserialize(raw)) == raw`, otherwise it is recorded `Skipped` and never touched, so a background write changes only `tags:` (hand-edited files with extra front-matter keys, CRLF or leading blank body lines are left alone; the serializer would drop or normalise them); (3) `INoteFileStore.ReplaceIfUnchangedAsync`, a compare-and-swap that holds the file `FileShare.None` across read, ordinal compare and write, and returns `false` (nothing written, nothing recorded, retried later) if the text changed while the model ran; a concurrent editor autosave in that window gets an `IOException`; (4) order is file, then `UpsertAsync`, then the attempt row, with `UpdatedAt` **unchanged** (list order, relative-date grouping and `LastUsedAt` don't move) and `IndexedFileWriteTimeUtc` = the post-write mtime, so the reconciler doesn't re-parse the note. Known limitation, documented: an editor left open **idle for more than 10 minutes** on an untagged note, then edited, overwrites the auto-tags (last-writer-wins, as everywhere else); the note stays `Tagged`.
-
-**Status card:** Settings → Administration → "Auto-tagging" (read-only; no "Run now" button, since a pass can take minutes) reads the in-memory `AutoTagStatus` singleton (last pass, tagged since startup, "Ollama unavailable since …" with a URL-free reason). It resets on restart and doesn't update live. Logging is state-transition only: one Warning when it becomes unavailable, Information when it recovers, a pass summary at Information only when something happened.
-
-Compose: the optional `ollama` service sits behind the `ollama` profile (no published port, named `ollama-models` volume, no `depends_on` from `jnotes`), and `jnotes` gets `extra_hosts: host.docker.internal:host-gateway` so an Ollama on a Linux host is reachable; `AUTO_TAG_INTERVAL_MINUTES`/`AUTO_TAG_BATCH_SIZE` are passed through with their defaults.
-
 ## Tests
 
 `tests/JNotes.Tests/`: pure unit tests (`Serialization/`, `Time/`, `Notes/`) and integration tests
@@ -978,8 +959,8 @@ class). The first opt-in run downloads Chromium (~150 MB, to `~/Library/Caches/m
   `data-testid` (selectors are roles, labels, placeholders, text and the existing semantic classes).
 - **Configuration is process environment variables, set only while the host starts** (under a static lock, restored
   in `finally`): `CreateBuilder()` snapshots the environment and `Program.cs` reads some keys before `Build()`, so
-  `WebApplicationFactory`'s `ConfigureWebHost` is too late. The fixture also unsets `OLLAMA_URL`/`OIDC_*`/`ASPNETCORE_URLS`
-  (so a developer's shell can't enable auto-tagging or OIDC), sets `AUTO_INDEX_INTERVAL_MINUTES=0`, and sets
+  `WebApplicationFactory`'s `ConfigureWebHost` is too late. The fixture also unsets `OIDC_*`/`ASPNETCORE_URLS`
+  (so a developer's shell can't enable OIDC), sets `AUTO_INDEX_INTERVAL_MINUTES=0`, and sets
   `ASPNETCORE_APPLICATIONNAME=JNotes.Web`: under `dotnet test` the entry assembly is `testhost`, and without it
   `MapStaticAssets` looks for `testhost.staticwebassets.endpoints.json`.
 - **Notes are seeded through Core, not the UI,** unless the test is about creating one (`SeedNoteAsync`:
@@ -1015,22 +996,18 @@ class). The first opt-in run downloads Chromium (~150 MB, to `~/Library/Caches/m
   per tab, the draft tab, trash and leave, rename, narrow screens), the remembered workspace (`WorkspaceTests`: reload, no
   flash, stale and missing tabs, per user, sign out, corrupt or failing storage, `/settings`) and a failing
   session load on boot (`BootFailureTests`: Retry message, then Retry loads the app). **Does not cover** (still checked manually): clipboard image paste, how the PDF looks or what is
-  in it (including mermaid in the PDF), legibility in either theme, OIDC, auto-tagging, the tab-close prompt, first-load size, typing latency on a very large note.
+  in it (including mermaid in the PDF), legibility in either theme, OIDC, the tab-close prompt, first-load size, typing latency on a very large note.
 
 **Use the standing debug containers, and never remove them.** `docker-compose.debug.yml` (project
 `jnotes-debug`) defines the instances used for running tests and manual checks on this machine:
 `jnotes-debug-db` (PostgreSQL, `localhost:5432`, `jnotes`/`jnotes` — the tests' default connection
-string, so no `docker run` is needed), `jnotes-debug-pdf` (Gotenberg, `localhost:3000`) and
-`jnotes-debug-ollama` (Ollama, `localhost:11434`, model pulled with
-`docker exec jnotes-debug-ollama ollama pull phi4`). They are the user's debugging environment: don't
+string, so no `docker run` is needed), and `jnotes-debug-pdf` (Gotenberg, `localhost:3000`). They are the user's debugging environment: don't
 stop, remove, recreate or `down` them (or `down -v` their volumes), and don't run `docker compose up` for
-the whole file — start just the one service needed (`up -d jnotes-debug-ollama`), since recreating
-`jnotes-debug-db` wipes its tmpfs. The first two were created from a separate copy of the file, so a
+the whole file — start just the one service needed, since recreating
+`jnotes-debug-db` wipes its tmpfs. They were created from a separate copy of the file, so a
 whole-project `up` may recreate them. Tests only create/drop their own `jnotes_test_<guid>` databases;
 the `jnotes` database is the user's real dev database. For a manual run of the app, point
-`POSTGRES_DB` and `NOTES_PATH` at a throwaway database/folder rather than the user's — background
-auto-tagging (set `OLLAMA_URL`) rewrites the tags of *every* untagged note it finds, so never enable it
-against real notes with a stub or a test model.
+`POSTGRES_DB` and `NOTES_PATH` at a throwaway database/folder rather than the user's.
 
 `CoreServicesFixture` seeds two users and registers a mutable `TestCurrentUserContext`
 (`ActAsUserA()`/`ActAsUserB()`) in place of the real one, so cross-user isolation is asserted
@@ -1039,7 +1016,7 @@ their own provider because they need things the fixture doesn't expose (`ISetupS
 `IUserManagementService`); the latter covers move-before-delete, including idempotency on retry.
 `CoreServicesFixture` also swaps in `RecordingPdfRenderer`/`StubPdfExportAssetSource` and enables
 `PdfExportOptions`, so `NoteExportService` runs without Gotenberg. It likewise swaps in
-`RecordingTagModelClient` (with an `OnCall` hook) and a `TestTimeProvider` and sets `OLLAMA_URL`, so `NoteAutoTagger` runs without Ollama and backoff is testable. No hosted services run in tests.
+a movable `TestTimeProvider` (`Clock`), so time windows such as the recent-sign-in rule are testable. No hosted services run in tests.
 `CoreServicesFixture` also exposes `NoteSharing` (`INoteSharingService`), `ShareRepository`
 (`INoteShareRepository`) and `UserManagement`, plus `CreateUserAsync(username, role)` and `ActAs(userId)` for
 users beyond A and B; `Integration/NoteSharingTests` (access, permissions, listing/search, trash/purge, user

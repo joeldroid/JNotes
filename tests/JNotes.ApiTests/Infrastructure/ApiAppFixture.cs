@@ -44,7 +44,7 @@ public sealed class ApiAppFixture : IAsyncLifetime
         _database = await TestPostgresDatabase.CreateAsync("jnotes_api_");
         var pg = new NpgsqlConnectionStringBuilder(_database.ConnectionString);
 
-        // A null value is removed from the environment for the duration, so a developer's own OLLAMA_URL or OIDC_*
+        // A null value is removed from the environment for the duration, so a developer's own OIDC_*
         // can't leak into the app.
         var environment = new Dictionary<string, string?>
         {
@@ -56,8 +56,6 @@ public sealed class ApiAppFixture : IAsyncLifetime
             ["NOTES_PATH"] = NotesPath,
             ["DATA_PROTECTION_KEYS_PATH"] = Path.Combine(_root, "keys"),
             ["GOTENBERG_URL"] = null,
-            ["OLLAMA_URL"] = null,
-            ["AUTO_TAG_ENABLED"] = null,
             ["AUTO_INDEX_INTERVAL_MINUTES"] = "0",
             ["TZ"] = "UTC",
             ["ASPNETCORE_ENVIRONMENT"] = "Development",

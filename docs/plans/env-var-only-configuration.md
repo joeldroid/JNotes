@@ -9,19 +9,16 @@ JNotes will read every setting from environment variables. `appsettings.json` an
     - `NOTES_PATH`, `TZ`, `POSTGRES_HOST/PORT/DB/USER/PASSWORD`, `AUTO_INDEX_INTERVAL_MINUTES` go into `JNotesOptions`.
     - `OIDC_*` goes into `OidcOptions`.
     - `GOTENBERG_URL` goes into `PdfExportOptions`.
-    - `OLLAMA_URL/MODEL/TIMEOUT_SECONDS` and `AUTO_TAG_INTERVAL_MINUTES/BATCH_SIZE` go into `AutoTagOptions`.
     - The connection string is built only when `POSTGRES_HOST` is non-blank. The `AddDbContextFactory` delegate (lines 127–141) throws `InvalidOperationException` when `PostgresConnectionString` is blank. That throw fires first at `HostExtensions.MigrateJNotesDatabaseAsync`.
     - The comment at lines 38–41 says "appsettings.json declares them the same way for local dev".
   - `src/JNotes.Web/Program.cs`:
     - line 25 `WebApplication.CreateBuilder(args)`
     - lines 51–53 read `NOTES_PATH` (fallback `"notes"`) and `DATA_PROTECTION_KEYS_PATH` (fallback: a `keys` folder beside `NOTES_PATH`)
     - lines 77–79 read `OIDC_AUTHORITY/CLIENT_ID/CLIENT_SECRET`
-    - line 207 reads the deprecated `AUTO_TAG_ENABLED`
     - line 121 `app.Environment.IsDevelopment()`
   - Code defaults:
     - `src/JNotes.Core/JNotesOptions.cs`: `NotesFolderPath="notes"`, `TimeZoneId="UTC"`, `AutoIndexIntervalMinutes=AutoIndexInterval.DefaultMinutes` (=5, `src/JNotes.Core/Indexing/AutoIndexInterval.cs:13`). The Postgres parts have no defaults, and port 5432 is applied at build time. The doc comment at line 5 mentions `appsettings.json`.
     - `src/JNotes.Core/Users/OidcOptions.cs`: DisplayName `"OIDC"`.
-    - `src/JNotes.Core/Tagging/AutoTagOptions.cs`: phi4 / 120 s / 10 / 10, with clamping.
     - `src/JNotes.Core/Export/PdfExportOptions.cs`: no default.
   - `src/JNotes.Core/HostExtensions.cs` reads no configuration itself.
   - `src/JNotes.Core/Data/JNotesDbContextFactory.cs` (the `IDesignTimeDbContextFactory` used by `dotnet ef`) already reads `POSTGRES_*` straight from `Environment.GetEnvironmentVariable`, with defaults localhost/5432/jnotes/jnotes/jnotes. It never used appsettings and needs **no change**.
@@ -34,7 +31,6 @@ JNotes will read every setting from environment variables. `appsettings.json` an
   - `TZ=UTC`
   - `AUTO_INDEX_INTERVAL_MINUTES=5`
   - **`GOTENBERG_URL="http://localhost:3000"`** (so PDF export is currently on in local dev, pointing at `jnotes-debug-pdf`)
-  - `OLLAMA_URL=""`, `OLLAMA_MODEL=phi4`, `OLLAMA_TIMEOUT_SECONDS=120`, `AUTO_TAG_INTERVAL_MINUTES=10`, `AUTO_TAG_BATCH_SIZE=10`
 - `appsettings.Development.json` holds only the same two Logging levels. There is no `DetailedErrors`, Kestrel section or connection strings.
 - **The Web csproj has no `UserSecretsId`**, so no user-secrets source exists today. It has no explicit Content/CopyToOutputDirectory items for appsettings (they are SDK-default Content). Stale copies exist under `src/JNotes.Web/bin/Debug/net10.0/`.
 - **`launchSettings.json`** has one `http` profile (`http://localhost:5230`) with env `ASPNETCORE_ENVIRONMENT=Development` and `TZ=Australia/Melbourne`. `.gitignore` does not exclude it (only `*.user`, `*.config`, `.env`, etc.), so it is committed. `.gitignore` line 10's comment references `appsettings.json`.
@@ -44,13 +40,12 @@ JNotes will read every setting from environment variables. `appsettings.json` an
   - `docker-compose.yml` already passes every app variable explicitly.
   - `docker-compose.debug.yml` holds only infrastructure containers.
   - There is no `.env.example`.
-- **Tests are already hermetic:** `CoreServicesFixture.cs:116`, `Users/EfUserRepositoryTests.cs:22` and `Users/UserManagementServiceTests.cs:28` call `AddJNotesCore(new ConfigurationBuilder().Build())`, which reads no files and no environment variables, then set `PostgresConnectionString` directly. `PdfExportOptionsTests` and `AutoTagOptionsTests` use `AddInMemoryCollection`. `TestPostgresDatabase` reads only `JNOTES_TEST_POSTGRES_CONNECTION_STRING`. No test depends on appsettings.json.
+- **Tests are already hermetic:** `CoreServicesFixture.cs:116`, `Users/EfUserRepositoryTests.cs:22` and `Users/UserManagementServiceTests.cs:28` call `AddJNotesCore(new ConfigurationBuilder().Build())`, which reads no files and no environment variables, then set `PostgresConnectionString` directly. `PdfExportOptionsTests` uses `AddInMemoryCollection`. `TestPostgresDatabase` reads only `JNOTES_TEST_POSTGRES_CONNECTION_STRING`. No test depends on appsettings.json.
 - **Doc statements that go stale:**
   - `README.md` lines 71–73 and 82–83, the configuration table at 101–125 (including a POSTGRES_DB/USER/PASSWORD "default `jnotes`" that is really only compose's default), and line 232.
-  - `CLAUDE.md` line 540 ("`appsettings.json` ships `OLLAMA_URL` empty so dev and tests never auto-enable").
 - **Project rules that apply:**
   - Web never touches `System.IO.File`/`Directory` (BannedSymbols). The new helper uses none.
-  - CLAUDE.md says the `jnotes` database on `jnotes-debug-db` is the user's real dev database, that manual runs must use a throwaway DB and folder, and that auto-tagging must never be enabled against real notes.
+  - CLAUDE.md says the `jnotes` database on `jnotes-debug-db` is the user's real dev database, that manual runs must use a throwaway DB and folder.
   - Never stop or recreate the debug containers.
 
 ## Decisions
@@ -67,11 +62,10 @@ JNotes will read every setting from environment variables. `appsettings.json` an
    - `POSTGRES_PASSWORD` stays optional (trust/pgpass auth are legitimate).
    - `POSTGRES_PORT` keeps its 5432 default.
    - The fail-fast message names exactly which ones are missing and points to the launch profile and compose. No working setup is broken, because compose and the launch profile set all of them.
-6. **Whitespace-only counts as unset** for `NOTES_PATH`, `TZ`, `POSTGRES_HOST/DB/USER`, `OIDC_DISPLAY_NAME` and `DATA_PROTECTION_KEYS_PATH`. Env-only configuration makes `KEY=${KEY:-}` passthroughs common, and an empty `NOTES_PATH` or keys path would otherwise crash or misbehave. `GOTENBERG_URL`/`OLLAMA_URL` are unchanged: they already treat blank as off, and their warnings key on the raw value.
+6. **Whitespace-only counts as unset** for `NOTES_PATH`, `TZ`, `POSTGRES_HOST/DB/USER`, `OIDC_DISPLAY_NAME` and `DATA_PROTECTION_KEYS_PATH`. Env-only configuration makes `KEY=${KEY:-}` passthroughs common, and an empty `NOTES_PATH` or keys path would otherwise crash or misbehave. `GOTENBERG_URL` is unchanged: it already treats blank as off, and its warning keys on the raw value.
 7. **Launch profile:**
    - It reproduces today's local behaviour exactly. That means the `jnotes` DB and `App_Data/notes`: they are the user's real dev data, and switching would make it "disappear".
    - `GOTENBERG_URL=http://localhost:3000` is included, because appsettings has it today and it targets `jnotes-debug-pdf`.
-   - `OLLAMA_URL` is present and **explicitly empty**, for discoverability and to shadow any user-level variable. JSON has no comments, so the README and CLAUDE.md explain it.
    - The existing `TZ=Australia/Melbourne` is kept.
    - Two profiles, `http` (first, so `dotnet run`/`dotnet watch` keep using it) and `https`, with identical env blocks. No IIS Express profile: there is none today and nothing needs it.
    - `OIDC_*` is deliberately absent, so secrets set in the user's own environment flow through and never get committed.
@@ -88,7 +82,7 @@ JNotes will read every setting from environment variables. `appsettings.json` an
 2. **`src/JNotes.Core/ServiceCollectionExtensions.cs`**
    - Add `private static string? ReadNonBlank(IConfiguration configuration, string key) => string.IsNullOrWhiteSpace(configuration[key]) ? null : configuration[key];` (no trimming of the value).
    - Use it for `NOTES_PATH`, `TZ`, `POSTGRES_HOST`, `POSTGRES_DB`, `POSTGRES_USER`, and `OIDC_DISPLAY_NAME`. Keep `?? options.X`.
-   - Leave `POSTGRES_PASSWORD`, `OIDC_AUTHORITY/CLIENT_ID/CLIENT_SECRET`, `GOTENBERG_URL` and `OLLAMA_*` reading raw, as today.
+   - Leave `POSTGRES_PASSWORD`, `OIDC_AUTHORITY/CLIENT_ID/CLIENT_SECRET` and `GOTENBERG_URL` reading raw, as today.
    - Build `PostgresConnectionString` only when `GetMissingRequiredPostgresSettings().Count == 0`, instead of only checking the host.
    - In the `AddDbContextFactory` delegate, keep the `IsNullOrWhiteSpace(PostgresConnectionString)` guard, since tests set the string directly and must bypass it. Change the message to use the missing list, e.g. `$"Missing required environment variable(s): {string.Join(", ", missing)}. JNotes keeps user accounts, settings and the note index in PostgreSQL. Local dev: run with a launch profile from src/JNotes.Web/Properties/launchSettings.json; Docker: see docker-compose.yml."` If the list is empty but the string is blank (only when a caller cleared it), fall back to the current wording.
    - Replace the comment at lines 38–41 with: environment variables are the only source; Program.cs strips JSON files and command-line args; flat names need no `__`.
@@ -127,8 +121,7 @@ JNotes will read every setting from environment variables. `appsettings.json` an
            "POSTGRES_USER": "jnotes",
            "POSTGRES_PASSWORD": "jnotes",
            "AUTO_INDEX_INTERVAL_MINUTES": "5",
-           "GOTENBERG_URL": "http://localhost:3000",
-           "OLLAMA_URL": ""
+           "GOTENBERG_URL": "http://localhost:3000"
          }
        },
        "https": {
@@ -151,9 +144,8 @@ JNotes will read every setting from environment variables. `appsettings.json` an
    - Replace the table at lines 101–125 with the catalogue below: rename the header to "Environment variable", add a "Required" column, and add the ASP.NET Core rows.
    - Add one sentence: "Running without the launch profile (`dotnet run --no-launch-profile`, a published build) requires setting these yourself; a missing required one stops startup with a message naming it."
    - Line 197: "set `GOTENBERG_URL` (the launch profiles already use `http://localhost:3000`)".
-   - Line 232: replace "`appsettings.json` ships it empty" with "the launch profiles set it empty; set it only against a throwaway database and notes folder".
 9. **`CLAUDE.md`**
-   - Line 540: replace the appsettings sentence with "The launch profiles set `OLLAMA_URL` empty and tests pass an empty `ConfigurationBuilder`, so dev and tests never auto-enable."
+   - Line 540: replace the appsettings sentence with "Local-dev values live in the launch profiles, and tests pass an empty `ConfigurationBuilder`."
    - Add a short **"Configuration is environment variables only"** paragraph under Architecture. It should cover:
      - `EnvironmentOnlyConfiguration` strips JSON and command-line sources (why not `Clear()`);
      - the Logging defaults live there as the lowest-priority source;
@@ -180,12 +172,6 @@ JNotes will read every setting from environment variables. `appsettings.json` an
 | `OIDC_AUTHORITY` / `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | No (all three for OIDC) | unset | absent (inherit from the user's environment) | commented out | `Program.cs`, `OidcOptions` |
 | `OIDC_DISPLAY_NAME` | No | `OIDC` | absent | commented out | Login button label |
 | `GOTENBERG_URL` | No | unset = PDF off | `http://localhost:3000` | `${GOTENBERG_URL:-}` | `PdfExportOptions` |
-| `OLLAMA_URL` | No | unset = auto-tag off | `""` (off) | `${OLLAMA_URL:-}` | `AutoTagOptions`. Never set against real notes |
-| `OLLAMA_MODEL` | No | `phi4` | absent | `${…:-phi4}` | `AutoTagOptions` |
-| `OLLAMA_TIMEOUT_SECONDS` | No | `120` (10–600) | absent | `${…:-120}` | `AutoTagOptions` |
-| `AUTO_TAG_INTERVAL_MINUTES` | No | `10` (1–1440) | absent | `${…:-10}` | `AutoTagOptions` |
-| `AUTO_TAG_BATCH_SIZE` | No | `10` (1–100) | absent | `${…:-10}` | `AutoTagOptions` |
-| `AUTO_TAG_ENABLED` | Deprecated | ignored; warning if set | absent | absent | `Program.cs` warning |
 | `ASPNETCORE_ENVIRONMENT` | No | `Production` | `Development` | unset (Production) | Host environment (dev exception page, DI validation, static web assets) |
 | `ASPNETCORE_URLS` / `ASPNETCORE_HTTP_PORTS` | No | Kestrel default / base image `8080` | set from `applicationUrl` | `ASPNETCORE_URLS=http://+:8080` (Dockerfile) | Listen addresses |
 | `Logging__LogLevel__Default` | No | `Information` | absent | absent | Standard logging |
@@ -194,7 +180,7 @@ JNotes will read every setting from environment variables. `appsettings.json` an
 | `JNOTES_TEST_POSTGRES_CONNECTION_STRING` | Tests only | `Host=localhost;Port=5432;Database=jnotes;Username=jnotes;Password=jnotes` | n/a | n/a | `TestPostgresDatabase` |
 
 ## Tests to add or update
-- **New `tests/JNotes.Tests/Startup/JNotesOptionsTests.cs`** (namespace `JNotes.Tests.Startup`). These are pure unit tests with no DB. They mirror the `Resolve(...)` helper in `Tagging/AutoTagOptionsTests.cs:107`: in-memory config, `AddLogging()`, `AddJNotesCore`, then resolve `IOptions<JNotesOptions>`.
+- **New `tests/JNotes.Tests/Startup/JNotesOptionsTests.cs`** (namespace `JNotes.Tests.Startup`). These are pure unit tests with no DB. They use the same pattern as `PdfExportOptionsTests`: in-memory config, `AddLogging()`, `AddJNotesCore`, then resolve `IOptions<JNotesOptions>`.
   - All of HOST/DB/USER/PASSWORD set, PORT unset: the connection string contains `Host=h`, `Database=d`, `Username=u`, `Port=5432`, and the missing list is empty.
   - `POSTGRES_DB` missing: `PostgresConnectionString` is null and the missing list is `["POSTGRES_DB"]`.
   - `POSTGRES_HOST = "  "`: it counts as missing.
@@ -203,11 +189,11 @@ JNotes will read every setting from environment variables. `appsettings.json` an
   - Missing keys, then `provider.GetRequiredService<IDbContextFactory<JNotesDbContext>>().CreateDbContext()`: throws `InvalidOperationException` whose message contains `POSTGRES_DB` and `POSTGRES_USER`. The throw is in the options delegate, before any connection.
   - A second `services.Configure<JNotesOptions>(o => o.PostgresConnectionString = "Host=x;Database=y;Username=z")` with no keys: `CreateDbContext()` does not throw. This locks in the path the fixtures rely on.
 - **Optional, in `Users/`:** `OIDC_DISPLAY_NAME = "   "` resolves to `"OIDC"`.
-- **No changes** to `CoreServicesFixture`, `EfUserRepositoryTests`, `UserManagementServiceTests`, `PdfExportOptionsTests` or `AutoTagOptionsTests`. They already pass an empty or in-memory `ConfigurationBuilder` and set `PostgresConnectionString` themselves.
+- **No changes** to `CoreServicesFixture`, `EfUserRepositoryTests`, `UserManagementServiceTests` or `PdfExportOptionsTests`. They already pass an empty or in-memory `ConfigurationBuilder` and set `PostgresConnectionString` themselves.
 - **No Web tests exist** (by design), so `EnvironmentOnlyConfiguration` is verified manually below.
 
 ## Manual verification (for the tester)
-PowerShell from `C:\Data\Code\JNotes`. **Never** run against the `jnotes` database or `src\JNotes.Web\App_Data`, and never set `OLLAMA_URL`. Don't stop or recreate the `jnotes-debug-*` containers.
+PowerShell from `C:\Data\Code\JNotes`. **Never** run against the `jnotes` database or `src\JNotes.Web\App_Data`. Don't stop or recreate the `jnotes-debug-*` containers.
 
 1. **Build, test, format**
    - `dotnet build JNotes.slnx`: 0 warnings introduced.
@@ -220,7 +206,7 @@ PowerShell from `C:\Data\Code\JNotes`. **Never** run against the `jnotes` databa
    - (`bin\Debug` may keep stale copies until `dotnet clean`; the next check proves they are ignored.)
 4. **Scratch database and folder**
    - `docker exec jnotes-debug-db createdb -U jnotes jnotes_envcheck`
-   - Clear any inherited values: `Get-ChildItem Env:POSTGRES_*, Env:OLLAMA_*, Env:NOTES_PATH -ErrorAction SilentlyContinue | Remove-Item`
+   - Clear any inherited values: `Get-ChildItem Env:POSTGRES_*, Env:NOTES_PATH -ErrorAction SilentlyContinue | Remove-Item`
 5. **Fail-fast:**
    - Run `dotnet run --project src\JNotes.Web --no-launch-profile` with no `POSTGRES_*` set.
    - Expected: startup aborts with `InvalidOperationException` "Missing required environment variable(s): POSTGRES_HOST, POSTGRES_DB, POSTGRES_USER. …".
@@ -236,7 +222,7 @@ PowerShell from `C:\Data\Code\JNotes`. **Never** run against the `jnotes` databa
    - Expected:
      - The log shows "Now listening on: http://localhost:5231", so `ASPNETCORE_URLS` is honoured.
      - There are **no** `Microsoft.AspNetCore.*` Information lines (e.g. no "Request starting"), so the Warning default applies.
-     - No auto-tag "enabled" line and no PDF route; `GOTENBERG_URL` is unset here.
+     - No PDF route; `GOTENBERG_URL` is unset here.
    - In a browser, open `http://localhost:5231/`. It redirects to `/setup`. Create an admin; you land on the notes list. Create a text note and confirm the file exists under `%TEMP%\jnotes-envcheck\notes\<userId>\`. Confirm `%TEMP%\jnotes-envcheck\keys\` was created.
    - Sign out, reach `/login`, sign in again: the cookie works.
 7. **A stray appsettings.json is ignored**
@@ -257,13 +243,12 @@ PowerShell from `C:\Data\Code\JNotes`. **Never** run against the `jnotes` databa
 12. **Cleanup:** `docker exec jnotes-debug-db dropdb -U jnotes jnotes_envcheck`, then `Remove-Item -Recurse $env:TEMP\jnotes-envcheck`.
 13. **User-only check (not the tester).** It uses the real `jnotes` DB and `App_Data`, as today.
     - In Visual Studio, pick `http`, then `https`, and press F5. `dotnet watch --project src/JNotes.Web run` should also work.
-    - Existing notes and login work, the Export PDF button shows (with `jnotes-debug-pdf` up), and Settings → Administration → Auto-tagging says "Off".
+    - Existing notes and login work, the Export PDF button shows (with `jnotes-debug-pdf` up).
 
 ## Risks and edge cases
 - **Kestrel binding in Docker** depends on keeping the `ASPNETCORE_`-prefixed provider. If a future edit changes this to `Sources.Clear()`, the container falls back to Kestrel's default and stops listening on :8080 (a plain `curl` from inside the container may still look fine). Step 6's "Now listening" line and a real Docker run catch it.
 - **Removing sources after `CreateBuilder`:** `ConfigurationManager.Sources.Remove` rebuilds providers, which is supported. **UNVERIFIED:** whether .NET 10's builder objects at `Build()` when a removed command-line source had carried host settings (`--environment`, `--contentRoot`). This is moot because `CreateBuilder()` is now called without args.
 - **Launch-profile env vars vs. the shell:** `dotnet run` with a profile applies the profile's values. **UNVERIFIED:** whether they override an identically named variable already set in the shell. Hence the tester uses `--no-launch-profile`.
-- **Windows and empty env values:** `"OLLAMA_URL": ""` on Windows may be dropped rather than set to empty (**UNVERIFIED**). If the user had a user-level `OLLAMA_URL`, it could then leak in. The mitigation is documented: never set `OLLAMA_URL` globally.
 - **Running without a profile now fails fast** (`--no-launch-profile`, published build run by hand, a new VS profile), where appsettings used to fill in localhost/jnotes. This is intended, and the message says what to set.
 - **Making `POSTGRES_DB`/`POSTGRES_USER` required** only affects setups that relied on Npgsql's implicit defaults. Compose, the Dockerfile docs and the profiles all set them.
 - **Profile drift:** the `http` and `https` env blocks are duplicated because JSON can't share them. CLAUDE.md should note that both must be edited together.
