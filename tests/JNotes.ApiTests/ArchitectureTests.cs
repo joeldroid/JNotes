@@ -8,7 +8,7 @@ namespace JNotes.ApiTests;
 /// </summary>
 public class ArchitectureTests
 {
-    private static readonly string[] Forbidden = ["JNotes.Core", "Microsoft.EntityFrameworkCore", "Npgsql", "YamlDotNet"];
+    private static readonly string[] Forbidden = ["JNotes.Core", "Microsoft.EntityFrameworkCore", "Npgsql", "YamlDotNet", "ModelContextProtocol"];
 
     [Theory]
     [InlineData(typeof(JNotes.Client.ClientServiceCollectionExtensions))]
@@ -16,6 +16,15 @@ public class ArchitectureTests
     [InlineData(typeof(MarkdownRenderer))]
     public void Browser_assemblies_do_not_reference_server_only_assemblies(Type anchor) =>
         AssertNoReference(anchor.Assembly, Forbidden);
+
+    /// <summary>The MCP SDK belongs to Web alone (the endpoint and its tools): Core stays free of it too.</summary>
+    [Theory]
+    [InlineData(typeof(JNotes.Core.Agents.McpOptions))]
+    [InlineData(typeof(JNotes.Client.ClientServiceCollectionExtensions))]
+    [InlineData(typeof(Note))]
+    [InlineData(typeof(MarkdownRenderer))]
+    public void Only_the_Web_project_references_the_MCP_SDK(Type anchor) =>
+        AssertNoReference(anchor.Assembly, ["ModelContextProtocol"]);
 
     /// <summary>The UI is our own components (JNotes.Client/Components); neither host takes a component library back.</summary>
     [Theory]

@@ -3,8 +3,11 @@ using System.Security.Cryptography;
 using JNotes.Core.Data;
 using JNotes.Core.Users;
 using JNotes.Tests.Infrastructure;
+using JNotes.Web.Mcp;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace JNotes.ApiTests.Infrastructure;
@@ -28,6 +31,14 @@ public class ApiAppFixture : IAsyncLifetime
 
     /// <summary>The <c>MCP_ENABLED</c> value the host starts with; <see cref="ApiAppFixtureMcpOff"/> overrides it.</summary>
     protected virtual string? McpEnabledValue => "true";
+
+    /// <summary>Everything the host logged at the configured levels (the same filters as production), for "no Error" and "never logs content" checks.</summary>
+    public RecordingLoggerProvider Logs { get; } = new();
+
+    /// <summary>Lets a fixture override services after <c>Program.cs</c> registered its own (for example a tiny MCP rate limit).</summary>
+    protected virtual void ConfigureHostServices(IServiceCollection services)
+    {
+    }
 
     public IServiceProvider Services => _factory!.Services;
 
@@ -76,7 +87,11 @@ public class ApiAppFixture : IAsyncLifetime
             ["DOTNET_URLS"] = null,
         };
 
-        _factory = new WebApplicationFactory<global::Program>();
+        _factory = new WebApplicationFactory<global::Program>().WithWebHostBuilder(host =>
+        {
+            host.ConfigureServices(ConfigureHostServices);
+            host.ConfigureLogging(logging => logging.AddProvider(Logs));
+        });
         await EnvironmentGate.WaitAsync();
         var saved = environment.Keys.ToDictionary(k => k, Environment.GetEnvironmentVariable);
         try
@@ -169,6 +184,20 @@ public sealed class ApiAppFixtureMcpOff : ApiAppFixture
     protected override string? McpEnabledValue => null;
 }
 
+/// <summary>The same host with a tiny per-token MCP budget (3 requests, no refill within a test), so the 429 is reachable.</summary>
+public sealed class ApiAppFixtureTinyMcpRateLimit : ApiAppFixture
+{
+    public const int Burst = 3;
+
+    protected override void ConfigureHostServices(IServiceCollection services) =>
+        services.Configure<McpRateLimitOptions>(options =>
+        {
+            options.Burst = Burst;
+            options.RefillPerPeriod = 1;
+            options.RefillPeriod = TimeSpan.FromHours(1);
+        });
+}
+
 [CollectionDefinition(Name)]
 public sealed class ApiCollection : ICollectionFixture<ApiAppFixture>
 {
@@ -179,4 +208,10 @@ public sealed class ApiCollection : ICollectionFixture<ApiAppFixture>
 public sealed class ApiMcpOffCollection : ICollectionFixture<ApiAppFixtureMcpOff>
 {
     public const string Name = "ApiMcpOff";
+}
+
+[CollectionDefinition(Name)]
+public sealed class ApiMcpRateLimitCollection : ICollectionFixture<ApiAppFixtureTinyMcpRateLimit>
+{
+    public const string Name = "ApiMcpRateLimit";
 }

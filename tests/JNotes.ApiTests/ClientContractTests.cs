@@ -96,6 +96,33 @@ public class ClientContractTests(ApiAppFixture app)
     }
 
     [Fact]
+    public async Task The_http_list_carries_the_Own_scope_and_the_offset()
+    {
+        var aliceUser = await app.CreateThrowawayUserAsync();
+        var alice = await ClientForAsync(aliceUser);
+        var bob = await ClientForAsync(await app.CreateThrowawayUserAsync());
+        var token = Unique("scope-");
+        var shared = await bob.Notes.CreateAsync($"{token} bob", [], "x");
+        await bob.Sharing.ShareAsync(shared.Id, aliceUser.Id, NoteSharePermission.Read);
+        var ownIds = new List<Guid>();
+        foreach (var n in Enumerable.Range(0, 3))
+        {
+            await Task.Delay(20);
+            ownIds.Add((await alice.Notes.CreateAsync($"{token} alice {n}", [], "x")).Id);
+        }
+
+        var all = await alice.Notes.ListAsync(new NoteSearchQuery(token));
+        var own = await alice.Notes.ListAsync(new NoteSearchQuery(token, Scope: NoteListScope.Own));
+        var page = await alice.Notes.ListAsync(new NoteSearchQuery(token, Scope: NoteListScope.Own, Limit: 2, Offset: 1));
+
+        Assert.Contains(all, n => n.Id == shared.Id);
+        Assert.Equal(Enumerable.Reverse(ownIds), own.Select(n => n.Id));
+        Assert.Equal(own.Skip(1).Take(2).Select(n => n.Id), page.Select(n => n.Id));
+        Assert.Equal("api/notes?q=" + token + "&scope=Own&limit=2&offset=1", ApiRoutes.NoteList(new NoteSearchQuery(token, Scope: NoteListScope.Own, Limit: 2, Offset: 1)));
+        await Assert.ThrowsAsync<ApiException>(() => alice.Notes.ListAsync(new NoteSearchQuery(Offset: -1)));
+    }
+
+    [Fact]
     public async Task A_missing_or_foreign_note_throws_NoteNotFoundException_with_its_id()
     {
         var bob = await ClientForAsync(app.Bob);

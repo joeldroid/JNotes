@@ -18,11 +18,12 @@ All configuration is environment variables only — there is no `appsettings.jso
 | `OIDC_CLIENT_SECRET` | No | unset | OIDC client secret. All three `OIDC_*` values must be set for OIDC to be offered. |
 | `OIDC_DISPLAY_NAME` | No | `OIDC` | Label on the "Sign in with …" button on the login page. |
 | `GOTENBERG_URL` | No | unset (PDF export off). `http://localhost:3000` in the launch profiles | Base URL of a [Gotenberg 8](https://gotenberg.dev) service (e.g. `http://gotenberg:3000`) used to render note PDFs. Leave unset to disable PDF export entirely — no button, and `/notes/{id}/pdf` returns 404. Must be an absolute http(s) URL; anything else logs a warning and leaves it off. |
-| `MCP_ENABLED` | No | unset (agent access off). Not set by the launch profiles — export it yourself to try it | Set to `true` (any casing) to let users create personal access tokens under **My account → Connected agents**. Anything else, including unset or blank, is off: the page says so, the token endpoints aren't mapped and no token authenticates. See [Agent access (MCP)](mcp.md). |
+| `MCP_ENABLED` | No | unset (agent access off). Not set by the launch profiles — export it yourself to try it | Set to `true` (any casing) to let users create personal access tokens under **My account → Connected agents** and to serve the MCP endpoint (`/mcp`, four read-only note tools) that accepts them. Anything else, including unset or blank, is off: the page says so, the token endpoints and `/mcp` aren't mapped and no token authenticates. See [Agent access (MCP)](mcp.md). |
 | `ASPNETCORE_ENVIRONMENT` | No | `Production` (`Development` in the launch profiles) | ASP.NET Core host environment (developer exception page, DI validation, static web assets). |
 | `ASPNETCORE_URLS` / `ASPNETCORE_HTTP_PORTS` | No | Kestrel's default (`ASPNETCORE_URLS=http://+:8080` in the Docker image) | Listen addresses. The launch profiles set them from `applicationUrl`. |
 | `Logging__LogLevel__Default` | No | `Information` | Standard ASP.NET Core log level override. |
 | `Logging__LogLevel__Microsoft.AspNetCore` | No | `Warning` | Standard ASP.NET Core log level override (set to `Information` to see per-request lines). |
+| `Logging__LogLevel__ModelContextProtocol` | No | `Warning` | Log level of the MCP server library. Kept at `Warning` because its lower levels can include request content (such as search text); lower it only to debug a client, never in production. |
 | `AllowedHosts` | No | `*` | ASP.NET Core host filtering. |
 
 Running without the launch profile (`dotnet run --no-launch-profile`, a published build) requires setting

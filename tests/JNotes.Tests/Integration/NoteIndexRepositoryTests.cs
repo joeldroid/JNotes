@@ -280,4 +280,78 @@ public class NoteIndexRepositoryTests : IAsyncLifetime
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
             _fixture.IndexRepository.SearchAsync(_fixture.UserAId, new NoteSearchQuery(Limit: limit)));
     }
+
+    [Fact]
+    public async Task SearchAsync_pages_with_an_offset_without_gaps_or_overlap()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var entries = Enumerable.Range(0, 7)
+            .Select(i => NewEntry(_fixture.UserAId, updatedAt: now.AddMinutes(-i)))
+            .ToList();
+        foreach (var entry in entries)
+        {
+            await _fixture.IndexRepository.UpsertAsync(entry, []);
+        }
+
+        var pages = new List<Guid>();
+        for (var offset = 0; offset < 7; offset += 3)
+        {
+            var page = await _fixture.IndexRepository.SearchAsync(_fixture.UserAId, new NoteSearchQuery(Limit: 3, Offset: offset));
+            Assert.Equal(Math.Min(3, 7 - offset), page.Count);
+            pages.AddRange(page.Select(r => r.Id));
+        }
+
+        Assert.Equal(entries.Select(e => e.Id), pages);
+
+        var past = await _fixture.IndexRepository.SearchAsync(_fixture.UserAId, new NoteSearchQuery(Limit: 3, Offset: 7));
+        Assert.Empty(past);
+
+        var noLimit = await _fixture.IndexRepository.SearchAsync(_fixture.UserAId, new NoteSearchQuery(Offset: 5));
+        Assert.Equal(entries.Skip(5).Select(e => e.Id), noLimit.Select(r => r.Id));
+    }
+
+    [Fact]
+    public async Task SearchAsync_pages_are_stable_when_UpdatedAt_ties()
+    {
+        var sameTime = DateTimeOffset.UtcNow.AddMinutes(-5);
+        var entries = Enumerable.Range(0, 5).Select(_ => NewEntry(_fixture.UserAId, updatedAt: sameTime)).ToList();
+        foreach (var entry in entries)
+        {
+            await _fixture.IndexRepository.UpsertAsync(entry, []);
+        }
+
+        var paged = new List<Guid>();
+        for (var offset = 0; offset < 5; offset += 2)
+        {
+            paged.AddRange((await _fixture.IndexRepository.SearchAsync(_fixture.UserAId, new NoteSearchQuery(Limit: 2, Offset: offset))).Select(r => r.Id));
+        }
+
+        var expected = entries.Select(e => e.Id).OrderByDescending(id => id.ToString(), StringComparer.Ordinal).ToList();
+        Assert.Equal(expected, paged);
+    }
+
+    [Fact]
+    public async Task SearchAsync_applies_the_offset_after_filters()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var matches = Enumerable.Range(0, 4)
+            .Select(i => NewEntry(_fixture.UserAId, title: $"needle {i}", updatedAt: now.AddMinutes(-10 - i)))
+            .ToList();
+        var others = Enumerable.Range(0, 3).Select(i => NewEntry(_fixture.UserAId, title: $"other {i}", updatedAt: now.AddMinutes(-i))).ToList();
+        foreach (var entry in matches.Concat(others))
+        {
+            await _fixture.IndexRepository.UpsertAsync(entry, []);
+        }
+
+        var results = await _fixture.IndexRepository.SearchAsync(_fixture.UserAId, new NoteSearchQuery(SearchText: "needle", Limit: 2, Offset: 1));
+
+        Assert.Equal(matches.Skip(1).Take(2).Select(e => e.Id), results.Select(r => r.Id));
+    }
+
+    [Fact]
+    public async Task SearchAsync_rejects_a_negative_offset()
+    {
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            _fixture.IndexRepository.SearchAsync(_fixture.UserAId, new NoteSearchQuery(Offset: -1)));
+    }
 }

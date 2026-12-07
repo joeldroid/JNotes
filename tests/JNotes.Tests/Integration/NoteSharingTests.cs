@@ -464,6 +464,42 @@ public class NoteSharingTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_Own_scope_excludes_notes_shared_with_the_caller_and_pages_over_exactly_the_own_ones()
+    {
+        var shared = await CreateSharedWithBAsync(NoteSharePermission.Edit, title: "From A", tags: ["alpha"], body: "needle");
+        var ownIds = new List<Guid>();
+        for (var i = 0; i < 3; i++)
+        {
+            await Task.Delay(5);
+            ownIds.Add((await Notes.CreateAsync($"B's note {i}", ["beta"], "needle")).Id);
+        }
+
+        var own = await Notes.ListAsync(new NoteSearchQuery(Scope: NoteListScope.Own));
+        Assert.Equal(3, own.Count);
+        Assert.DoesNotContain(own, n => n.Id == shared.Id);
+        Assert.All(own, n => Assert.Null(n.SharedWithMe));
+        Assert.Contains(await Notes.ListAsync(new NoteSearchQuery()), n => n.Id == shared.Id);
+
+        // Pages of the own scope hold no shared note and have no gaps: 2 + 1.
+        var first = await Notes.ListAsync(new NoteSearchQuery(Scope: NoteListScope.Own, Limit: 2));
+        var second = await Notes.ListAsync(new NoteSearchQuery(Scope: NoteListScope.Own, Limit: 2, Offset: 2));
+        Assert.Equal(2, first.Count);
+        Assert.Single(second);
+        Assert.Equal(own.Select(n => n.Id), first.Concat(second).Select(n => n.Id));
+        Assert.Equivalent(ownIds, own.Select(n => n.Id), strict: false);
+
+        // Text and tag filters combine with the scope: the shared note matches both filters but is still left out.
+        Assert.Equal(3, (await Notes.ListAsync(new NoteSearchQuery("needle", Scope: NoteListScope.Own))).Count);
+        Assert.Empty(await Notes.ListAsync(new NoteSearchQuery(Tag: "alpha", Scope: NoteListScope.Own)));
+        Assert.Equal(shared.Id, Assert.Single(await Notes.ListAsync(new NoteSearchQuery(Tag: "alpha"))).Id);
+        Assert.Equal(3, (await Notes.ListAsync(new NoteSearchQuery("needle", "beta", NoteListScope.Own, Limit: 10))).Count);
+
+        // The owner's own scope still shows the shared note (it is theirs).
+        _fixture.ActAsUserA();
+        Assert.Equal(shared.Id, Assert.Single(await Notes.ListAsync(new NoteSearchQuery(Scope: NoteListScope.Own))).Id);
+    }
+
+    [Fact]
     public async Task Search_and_filters_cover_shared_notes()
     {
         var note = await CreateSharedWithBAsync(NoteSharePermission.Read, title: "Garden plan", tags: ["alpha"], body: "plant tulips");

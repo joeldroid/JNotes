@@ -198,6 +198,42 @@ public class NotesApiTests(ApiAppFixture app)
     }
 
     [Fact]
+    public async Task Own_scope_leaves_out_shared_notes_and_offset_pages_the_list()
+    {
+        var alice = await AliceAsync();
+        var bob = await BobAsync();
+        var token = Unique("own");
+        var shared = await alice.CreateNoteAsync($"{token} from alice");
+        await alice.ShareAsync(shared.Id, app.Bob, NoteSharePermission.Read);
+        await Task.Delay(20);
+        var first = await bob.CreateNoteAsync($"{token} b1");
+        await Task.Delay(20);
+        var second = await bob.CreateNoteAsync($"{token} b2");
+
+        var all = await ListAsync(bob, $"?q={token}");
+        var own = await ListAsync(bob, $"?q={token}&scope=Own");
+        var ownPage = await ListAsync(bob, $"?q={token}&scope=Own&limit=1&offset=1");
+
+        Assert.Contains(all, n => n.Id == shared.Id);
+        Assert.Equal([second.Id, first.Id], own.Select(n => n.Id));
+        Assert.Equal(first.Id, Assert.Single(ownPage).Id);
+        Assert.Empty(await ListAsync(bob, $"?q={token}&scope=Own&offset=2"));
+    }
+
+    [Theory]
+    [InlineData("offset=-1")]
+    [InlineData("scope=99")]
+    [InlineData("limit=0&offset=0")]
+    public async Task List_rejects_a_negative_offset_an_unknown_scope_and_a_zero_limit(string query)
+    {
+        var alice = await AliceAsync();
+
+        var response = await alice.GetAsync("/api/notes?" + query);
+
+        await ApiTestClient.AssertProblemAsync(HttpStatusCode.BadRequest, ApiErrorCodes.Validation, response);
+    }
+
+    [Fact]
     public async Task Tag_endpoints_return_the_callers_tags()
     {
         var alice = await AliceAsync();
