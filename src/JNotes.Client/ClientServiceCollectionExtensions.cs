@@ -24,6 +24,7 @@ public static class ClientServiceCollectionExtensions
         services.AddScoped<INoteSharingService, HttpNoteSharingService>();
         services.AddScoped<IImageUploadService, HttpImageUploadService>();
         services.AddScoped<IAccountService, HttpAccountService>();
+        services.AddScoped<IApiTokenService, HttpApiTokenService>();
         services.AddScoped<IAppTimeZoneProvider, SessionTimeZoneProvider>();
         services.AddSingleton<IMarkdownRenderer, MarkdownRenderer>();
 

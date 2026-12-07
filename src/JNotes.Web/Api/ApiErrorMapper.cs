@@ -25,6 +25,7 @@ internal static class ApiErrorMapper
         InvalidEmailException => (StatusCodes.Status400BadRequest, ApiErrorCodes.InvalidEmail),
         IncorrectPasswordException => (StatusCodes.Status400BadRequest, ApiErrorCodes.IncorrectPassword),
         ReauthenticationRequiredException => (StatusCodes.Status403Forbidden, ApiErrorCodes.ReauthRequired),
+        ApiTokenValidationException => (StatusCodes.Status400BadRequest, ApiErrorCodes.Validation),
         PasswordPolicyException => (StatusCodes.Status400BadRequest, ApiErrorCodes.PasswordPolicy),
         _ => null,
     };

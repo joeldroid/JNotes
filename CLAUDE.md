@@ -46,9 +46,9 @@ docker compose up --build   # production-shaped: what Docker actually runs, not 
 **Six projects**, one-directional dependency (`A → B` = A references B):
 - `JNotes.Contracts` — **no runtime package references** (only the banned-API analyzer). What the browser and the server share: DTOs and the
   `JNotesJsonContext` source-generated JSON context (`Api/`), the page-facing service interfaces (`INoteService`,
-  `INoteSharingService`, `IAccountService`, `IImageUploadService`, `IAppTimeZoneProvider`), `Note` and the other
+  `INoteSharingService`, `IAccountService`, `IApiTokenService`, `IImageUploadService`, `IAppTimeZoneProvider`), `Note` and the other
   models, the exceptions the client re-throws, and pure helpers (`NoteGrouping`, `TagList`, `TagTree`, `NoteText`, `ImageFormat`,
-  `ImageLinks`, `PasswordRules`). Namespaces `JNotes.Contracts.{Notes,Sharing,Images,Users,Time,Api}`, imported
+  `ImageLinks`, `PasswordRules`). Namespaces `JNotes.Contracts.{Notes,Sharing,Images,Users,Time,Agents,Api}`, imported
   project-wide through csproj `<Using>` items in Core, Web, Client and the test projects.
 - `JNotes.Markdown` → Contracts — Markdig only: `IMarkdownRenderer`/`MarkdownRenderer`, the mermaid, image-link and
   heading-id extensions. `MarkdownRenderer.CreateBaseBuilder()` is public solely so Core's `PdfMarkdownRenderer` can share it.
@@ -74,7 +74,7 @@ suppressed in place at the three deliberate point-in-time `GetAuthenticationStat
 **Web never touches the filesystem or EF Core/PostgreSQL directly** — only Core's interfaces
 (`INoteService`, `ISettingsService`, `INoteIndexReconciler`, `IUserRepository`,
 `IUserManagementService`, `IAccountService`, `IImageService`, `IImageCleanupService`, `INoteExportService`,
-`INoteSharingService`; the page-facing ones are declared in Contracts, the rest in Core).
+`INoteSharingService`, `IApiTokenService`, `IApiTokenAuthenticator`; the page-facing ones are declared in Contracts, the rest in Core).
 Enforced at build time: `Microsoft.CodeAnalysis.BannedApiAnalyzers`
 (`src/JNotes.Web/BannedSymbols.txt`) bans `System.IO.File`/`Directory`, `DbContext`, and Npgsql's
 `NpgsqlConnection`/`NpgsqlDataSource` in Web. Client, Contracts and Markdown have their own `BannedSymbols.txt`
@@ -88,7 +88,7 @@ both it and `INoteService`) and Contracts' `IImageUploadService { SaveAsync }` (
 
 All Core DI wiring is in `JNotes.Core/ServiceCollectionExtensions.AddJNotesCore` (`INoteService` and
 `INoteImageReader` forward to the one scoped `NoteService`; `IImageUploadService` forwards to `IImageService`;
-`IAccountService` is `AccountService`; `IMarkdownRenderer` is **not** registered server-side — only the browser renders
+`IAccountService` is `AccountService`; `IApiTokenService` is `ApiTokenService`; `IMarkdownRenderer` is **not** registered server-side — only the browser renders
 markdown for the UI, so Client registers it), **except**
 `ICurrentUserContext` and `IPdfExportAssetSource`: declared in Core, registered in Web's `Program.cs`, because
 `ICurrentUserContext`'s only implementation needs `IHttpContextAccessor` (an ASP.NET Core hosting type Core
@@ -170,7 +170,7 @@ download are accepted), so no page ever executes server-side before its own mode
 `.jn-shell` (rendered only by `MainLayout`; never put the class on `AuthLayout` or other static markup) existing reliably means
 "interactive" in either mode (the UI tests wait on it). `ReconnectModal` renders
 only for the Server mode. The WASM host `Program.cs` loads `GET /api/session` into `ClientSession` **before** `RunAsync()`
-(identity, antiforgery token, time zone id, PDF flag), because there is no prerender or `PersistentComponentState` to
+(identity, antiforgery token, time zone id, PDF and MCP flags), because there is no prerender or `PersistentComponentState` to
 carry it; `SessionAuthenticationStateProvider` builds the `NameIdentifier`/`Name`/`Role` claims from it (display only —
 the server authorizes every call). If that load fails (3 tries, 1 s apart), `Program.cs` doesn't start the app;
 `wwwroot/js/boot-failure.js` (a classic script App.razor loads for WASM pages) turns `.jn-boot` into "JNotes couldn't reach
@@ -245,8 +245,9 @@ versioned API (no OpenAPI, tokens, CORS or versioning; cookies stay SameSite=Lax
 `JNotes.Contracts.Api.ApiRoutes`, shared with the client so the two ends can't drift. Core stays the authority: an
 endpoint resolves the existing `ICurrentUserContext` for the request and calls the same Core interface the circuit
 would, so every access check is unchanged and **the client is untrusted**.
-- **Endpoints:** `GET /api/session` (anonymous: identity, antiforgery token, time zone id, PDF flag); `GET /api/account`,
-  `PUT /api/account/profile`, `POST /api/account/password`, `PUT /api/account/theme`; `GET|POST /api/notes`, `GET /api/notes/tags`,
+- **Endpoints:** `GET /api/session` (anonymous: identity, antiforgery token, time zone id, PDF and MCP flags); `GET /api/account`,
+  `PUT /api/account/profile`, `POST /api/account/password`, `PUT /api/account/theme`; `GET|POST /api/account/tokens`,
+  `DELETE /api/account/tokens/{id}` (only mapped when `MCP_ENABLED`, see "Agent access (MCP)"); `GET|POST /api/notes`, `GET /api/notes/tags`,
   `GET /api/notes/tag-suggestions`, `GET|PUT|DELETE /api/notes/{id}`; `GET /api/trash`, `POST /api/trash/{id}/restore`,
   `DELETE /api/trash/{id}`; `POST /api/images`, `POST /api/notes/{id}/images` (raw-body uploads, below);
   `GET /api/notes/{id}/shares`, `GET …/share-candidates`, `PUT|DELETE …/shares/{userId}`, `POST …/leave`.
@@ -350,11 +351,11 @@ would, so every access check is unchanged and **the client is untrusted**.
   `/login/oidc?reauth=true&returnUrl=…`, which challenges with `prompt=login&max_age=0` (and redirects to `/login` when OIDC isn't
   configured). `SessionCookie.ReissueAsync` carries the original `auth_time` over, so a re-issue never refreshes freshness.
   The admin reset goes through `IUserManagementService.ResetPasswordAsync(target, requester, new)` (admin-only, not your own account,
-  `PasswordRules.MinLength`; signs the target out everywhere), and the Reset button is disabled on the admin's own row — an admin
+  `PasswordRules.MinLength`; signs the target out everywhere and deletes all of their access tokens), and the Reset button is disabled on the admin's own row — an admin
   changes their own password from My account. My account's "Change password" button is just a link to this page.
 - **Personal account settings and administration are separate pages, split by route, role and render mode.**
   `Account.razor` (`/account`, `[Authorize]`, "My account") holds your own name, email, save-profile,
-  a link to change your password and the "Appearance" theme radios; it lives in `JNotes.Client/Pages/` and **runs in WebAssembly** like `ChangePassword.razor`;
+  a link to change your password, a "Connected agents" link (only when `ClientSession.McpEnabled`) and the "Appearance" theme radios; it lives in `JNotes.Client/Pages/` and **runs in WebAssembly** like `ChangePassword.razor`;
   it is reached only from the account widget's "My account" item
   (there is no sidebar entry) and talks to `IAccountService` only (so no `ICurrentUserContext` and no first-lifecycle-method
   rule). `Settings.razor` (`/settings`, page title "Administration", `[Authorize(Roles = "Admin")]`, **the only page left on a
@@ -549,8 +550,9 @@ would, so every access check is unchanged and **the client is untrusted**.
   `NoteIndex*` table prefix (`NoteIndexEntries`, `NoteIndexTags`) is the "these are the throwaway,
   rebuildable ones" marker in `psql` — a schema boundary would add no guarantee `NoteIndexReconciler`
   doesn't already provide, since the tables can be `TRUNCATE`d and rebuilt from disk at any time.
-  `NoteShares` (per-note sharing grants, see "Note sharing") is the only **non-`NoteIndex*`** note-related
-  table, precisely because it is *not* derived: it can't be rebuilt from the files.
+  `NoteShares` (per-note sharing grants, see "Note sharing") and `ApiTokens` (access-token hashes, see "Agent access
+  (MCP)") are the only **non-`NoteIndex*`** note-related tables, precisely because they are *not* derived: neither can
+  be rebuilt from the files.
 - **Tags are a child table (`NoteIndexTags`), not a `jsonb`/`text[]` column**, because search has to
   match title OR body OR *any tag* with `ILIKE` in one translatable LINQ query —
   `jsonb_array_elements_text` isn't expressible in LINQ, and Npgsql's `text[]` mapping has no "any
@@ -917,6 +919,49 @@ ordered by username, limit clamped 1..20. **It never matches on or returns an em
 
 Compose: the `gotenberg` service sits behind the `pdf` profile, with no published port, and `jnotes` has no `depends_on` on it (that would break a plain `up` with the profile off). The app always gets `GOTENBERG_URL=${GOTENBERG_URL:-}`, which is empty (off) unless `.env` sets it.
 
+## Agent access (MCP)
+
+**Off unless `MCP_ENABLED=true`** (`McpOptions`, read in `AddJNotesCore` like `GOTENBERG_URL`: `bool.TryParse` on the trimmed value, so only `true` in any
+casing turns it on; unset/blank/anything else is off). It exists so a user can connect **their own** agent (the model is the user's, JNotes holds none).
+This change ships the **access tokens**; the `/mcp` endpoint and the MCP package arrive in a later change, so a token authenticates nothing real yet.
+With it off: the token routes are unmapped (nothing answers: the tests accept 404 or 405), `ClientSession.McpEnabled` (from `/api/session`) is false, My account has no "Connected agents" link,
+`/account/agents` says the feature is off and renders no form, and the `JNotesBearer` scheme isn't registered. The test fixtures set it to `true`.
+
+- **Tokens.** `jnt_` + 32 CSPRNG bytes in unpadded base64url (`ApiTokenSecret.Generate`; the prefix is for secret scanners). Only the
+  SHA-256 as 64 lowercase hex chars (`ApiTokenSecret.Hash`) is stored, in `ApiTokens.TokenHash` (unique index); a fast hash is right for a
+  long random secret. **The secret is returned once, by `POST /api/account/tokens`, and never logged, stored, listed or returned again** — keep it that
+  way in any new code, log or DTO. `ApiTokens` (`ApiToken`, `Data/`) is **not derived** (like `NoteShares`: no `NoteIndex*` prefix, no FK to the
+  truncatable index): `Id`, `UserId` (FK to `Users`, cascade), `Name` (1..100), `TokenHash`, `Scope` (`ApiTokenScope` `Read`/`ReadWrite`, stored as the
+  name), `CreatedAt`, `LastUsedAt`, `ExpiresAt` (null = never). Limits live in `ApiTokenRules` (Contracts): 10 tokens per user (enforced inside the
+  insert statement, `PostgresApiTokenRepository.TryAddAsync`), expiry 1..3650 days or never; the page defaults to 90 days.
+- **Layering.** `IApiTokenService` (Contracts; `ApiTokenService` in Core: scoped, implicit current user, list/create/revoke **own tokens only** — another
+  user's id is "not found" and deletes nothing; `HttpApiTokenService` in the browser). `IApiTokenRepository`/`PostgresApiTokenRepository`
+  (singleton, explicit ids, plain storage). `IApiTokenAuthenticator`/`ApiTokenAuthenticator` (singleton, explicit ids, no current user):
+  `AuthenticateAsync(secret)` checks the shape, hashes, looks the row up by hash joined to `Users`, rejects an expired token and returns
+  the **live** user row, token id and scope. Nothing is cached, so revoke/expiry/delete/role change apply on the next call, and the role claim
+  comes from the live row. `LastUsedAt` is written at most once a minute per token (`TimeProvider`, so tests move the clock).
+- **Validation errors.** `ApiTokenValidationException` (Contracts, user-facing message) maps to 400 `validation`; because that code is shared by
+  every endpoint, only `HttpApiTokenService.CreateAsync` turns it back into the typed exception (`JNotesApiClient.ToException` deliberately doesn't).
+  The token-specific "not found" is 404 `token_not_found` (`RevokeAsync` → `false`).
+- **Creating a token needs proof** (the `ChangeMyPasswordAsync` rules, so a stolen cookie can't mint a long-lived credential): the current password when
+  the account has one (`VerifyPasswordAsync`, else `IncorrectPasswordException`); an OIDC-only account needs `RecentAuthentication.IsFresh` (10 min),
+  else `ReauthenticationRequiredException` (with its own message; the page shows "Sign in again", `/login/oidc?reauth=true&returnUrl=%2Faccount%2Fagents`).
+  Revoking and listing need none.
+- **Revocation.** Deleting a user cascades their tokens (FK). `IUserManagementService.ResetPasswordAsync` (admin reset) deletes all of the target's
+  tokens, before it sets the password. A **self-service** password change **keeps** tokens (so an agent doesn't break when you rotate a password;
+  the page says so). Revoke = delete the row.
+- **`JNotesBearer`** (`Web/Auth/BearerTokenHandler`, an `AuthenticationHandler`): `Authorization: Bearer jnt_…` → `IApiTokenAuthenticator`, principal from
+  `ClaimsPrincipalFactory.Create(user, "ApiToken", …)` plus `jnotes:token_id`/`jnotes:token_scope` (`JNotesClaimTypes.TokenId`/`TokenScope`); no/invalid
+  credentials → no result/fail, and its challenge is 401 with `WWW-Authenticate: Bearer` and no redirect. **Registered only when `MCP_ENABLED`, and never as
+  the default scheme**: the cookie stays the default, so a token never authenticates `/api` or a page (pinned by a test), and the future `/mcp` group will
+  pin this scheme explicitly so a cookie never authenticates it (no CSRF surface there). The principal's `jnotes:auth_time` is the Unix epoch, **not** now:
+  a token is not a sign-in, so it must never satisfy `RecentAuthentication.IsFresh` (otherwise a token could create tokens or set a password).
+- **Page.** `Client/Pages/AgentAccess.razor` (`/account/agents`, WASM, `[Authorize]`; reached only from My account) injects `IApiTokenService`,
+  `IAccountService`, `IAppTimeZoneProvider`, `ClientSession`, `NavigationManager`, `IJSRuntime`. The new secret lives only in component state (never storage, the
+  URL or a log) and goes when dismissed, replaced or the page is left; it is shown in an alert with a Copy button (`data-copy-target` handled by a delegated
+  listener in `ui.js`, "Copied" via a `data-copied` attribute CSS reads) and a `claude mcp add --transport http jnotes <BaseUri>mcp --header "Authorization: Bearer …"`
+  snippet. Styles are `wwwroot/css/agents.css`.
+
 ## Tests
 
 `tests/JNotes.Tests/`: pure unit tests (`Serialization/`, `Time/`, `Notes/`) and integration tests
@@ -942,6 +987,7 @@ an enumeration of every `/api` route from the endpoint data source (authorizatio
 `ApiErrorMapper`, `LoginUrl`, the Client's pure tab, workspace and tag-link rules (`NoteRouteTests`, `NoteTabsTests`,
 `WorkspaceStorageTests`, `TagLinksTests`), and `ArchitectureTests` (Client/Contracts/Markdown reference no Core, EF Core, Npgsql or YamlDotNet;
 neither Client nor Web references MudBlazor).
+The access tokens are covered by `AgentTokenApiTests` (the endpoints, `McpEnabled` in the session, a token never authenticating `/api`, `JNotesBearer` built from a `DefaultHttpContext`) and `HttpApiTokenServiceTests`; in Core by `ApiTokenServiceTests`/`ApiTokenAuthenticatorTests` (real PostgreSQL, `CoreServicesFixture` exposes `ApiTokens`/`ApiTokenAuthenticator`).
 Core's own `JsonContractTests` round-trips the DTOs through `JNotesJsonContext`.
 
 **Browser tests: `tests/JNotes.UiTests`, opt-in.** An xUnit + Playwright (Chromium) end-to-end suite against the
@@ -960,7 +1006,7 @@ class). The first opt-in run downloads Chromium (~150 MB, to `~/Library/Caches/m
 - **Configuration is process environment variables, set only while the host starts** (under a static lock, restored
   in `finally`): `CreateBuilder()` snapshots the environment and `Program.cs` reads some keys before `Build()`, so
   `WebApplicationFactory`'s `ConfigureWebHost` is too late. The fixture also unsets `OIDC_*`/`ASPNETCORE_URLS`
-  (so a developer's shell can't enable OIDC), sets `AUTO_INDEX_INTERVAL_MINUTES=0`, and sets
+  (so a developer's shell can't enable OIDC), sets `AUTO_INDEX_INTERVAL_MINUTES=0` and `MCP_ENABLED=true` (the token endpoints and page exist only then; `ApiAppFixture` does the same), and sets
   `ASPNETCORE_APPLICATIONNAME=JNotes.Web`: under `dotnet test` the entry assembly is `testhost`, and without it
   `MapStaticAssets` looks for `testhost.staticwebassets.endpoints.json`.
 - **Notes are seeded through Core, not the UI,** unless the test is about creating one (`SeedNoteAsync`:
@@ -991,7 +1037,7 @@ class). The first opt-in run downloads Chromium (~150 MB, to `~/Library/Caches/m
   only), trash/restore/purge, a legacy `type: checklist` file, PDF export as an HTTP response, the sidebar overlay on a
   narrow viewport, keyboard and focus behaviour of the dialog, account menu and tag combobox plus an Administration dialog in
   the circuit (`ShellTests`), the render-mode boundary (Administration ↔ the notes UI, a Member refused `/settings`) and My account / Change
-  Password end to end (`AccountTests`, on a throwaway `carol<token>` user so the shared accounts keep their passwords), the note tabs
+  Password end to end (`AccountTests`, on a throwaway `carol<token>` user so the shared accounts keep their passwords), Connected agents (`AgentAccessTests`: create, one-time secret, revoke, wrong password), the note tabs
   (`NoteTabsTests`: plain and modified clicks, closing, typing kept across a switch and during an in-flight autosave, mode
   per tab, the draft tab, trash and leave, rename, narrow screens), the remembered workspace (`WorkspaceTests`: reload, no
   flash, stale and missing tabs, per user, sign out, corrupt or failing storage, `/settings`) and a failing

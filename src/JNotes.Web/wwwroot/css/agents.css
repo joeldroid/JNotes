@@ -1,0 +1,55 @@
+/* Connected agents (/account/agents): the one-time access token, its copy buttons and the token list. */
+.jn-section-title {
+    margin: 26px 0 8px;
+    font-size: 15px;
+    line-height: 1.45;
+}
+
+.jn-new-token {
+    max-width: 720px;
+
+    &:focus {
+        outline: none;
+    }
+}
+
+.jn-copy-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 8px 0;
+
+    & > .jn-btn {
+        flex: none;
+    }
+}
+
+/* The secret and the command stay one selectable block, wrapped, never cut off. */
+.jn-secret {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 6px 8px;
+    user-select: all;
+    word-break: break-all;
+}
+
+/* "Copy" turns into "Copied" while data-copied is set (ui.js). */
+.jn-copy-done {
+    display: none;
+}
+
+[data-copied] {
+    & .jn-copy-idle {
+        display: none;
+    }
+
+    & .jn-copy-done {
+        display: inline;
+    }
+}
+
+.jn-chip-expired {
+    margin-right: 6px;
+    border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+    color: var(--danger);
+}

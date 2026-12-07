@@ -32,7 +32,7 @@ public interface IUserRepository
     /// </summary>
     Task SetPasswordAsync(Guid userId, string newPassword, CancellationToken cancellationToken = default);
 
-    /// <summary>Hard-deletes the account row (cascades its settings and NoteShares rows — as owner and as recipient) — callers that also need to preserve the user's files should archive them first, see <c>IUserManagementService</c>.</summary>
+    /// <summary>Hard-deletes the account row (cascades its settings, access tokens and NoteShares rows — as owner and as recipient) — callers that also need to preserve the user's files should archive them first, see <c>IUserManagementService</c>.</summary>
     Task DeleteUserAsync(Guid userId, CancellationToken cancellationToken = default);
 
     /// <summary>

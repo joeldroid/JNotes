@@ -1,3 +1,4 @@
+using JNotes.Core.Agents;
 using JNotes.Core.Data;
 using JNotes.Core.Export;
 using JNotes.Core.Images;
@@ -24,8 +25,8 @@ namespace JNotes.Core;
 /// this (plus <see cref="HostExtensions"/>) — it never registers a <see cref="DbContext"/> or
 /// file-store implementation itself, which is what keeps Web from having a reason to reach past
 /// <c>INoteService</c>/<c>ISettingsService</c>/<c>INoteIndexReconciler</c>/<c>IUserRepository</c>/
-/// <c>IUserManagementService</c>/<c>IImageService</c>/<c>INoteExportService</c>/<c>INoteSharingService</c>/<c>IAccountService</c>/<c>INoteImageReader</c> into Core's internals.
-/// (<c>INoteService</c>, <c>INoteSharingService</c>, <c>IImageUploadService</c> and <c>IAccountService</c> are declared in <c>JNotes.Contracts</c>, which the
+/// <c>IUserManagementService</c>/<c>IImageService</c>/<c>INoteExportService</c>/<c>INoteSharingService</c>/<c>IAccountService</c>/<c>INoteImageReader</c>/<c>IApiTokenService</c>/<c>IApiTokenAuthenticator</c> into Core's internals.
+/// (<c>INoteService</c>, <c>INoteSharingService</c>, <c>IImageUploadService</c>, <c>IAccountService</c> and <c>IApiTokenService</c> are declared in <c>JNotes.Contracts</c>, which the
 /// browser-side client implements over HTTP.)
 /// Two deliberate exceptions: <c>ICurrentUserContext</c> and <c>IPdfExportAssetSource</c> are declared
 /// in Core but registered by <c>JNotes.Web</c> itself, not here — the former's only implementation
@@ -97,6 +98,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<INoteExportService, NoteExportService>();
         // IPdfExportAssetSource is intentionally NOT registered here — like ICurrentUserContext, JNotes.Web does (its files are Web's wwwroot).
 
+        // Optional agent access (the MCP endpoint and the access tokens that open it) — off unless MCP_ENABLED=true.
+        services.Configure<McpOptions>(options => options.Enabled = McpOptions.ParseEnabled(configuration["MCP_ENABLED"]));
+
         services.TryAddSingleton(TimeProvider.System);
 
         services.AddDbContextFactory<JNotesDbContext>((sp, options) =>
@@ -136,6 +140,11 @@ public static class ServiceCollectionExtensions
         // Not derived from the files, unlike the NoteIndex* tables — see NoteShare.
         services.AddSingleton<INoteShareRepository, PostgresNoteShareRepository>();
         services.AddScoped<INoteSharingService, NoteSharingService>();
+        // Personal access tokens (hashes only), not derived from the files either — see ApiToken.
+        services.AddSingleton<IApiTokenRepository, PostgresApiTokenRepository>();
+        services.AddScoped<IApiTokenService, ApiTokenService>();
+        // Singleton, explicit ids: its caller (the bearer handler) has no current user, and it reads the rows afresh every call.
+        services.AddSingleton<IApiTokenAuthenticator, ApiTokenAuthenticator>();
         services.AddScoped<INoteIndexReconciler, NoteIndexReconciler>();
         // Scoped, matching INoteIndexReconciler/IUserRepository — the singleton background service
         // that drives this must never capture it directly; it creates a scope per tick instead.

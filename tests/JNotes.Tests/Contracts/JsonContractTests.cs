@@ -130,4 +130,29 @@ public class JsonContractTests
 
         Assert.Equal(me, RoundTrip(me, JNotesJsonContext.Default.MyAccount));
     }
+
+    [Fact]
+    public void The_access_token_dtos_round_trip_with_the_scope_as_a_name()
+    {
+        var info = new ApiTokenInfo(Guid.NewGuid(), "Claude Code", ApiTokenScope.ReadWrite, DateTimeOffset.UtcNow.AddDays(-1), null, DateTimeOffset.UtcNow.AddDays(30));
+
+        var request = JsonSerializer.Serialize(new CreateApiTokenRequest("laptop", ApiTokenScope.Read, null, "pw"), JNotesJsonContext.Default.CreateApiTokenRequest);
+        Assert.Equal("{\"name\":\"laptop\",\"scope\":\"Read\",\"expiresInDays\":null,\"currentPassword\":\"pw\"}", request);
+        Assert.Equal(new CreateApiTokenRequest("laptop", ApiTokenScope.Read, null, "pw"), JsonSerializer.Deserialize(request, JNotesJsonContext.Default.CreateApiTokenRequest));
+
+        var created = new CreatedApiToken(info, "jnt_secret");
+        Assert.Equal(created, RoundTrip(created, JNotesJsonContext.Default.CreatedApiToken));
+
+        var list = RoundTrip<IReadOnlyList<ApiTokenInfo>>([info], JNotesJsonContext.Default.IReadOnlyListApiTokenInfo);
+        Assert.Equal(info, Assert.Single(list));
+    }
+
+    [Fact]
+    public void The_session_carries_the_mcp_flag()
+    {
+        var session = new SessionInfo(true, Owner, "olivia", "Member", "token", "UTC", false, true);
+
+        Assert.True(RoundTrip(session, JNotesJsonContext.Default.SessionInfo).McpEnabled);
+        Assert.Contains("\"mcpEnabled\":true", JsonSerializer.Serialize(session, JNotesJsonContext.Default.SessionInfo));
+    }
 }

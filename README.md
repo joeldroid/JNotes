@@ -70,6 +70,7 @@ human before it is merged.
 - **Tabs and a remembered workspace** — Ctrl/Cmd+click or middle-click a note to open it in a new tab; the tabs, sidebars and open folders come back after a reload (kept in the browser, per user, until you sign out).
 - **Task lists** — markdown task lists (`- [ ] item` / `- [x] item`) render as read-only checkboxes in previews and in the PDF export; edit the markdown to change them.
 - **PDF export (optional)** — an **Export PDF** item in a note's **More actions** menu opens it as a light-themed A4 PDF (images and diagrams included), rendered by a [Gotenberg](https://gotenberg.dev) container. Off unless `GOTENBERG_URL` is set.
+- **Agent access tokens (optional)** — under **My account → Connected agents** you can create personal access tokens (read-only or read/write, with an expiry) for your own AI agent. Off unless `MCP_ENABLED=true`; the MCP endpoint that accepts them is still to come. See [Agent access (MCP)](docs/mcp.md).
 - **Note sharing (Read/Edit)** — share a single note with any other user, as view-only or editable (body only); shared notes appear in **All notes**, in search and on a **Shared with me** page. See [Sharing notes](docs/sharing.md).
 - **Multi-user with real accounts** — admin-created users, each with their own notes and settings;
   sign in with a password, OIDC, or both.

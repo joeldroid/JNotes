@@ -41,6 +41,9 @@ services:
       # it on, add BOTH lines to a .env file:  COMPOSE_PROFILES=pdf  (starts the gotenberg service below)
       # and  GOTENBERG_URL=http://gotenberg:3000  (tells the app where it is). See README.md's "PDF export".
       - GOTENBERG_URL=${GOTENBERG_URL:-}
+      # Optional agent access (personal access tokens under My account -> Connected agents). Off unless this is "true";
+      # set  MCP_ENABLED=true  in a .env file to turn it on. See docs/mcp.md.
+      - MCP_ENABLED=${MCP_ENABLED:-}
     depends_on:
       postgres:
         # Not just "started": the app migrates the schema before serving traffic, so it needs a

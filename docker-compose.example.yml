@@ -15,6 +15,8 @@ services:
       - TZ=${TZ:-UTC}
       # Optional: PDF export. Stays off while this is empty.
       - GOTENBERG_URL=${GOTENBERG_URL:-}
+      # Optional: agent access (access tokens under My account). Stays off unless this is "true".
+      - MCP_ENABLED=${MCP_ENABLED:-}
     depends_on:
       postgres:
         condition: service_healthy

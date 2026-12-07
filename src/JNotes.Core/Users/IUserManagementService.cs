@@ -32,7 +32,7 @@ public interface IUserManagementService
 
     /// <summary>
     /// An admin sets <paramref name="targetUserId"/>'s password without knowing the old one. This signs the target
-    /// out of every session (the security stamp rotates). An admin changes their own password from My Account instead.
+    /// out of every session (the security stamp rotates) and deletes all of their access tokens. An admin changes their own password from My Account instead.
     /// </summary>
     /// <exception cref="InvalidOperationException">The requester isn't an Admin, or targets their own account.</exception>
     /// <exception cref="PasswordPolicyException">The new password is shorter than <see cref="PasswordRules.MinLength"/>.</exception>

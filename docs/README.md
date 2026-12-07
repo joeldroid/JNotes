@@ -33,6 +33,7 @@ A few things that aren't obvious from the screen:
 **Optional features**
 
 - [PDF export](pdf-export.md) — Gotenberg
+- [Agent access (MCP)](mcp.md) — personal access tokens for your own AI agent
 
 **Contributing**
 

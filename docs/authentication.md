@@ -40,7 +40,7 @@ The account is re-checked on **every** API request, so deleting a user or changi
 action in an open tab, which is then sent to the login page. The redirect carries the page you were on as `returnUrl` (an
 absolute path on this site, with its query string), except from the home page, which gives a plain `/login`. (Administration, an open server connection, re-checks on a timer.)
 Changing a password signs out every other session of that account, and keeps the one you changed it from. An admin resetting a
-user's password signs that user out everywhere. A user who has only OIDC (no password yet) and wants to set a first password is first sent
+user's password signs that user out everywhere and deletes their [agent access tokens](mcp.md) (changing your own password keeps yours). A user who has only OIDC (no password yet) and wants to set a first password is first sent
 back to the identity provider to sign in again (a sign-in within the last 10 minutes is required), so a stolen session cookie can't be turned
 into a permanent password. This relies on the provider honouring the re-prompt JNotes requests (`prompt=login`, `max_age=0`) or sending an
 accurate `auth_time`; a provider that sends neither counts a silent single-sign-on round trip as fresh. After upgrading to the version that

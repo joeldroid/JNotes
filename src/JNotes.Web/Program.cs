@@ -1,6 +1,7 @@
 using JNotes.Client.Routing;
 using JNotes.Contracts.Api;
 using JNotes.Core;
+using JNotes.Core.Agents;
 using JNotes.Core.Data;
 using JNotes.Core.Export;
 using JNotes.Core.Images;
@@ -101,6 +102,13 @@ var authBuilder = builder.Services.AddAuthentication(CookieAuthenticationDefault
             return Task.CompletedTask;
         };
     });
+
+// Access tokens for the MCP endpoint: a second, never-default scheme, and only when MCP_ENABLED. Registration-time decision
+// like OIDC below, so the same flat key is read off IConfiguration here (AddJNotesCore reads it into McpOptions too).
+if (McpOptions.ParseEnabled(builder.Configuration["MCP_ENABLED"]))
+{
+    authBuilder.AddScheme<AuthenticationSchemeOptions, BearerTokenHandler>(BearerTokenHandler.SchemeName, configureOptions: null);
+}
 
 // OidcOptions is normally resolved through DI once the container is built, but AddOpenIdConnect
 // must be decided here, at registration time — read the same flat env vars AddJNotesCore reads,
