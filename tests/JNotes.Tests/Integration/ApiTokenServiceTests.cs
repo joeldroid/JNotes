@@ -122,6 +122,23 @@ public class ApiTokenServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CreateAsync_returns_the_same_timestamps_the_table_gives_back_even_on_a_clock_with_sub_microsecond_ticks()
+    {
+        // Linux clocks tick in 100 ns; PostgreSQL timestamptz keeps microseconds. Pin a clock with 7 extra ticks so this
+        // fails on every OS, not only where the real clock happens to have sub-microsecond resolution.
+        var at = new DateTimeOffset(2026, 12, 7, 9, 49, 5, TimeSpan.Zero).AddTicks(1234567);
+        Assert.NotEqual(0, at.Ticks % 10);
+        _fixture.Clock.Freeze(at);
+
+        var created = await Tokens.CreateAsync("laptop", ApiTokenScope.ReadWrite, 30, "password123");
+        var listed = Assert.Single(await Tokens.ListAsync());
+
+        Assert.Equal(created.Token, listed);
+        Assert.Equal(0, created.Token.CreatedAt.Ticks % 10);
+        Assert.Equal(0, created.Token.ExpiresAt!.Value.Ticks % 10);
+    }
+
+    [Fact]
     public async Task CreateAsync_allows_ten_tokens_per_user_then_refuses_until_one_is_revoked()
     {
         for (var i = 0; i < ApiTokenRules.MaxTokensPerUser; i++)

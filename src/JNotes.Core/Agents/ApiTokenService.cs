@@ -1,4 +1,5 @@
 using JNotes.Core.Data;
+using JNotes.Core.Indexing;
 using JNotes.Core.Users;
 
 namespace JNotes.Core.Agents;
@@ -42,7 +43,9 @@ public sealed class ApiTokenService(
             ?? throw new InvalidOperationException("Your account no longer exists.");
 
         // A stolen cookie must not be able to mint a long-lived credential: same proof as setting a password.
-        var now = timeProvider.GetUtcNow();
+        // PostgreSQL timestamptz keeps whole microseconds but the clock has 100 ns ticks on Linux, so round here:
+        // otherwise the token returned by Create differs from the same token read back from the table.
+        var now = IndexTimestamp.ToIndexResolution(timeProvider.GetUtcNow());
         if (user.PasswordHash is null)
         {
             // An OIDC-only account has no password to check, so it needs a recent real sign-in instead.
