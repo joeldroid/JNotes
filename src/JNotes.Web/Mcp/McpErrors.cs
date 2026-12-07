@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using JNotes.Core.Notes;
 using JNotes.Core.Serialization;
 using ModelContextProtocol.Protocol;
 
@@ -24,6 +25,13 @@ internal static class McpErrors
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.Never,
     };
+
+    /// <summary>What a token with the <c>Read</c> scope gets from a write tool.</summary>
+    public const string ReadOnlyTokenMessage =
+        "This token is read-only. Create a read/write token under My account → Connected agents.";
+
+    /// <summary>A write that lost every compare-and-swap, or hit a locked file: nothing was written and a retry is fine.</summary>
+    public const string NoteBusyMessage = "The note is busy or changed while saving; nothing was written. Try again.";
 
     public static McpToolException NoteNotFound() => new(NoteNotFoundMessage);
 
@@ -64,6 +72,19 @@ internal static class McpErrors
         catch (Exception ex) when (ex is NoteNotFoundException or NoteAccessDeniedException)
         {
             return Error(NoteNotFoundMessage);
+        }
+        catch (Exception ex) when (ex is AgentNoteConflictException or NonCanonicalNoteException or AgentNoteValidationException)
+        {
+            // JNotes-owned, fixed, user-facing messages that never carry note content (unlike a parser's).
+            return Error(ex.Message);
+        }
+        catch (IOException ex)
+        {
+            // Only a write reaches this (a read tool never touches a locked file): the CAS lost every try, or an editor held the file.
+            logger.LogWarning(
+                "MCP tool {Tool} could not save: {ExceptionType} for token {TokenId} (user {UserId}).",
+                tool, ex.GetType().FullName, TryId(() => caller.TokenId), TryId(() => caller.UserId));
+            return Error(NoteBusyMessage);
         }
         catch (NoteParseException)
         {

@@ -34,3 +34,9 @@ public sealed record McpNoteDetail(
 
 /// <summary>The caller's own distinct tags, in ordinal order.</summary>
 public sealed record McpTags(IReadOnlyList<string> Tags);
+
+/// <summary>
+/// What a write tool answers: the note as it is now. <paramref name="UpdatedAt"/> is the value to pass as <c>expectedUpdatedAt</c> to
+/// a following <c>replace_note_body</c>; <paramref name="Changed"/> is false when the call was a no-op (a tag already there, the same title).
+/// </summary>
+public sealed record McpWriteResult(Guid Id, string Title, IReadOnlyList<string> Tags, DateTimeOffset UpdatedAt, bool Changed);

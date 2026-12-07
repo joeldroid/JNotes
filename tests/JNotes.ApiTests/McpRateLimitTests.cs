@@ -28,6 +28,33 @@ public class McpRateLimitTests(ApiAppFixtureTinyMcpRateLimit app)
     }
 
     [Fact]
+    public void The_write_defaults_are_ten_calls_a_minute()
+    {
+        var options = new JNotes.Web.Mcp.McpRateLimitOptions();
+
+        Assert.Equal(10, options.WriteBurst);
+        Assert.Equal(1, options.WriteRefillPerPeriod);
+        Assert.Equal(TimeSpan.FromSeconds(6), options.WriteRefillPeriod);
+    }
+
+    [Fact]
+    public async Task A_write_tool_call_spends_the_read_budget_too_and_is_a_429_once_it_is_gone()
+    {
+        var client = await NewTokenClientAsync(); // a Read token: the call is refused by scope, but it was still a request
+
+        for (var i = 0; i < ApiAppFixtureTinyMcpRateLimit.Burst; i++)
+        {
+            var refusedByScope = await client.CallToolAsync("add_tags", new { id = Guid.NewGuid(), tags = new[] { "x" } });
+            Assert.True(refusedByScope.IsError);
+        }
+
+        var response = await client.PostRequestAsync("tools/call", new { name = "create_note", arguments = new { title = "t" } });
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+        Assert.NotEmpty(response.Headers.GetValues("Retry-After"));
+    }
+
+    [Fact]
     public async Task A_token_past_its_budget_gets_429_with_Retry_After_while_another_token_is_unaffected()
     {
         var limited = await NewTokenClientAsync();

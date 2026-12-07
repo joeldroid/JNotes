@@ -36,9 +36,10 @@ public class ApiAppFixture : IAsyncLifetime
     public RecordingLoggerProvider Logs { get; } = new();
 
     /// <summary>Lets a fixture override services after <c>Program.cs</c> registered its own (for example a tiny MCP rate limit).</summary>
-    protected virtual void ConfigureHostServices(IServiceCollection services)
-    {
-    }
+    protected virtual void ConfigureHostServices(IServiceCollection services) =>
+        // The product's write budget (10 calls, one back every 6 s) would throttle ordinary tests that call write tools a lot;
+        // the fixture that tests the limit itself sets its own.
+        services.Configure<McpRateLimitOptions>(options => options.WriteBurst = 10_000);
 
     public IServiceProvider Services => _factory!.Services;
 
@@ -192,9 +193,24 @@ public sealed class ApiAppFixtureTinyMcpRateLimit : ApiAppFixture
     protected override void ConfigureHostServices(IServiceCollection services) =>
         services.Configure<McpRateLimitOptions>(options =>
         {
+            options.WriteBurst = 10_000;
             options.Burst = Burst;
             options.RefillPerPeriod = 1;
             options.RefillPeriod = TimeSpan.FromHours(1);
+        });
+}
+
+/// <summary>The same host with a tiny per-token budget for write tool calls (2, no refill within a test); the read budget stays at its default.</summary>
+public sealed class ApiAppFixtureTinyMcpWriteRateLimit : ApiAppFixture
+{
+    public const int WriteBurst = 2;
+
+    protected override void ConfigureHostServices(IServiceCollection services) =>
+        services.Configure<McpRateLimitOptions>(options =>
+        {
+            options.WriteBurst = WriteBurst;
+            options.WriteRefillPerPeriod = 1;
+            options.WriteRefillPeriod = TimeSpan.FromHours(1);
         });
 }
 
@@ -214,4 +230,10 @@ public sealed class ApiMcpOffCollection : ICollectionFixture<ApiAppFixtureMcpOff
 public sealed class ApiMcpRateLimitCollection : ICollectionFixture<ApiAppFixtureTinyMcpRateLimit>
 {
     public const string Name = "ApiMcpRateLimit";
+}
+
+[CollectionDefinition(Name)]
+public sealed class ApiMcpWriteRateLimitCollection : ICollectionFixture<ApiAppFixtureTinyMcpWriteRateLimit>
+{
+    public const string Name = "ApiMcpWriteRateLimit";
 }

@@ -25,6 +25,18 @@ public class McpDisabledApiTests(ApiAppFixtureMcpOff app)
     }
 
     [Fact]
+    public void None_of_the_mcp_services_including_the_write_tools_and_their_budget_are_registered()
+    {
+        Assert.Null(app.Services.GetService<JNotes.Web.Mcp.McpRateLimiter>());
+        Assert.Null(app.Services.GetService<JNotes.Web.Mcp.McpWriteRateLimiter>());
+        Assert.Null(app.Services.GetService<JNotes.Web.Mcp.NoteWriteTools>());
+        Assert.Null(app.Services.GetService<JNotes.Web.Mcp.NoteTools>());
+
+        // The Core service the tools would call is plain Core wiring, but nothing exposes it without the endpoint.
+        Assert.True(app.Services.GetRequiredService<IServiceProviderIsService>().IsService(typeof(JNotes.Core.Notes.IAgentNoteService)));
+    }
+
+    [Fact]
     public async Task The_session_reports_McpEnabled_false()
     {
         using var anonymous = app.CreateClient();
