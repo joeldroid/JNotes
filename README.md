@@ -70,7 +70,6 @@ human before it is merged.
 - **Tabs and a remembered workspace** — Ctrl/Cmd+click or middle-click a note to open it in a new tab; the tabs, sidebars and open folders come back after a reload (kept in the browser, per user, until you sign out).
 - **Task lists** — markdown task lists (`- [ ] item` / `- [x] item`) render as read-only checkboxes in previews and in the PDF export; edit the markdown to change them.
 - **PDF export (optional)** — an **Export PDF** item in a note's **More actions** menu opens it as a light-themed A4 PDF (images and diagrams included), rendered by a [Gotenberg](https://gotenberg.dev) container. Off unless `GOTENBERG_URL` is set.
-- **Auto-tagging (optional)** — when `OLLAMA_URL` points at an [Ollama](https://ollama.com) server, a background task tags notes that have no tags using a local model (Microsoft's `phi4` by default). It never changes tags you've written.
 - **Note sharing (Read/Edit)** — share a single note with any other user, as view-only or editable (body only); shared notes appear in **All notes**, in search and on a **Shared with me** page. See [Sharing notes](docs/sharing.md).
 - **Multi-user with real accounts** — admin-created users, each with their own notes and settings;
   sign in with a password, OIDC, or both.
@@ -93,7 +92,7 @@ mv docker-compose.example.yml docker-compose.yml
 cp .env.example .env
 ```
 
-Edit `.env` and set `POSTGRES_PASSWORD` (compose refuses to start while it is empty; `openssl rand -hex 16` makes a good one). Set `TZ` if you want timestamps in your own time zone, and uncomment the PDF export and/or auto-tagging lines if you want those optional features (see [PDF export](docs/pdf-export.md) and [Auto-tagging](docs/auto-tagging.md)). Then start it:
+Edit `.env` and set `POSTGRES_PASSWORD` (compose refuses to start while it is empty; `openssl rand -hex 16` makes a good one). Set `TZ` if you want timestamps in your own time zone, and uncomment the PDF export lines if you want that optional feature (see [PDF export](docs/pdf-export.md)). Then start it:
 
 ```bash
 mkdir -p ./data && sudo chown -R 1654:1654 ./data   # Linux hosts: the container runs as UID 1654
@@ -139,6 +138,5 @@ Full documentation lives in [`docs/`](docs/README.md):
 | [Authentication](docs/authentication.md) | First-run setup, users, OIDC |
 | [Sharing notes](docs/sharing.md) | Read/Edit sharing and what each permission allows |
 | [PDF export](docs/pdf-export.md) | Optional Gotenberg setup |
-| [Auto-tagging](docs/auto-tagging.md) | Optional Ollama setup, behaviour and privacy |
 | [Note file format](docs/file-format.md) | The on-disk markdown and front matter |
 | [Development](docs/development.md) | Project layout, styling, tests, CI |

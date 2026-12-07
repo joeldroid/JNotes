@@ -316,7 +316,7 @@ matching links by a name a crumb link could now share, e.g. an exact tag name; i
    `JNOTES_UI_TESTS=1 dotnet test tests/JNotes.UiTests --filter "FullyQualifiedName~TagPageTests"`, then the whole UI
    suite.
 2. Throwaway instance (never the `jnotes` database or `App_Data`):
-   `POSTGRES_HOST=localhost POSTGRES_DB=jnotes_manual_tags POSTGRES_USER=jnotes POSTGRES_PASSWORD=jnotes NOTES_PATH=<scratch>/notes DATA_PROTECTION_KEYS_PATH=<scratch>/keys ASPNETCORE_URLS=http://localhost:5199 ASPNETCORE_ENVIRONMENT=Development OLLAMA_URL= dotnet run --project src/JNotes.Web --no-launch-profile`.
+   `POSTGRES_HOST=localhost POSTGRES_DB=jnotes_manual_tags POSTGRES_USER=jnotes POSTGRES_PASSWORD=jnotes NOTES_PATH=<scratch>/notes DATA_PROTECTION_KEYS_PATH=<scratch>/keys ASPNETCORE_URLS=http://localhost:5199 ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/JNotes.Web --no-launch-profile`.
    At http://localhost:5199 create an admin at `/setup`. Create notes tagged `Home/garden`, `home/garden/beds`, `home`,
    `work` and one untagged note. Create a member and share one note with them.
 3. Checks: open the `Home/garden` note; the breadcrumb reads "Home / garden / Title" and hovering a segment underlines it.

@@ -16,7 +16,7 @@ partial class JNotesDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261128214427_AddUserSecurityStamp";
+    public override string LastMigrationId => "20261206204255_RemoveNoteAutoTagAttempts";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -27,32 +27,6 @@ partial class JNotesDbContextModelSnapshot : ModelSnapshot
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
-
-        modelBuilder.Entity("JNotes.Core.Data.NoteAutoTagAttempt", b =>
-            {
-                b.Property<Guid>("UserId")
-                    .HasColumnType("uuid");
-
-                b.Property<Guid>("NoteId")
-                    .HasColumnType("uuid");
-
-                b.Property<int>("FailureCount")
-                    .HasColumnType("integer");
-
-                b.Property<DateTimeOffset>("LastAttemptUtc")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<string>("Outcome")
-                    .IsRequired()
-                    .HasColumnType("text");
-
-                b.Property<DateTimeOffset?>("RetryAfterUtc")
-                    .HasColumnType("timestamp with time zone");
-
-                b.HasKey("UserId", "NoteId");
-
-                b.ToTable("NoteAutoTagAttempts");
-            });
 
         modelBuilder.Entity("JNotes.Core.Data.NoteIndexTag", b =>
             {
@@ -243,15 +217,6 @@ partial class JNotesDbContextModelSnapshot : ModelSnapshot
                     .IsDescending(false, true);
 
                 b.ToTable("NoteIndexEntries");
-            });
-
-        modelBuilder.Entity("JNotes.Core.Data.NoteAutoTagAttempt", b =>
-            {
-                b.HasOne("JNotes.Core.Data.UserAccount", null)
-                    .WithMany()
-                    .HasForeignKey("UserId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
             });
 
         modelBuilder.Entity("JNotes.Core.Data.NoteIndexTag", b =>

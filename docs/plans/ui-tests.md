@@ -17,7 +17,7 @@ Add an opt-in xUnit + Playwright (Chromium) suite that runs the real `JNotes.Web
   - `UseHttpsRedirection()` is on. The `/setup` redirect middleware reads the singleton `ISetupStateProvider`.
   - There is no `public partial class Program` declaration.
 - **`src/JNotes.Web/Hosting/EnvironmentOnlyConfiguration.cs`** removes only `FileConfigurationSource` and `CommandLineConfigurationSource`. The env-var providers stay, and they snapshot the environment when `CreateBuilder()` runs.
-- **`src/JNotes.Core/ServiceCollectionExtensions.cs`** reads `NOTES_PATH`, `TZ`, `POSTGRES_HOST/PORT/DB/USER/PASSWORD`, `AUTO_INDEX_INTERVAL_MINUTES`, `OIDC_*`, `GOTENBERG_URL`, `OLLAMA_URL`/`OLLAMA_MODEL`/… inside `Configure<>` lambdas. `JNotesOptions.TimeZoneId` defaults to `"UTC"`.
+- **`src/JNotes.Core/ServiceCollectionExtensions.cs`** reads `NOTES_PATH`, `TZ`, `POSTGRES_HOST/PORT/DB/USER/PASSWORD`, `AUTO_INDEX_INTERVAL_MINUTES`, `OIDC_*`, `GOTENBERG_URL` inside `Configure<>` lambdas. `JNotesOptions.TimeZoneId` defaults to `"UTC"`.
 - **`src/JNotes.Core/HostExtensions.cs`**
   - `MigrateJNotesDatabaseAsync` retries the connection 10 × 2 s.
   - `InitializeSetupStateAsync` sets "setup complete" from `GetAllUsersAsync().Count > 0`.
@@ -25,7 +25,6 @@ Add an opt-in xUnit + Playwright (Chromium) suite that runs the real `JNotes.Web
   - The signature is `CreateUserAsync(string username, UserRole role, string? email, string? password, CancellationToken)`. Usernames must be lowercase. `UserRole` is in `JNotes.Core.Data`.
 - **Hosted services**
   - `Indexing/AutoIndexBackgroundService` returns immediately when `AUTO_INDEX_INTERVAL_MINUTES=0`.
-  - `Tagging/AutoTagBackgroundService` returns when `!_options.IsEnabled` (empty `OLLAMA_URL`).
   - `Images/ImageCleanupBackgroundService` runs one check at startup. With no last-run row it only stores "now" and deletes nothing; after that it polls every 15 min.
   - All three are `public sealed`.
 - **Storage helpers usable from tests** (all public)
@@ -91,7 +90,7 @@ Add an opt-in xUnit + Playwright (Chromium) suite that runs the real `JNotes.Web
    - Nothing reads `Environment` directly after startup. (`JNotesDbContextFactory` is design-time only, and the TZ display goes through `JNotesOptions`.)
    - `dotnet test` runs each test assembly in its own testhost process, so this can't leak into `JNotes.Tests`.
    - The lock keeps it safe if a second fixture is ever added.
-3. **No DI overrides of app services, and no production auth bypass.** The host is exactly `Program.cs`. Determinism comes from configuration: `AUTO_INDEX_INTERVAL_MINUTES=0`, `OLLAMA_URL` unset, and image cleanup can't delete anything on a fresh database. The only `ConfigureWebHost` addition is a logging provider that records server-side Error logs, so unhandled circuit exceptions fail the test.
+3. **No DI overrides of app services, and no production auth bypass.** The host is exactly `Program.cs`. Determinism comes from configuration: `AUTO_INDEX_INTERVAL_MINUTES=0`, and image cleanup can't delete anything on a fresh database. The only `ConfigureWebHost` addition is a logging provider that records server-side Error logs, so unhandled circuit exceptions fail the test.
 4. **Opt-in mechanism: a `[UiFact]` attribute that sets `Skip` unless `JNOTES_UI_TESTS=1`, plus a fixture that does nothing when disabled.**
    - Trade-off: `dotnet test JNotes.slnx` still builds the project, so it can't rot, and runs it in about a second, but prints "Skipped: N" for it.
    - Rejected alternatives:
@@ -252,7 +251,7 @@ public sealed class UiAppFixture : IAsyncLifetime
             ["POSTGRES_DB"] = pg.Database, ["POSTGRES_USER"] = pg.Username, ["POSTGRES_PASSWORD"] = pg.Password,
             ["NOTES_PATH"] = NotesPath, ["DATA_PROTECTION_KEYS_PATH"] = Path.Combine(_root, "keys"),
             ["GOTENBERG_URL"] = UiSettings.GotenbergUrl,   // route mapped; the PDF test itself skips if unreachable
-            ["OLLAMA_URL"] = null, ["AUTO_TAG_ENABLED"] = null, ["AUTO_INDEX_INTERVAL_MINUTES"] = "0",
+            ["AUTO_INDEX_INTERVAL_MINUTES"] = "0",
             ["TZ"] = "UTC", ["ASPNETCORE_ENVIRONMENT"] = "Development",
             ["OIDC_AUTHORITY"] = null, ["OIDC_CLIENT_ID"] = null, ["OIDC_CLIENT_SECRET"] = null, ["OIDC_DISPLAY_NAME"] = null,
             ["ASPNETCORE_URLS"] = null, ["ASPNETCORE_HTTP_PORTS"] = null, ["ASPNETCORE_HTTPS_PORTS"] = null, ["DOTNET_URLS"] = null,
@@ -540,7 +539,7 @@ Prerequisites:
    ls "${TMPDIR:-/tmp}" | grep jnotes-ui- ; echo "exit $?"                                                                        # nothing listed
    ```
    `git status` should show no files under `src/JNotes.Web/App_Data`, and the `jnotes` database should be untouched.
-6. **Isolation from your shell:** run step 2 with `OLLAMA_URL=http://localhost:11434 OIDC_AUTHORITY=https://example.invalid` exported. It should still pass: the fixture unsets these during startup, so no auto-tagging and no OIDC button appear.
+6. **Isolation from your shell:** run step 2 with `OIDC_AUTHORITY=https://example.invalid` exported. It should still pass: the fixture unsets it during startup, so no OIDC button appears.
 7. Run step 2 three times in a row and report any test that failed even once (flake triage).
 
 ## Risks and edge cases

@@ -13,8 +13,6 @@ JNotes will have one kind of note: free-form markdown text. All checklist UI, Co
   - `NoteIndexEntry.NoteType` (string column, `Indexing/NoteIndexEntry.cs`)
   - `PostgresNoteIndexRepository.SearchAsync` (type filter at lines 47-51, projection at lines 82 and 108) and `UpsertAsync` (lines 173 and 186)
   - `NoteIndexReconciler.cs:64`
-  - `NoteAutoTagger.cs:213` (prompt) and `:241` (index entry)
-  - `AutoTagPromptBuilder.Build(NoteType type, ...)` (`Tagging/AutoTagPrompt.cs:30-45`, writes a "Note type:" line)
   - `NoteMarkdownSerializer` (lines 39-41 throw on an unknown type; line 62 writes it)
   - `NoteFrontMatter.Type` (string)
   - `NoteService.CreateAsync(NoteType type, ...)`, the recipient type-change guard (`NoteService.cs:147-150`), `ListTrashAsync` (line 205) and `IndexAsync` (line 376)
@@ -33,14 +31,14 @@ JNotes will have one kind of note: free-form markdown text. All checklist UI, Co
   - `wwwroot/css/note-editor.css`: line 2 comment; `.note-editor-preview-column` (lines 111-115); `.jn-fill` (lines 118-122, used only by `ChecklistPanel`); `.jn-check-*` and `.checklist-readonly` (lines 124-162).
   - `wwwroot/css/nav-menu.css:45-85` (`.jn-nav-new` rules written for a button inside `.mud-menu`, plus the dropdown arrow rule).
   - `wwwroot/js/markdown-toolbar.js:37-67` (`insertLine`, used only by `ChecklistNoteEditor`).
-- **Comments citing `ChecklistMarkdownParser` as the example of a pure helper:** `Notes/NoteGrouping.cs:7`, `Users/UserValidation.cs:8`, `Tagging/AutoTagPrompt.cs:9`. Also `Sharing/NoteSharePermission.cs:9`.
+- **Comments citing `ChecklistMarkdownParser` as the example of a pure helper:** `Notes/NoteGrouping.cs:7`, `Users/UserValidation.cs:8`. Also `Sharing/NoteSharePermission.cs:9`.
 - **Migrations:** `src/JNotes.Core/Data/Migrations/` contains `20260930213805_InitialCreate.cs`, `20260930213805_InitialCreate.Designer.cs` and `JNotesDbContextModelSnapshot.cs`. All three are fully generated, with no hand-edited SQL; the collation, check constraint and filtered indexes come from the model. `JNotesDbContextFactory` needs no database for `migrations add`. The app calls `MigrateAsync()` at startup (`HostExtensions.cs:42`).
 - **Blazor routing:** when one component has several `@page` templates, parameters used only by the other templates are set to `null` on navigation and the page instance is reused. Optional route parameters should therefore be nullable.
 - **Markdig pipeline:** `Serialization/MarkdownRenderer.cs` has no `UseTaskLists()`, so `- [ ] x` renders as a bullet with the literal text `[ ] x`.
-- **Auto-tagger canonical guard** (`NoteAutoTagger.cs:186-193`): a file is rewritten only if `Serialize(Deserialize(raw)) == raw`. Existing files contain `type: text` in the order id, title, type, tags, created, updated (YamlDotNet emits properties in declaration order). If that line changes, every existing untagged note becomes permanently `Skipped`.
+- **Front matter stability:** existing files contain `type: text` in the order id, title, type, tags, created, updated (YamlDotNet emits properties in declaration order). If that line moves or changes, every existing file's front matter is rewritten on its next save.
 
 ### Decisions proposed by the planner (see Open questions)
-1. **Remove the note-type concept from the domain, index and search** (enum, `Note.Type`, summaries, `NoteSearchQuery.Type`, the index column). **Keep writing a fixed `type: text` line in front matter, in the same position,** and **ignore whatever `type` says when reading**. Existing files stay byte-identical (auto-tagger guard), the documented format barely changes, and legacy `type: checklist` files open as text notes with the body untouched. No migration of files on disk is needed; their first JNotes save rewrites the line to `type: text`.
+1. **Remove the note-type concept from the domain, index and search** (enum, `Note.Type`, summaries, `NoteSearchQuery.Type`, the index column). **Keep writing a fixed `type: text` line in front matter, in the same position,** and **ignore whatever `type` says when reading**. Existing files stay byte-identical, the documented format barely changes, and legacy `type: checklist` files open as text notes with the body untouched. No migration of files on disk is needed; their first JNotes save rewrites the line to `type: text`.
 2. **Drop the `NoteType` index column.** It would always hold "Text", and the migration reset makes dropping it free.
 3. **Route becomes `/notes/new`**, replacing `/notes/new/{TypeName}`. `NoteEditor.Id` becomes `Guid?` and `IsNew => Id is null`.
 
@@ -89,14 +87,14 @@ JNotes will have one kind of note: free-form markdown text. All checklist UI, Co
 14. **Delete** `src/JNotes.Core/Serialization/ChecklistMarkdownParser.cs`, `src/JNotes.Core/Models/ChecklistItem.cs` and `src/JNotes.Core/Models/ChecklistSection.cs`.
 15. **`src/JNotes.Core/Export/NotePdfDocumentBuilder.cs`:** always use the markdown branch (`bodyClass = "note-body markdown"`) and delete `RenderChecklist`. The meta line keeps `typeLabel` for now; Phase 3 removes it. Keep `using JNotes.Core.Serialization` (`MermaidCodeBlockRenderer`).
 16. **`src/JNotes.Core/Export/note-pdf.css`:** remove `.checklist li` from the break-inside selector list (line 171; make sure the list still ends correctly at `pre.mermaid`), and delete everything from `/* Checklist (mirrors ChecklistPanel...` to the end of the file.
-17. **Comments:** in `NoteGrouping.cs:7`, `UserValidation.cs:8` and `AutoTagPrompt.cs:9`, change the `ChecklistMarkdownParser` example to `UserInitials`. In `NoteSharePermission.cs:9`, "Change the body only (text, or checklist items and toggles)" becomes "Change the body only".
+17. **Comments:** in `NoteGrouping.cs:7` and `UserValidation.cs:8`, change the `ChecklistMarkdownParser` example to `UserInitials`. In `NoteSharePermission.cs:9`, "Change the body only (text, or checklist items and toggles)" becomes "Change the body only".
 18. **Tests** (details under "Tests to add or update"): delete `tests/JNotes.Tests/Serialization/ChecklistMarkdownParserTests.cs`, then remove or adjust the checklist tests in `NoteServiceTests`, `NoteSharingTests`, `NotePdfDocumentBuilderTests` and `NoteExportServiceTests`. Run `dotnet build` and `dotnet test`.
 
 ### Phase 3: remove the note-type concept (builds; run tests only after Phase 4, because EF Core reports pending model changes until the snapshot is regenerated)
 19. **Before touching the serializer,** add the byte-stability test from the Tests section (`Serialize_of_a_canonical_file_is_byte_identical`) and run it green against the current code. That proves the literal is right.
 20. **Delete** `src/JNotes.Core/Models/NoteType.cs`.
 21. **`Models/Note.cs`:** remove `Type`.
-22. **`Serialization/NoteFrontMatter.cs`:** keep `public string Type { get; set; } = "text";` **in the same position** (between `Title` and `Tags`). New doc: "Always written as `text` and ignored on read: kept so existing files stay byte-identical (the auto-tagger's canonical-format guard) and the format stays stable; legacy `checklist` files open as text notes."
+22. **`Serialization/NoteFrontMatter.cs`:** keep `public string Type { get; set; } = "text";` **in the same position** (between `Title` and `Tags`). New doc: "Always written as `text` and ignored on read: kept so existing files stay byte-identical and the format stays stable; legacy `checklist` files open as text notes."
 23. **`Serialization/NoteMarkdownSerializer.cs`:** delete the `Enum.TryParse` check (lines 39-42) and `Type = noteType`. In `Serialize`, set `Type = "text"`.
 24. **`Notes/NoteSummary.cs`:** remove the `NoteType Type` positional parameter. **`Notes/TrashedNoteSummary.cs`:** remove `NoteType Type`. Remove `using JNotes.Core.Models` where it becomes unused.
 25. **`Notes/NoteSearchQuery.cs`:**
@@ -116,8 +114,7 @@ JNotes will have one kind of note: free-form markdown text. All checklist UI, Co
     - Delete the `query.Type` filter (lines 47-51).
     - Remove `e.NoteType` from the projection, and the `Enum.Parse` argument from `new NoteSummary(...)`. Update the "Projected to an anonymous type..." comment.
     - Delete `NoteType = entry.NoteType` and `existing.NoteType = entry.NoteType` in `UpsertAsync`.
-29. **`Indexing/NoteIndexReconciler.cs:64` and `Tagging/NoteAutoTagger.cs:241`:** delete the `NoteType = ...` lines.
-30. **`Tagging/AutoTagPrompt.cs`:** the signature becomes `Build(string? title, string? body, IReadOnlyCollection<string> currentTags, IReadOnlyCollection<string> vocabulary)`. Delete the `Note type:` line from `userMessage` and remove `using JNotes.Core.Models`. Keep the `SystemMessage` wording. **`NoteAutoTagger.cs:213`:** `AutoTagPromptBuilder.Build(note.Title, note.Body, [], vocabulary)`. Leave `AutoTagNormalizer`'s generic list (it still contains "checklist") alone.
+29. **`Indexing/NoteIndexReconciler.cs:64`:** delete the `NoteType = ...` line.
 31. **`Export/NotePdfDocumentBuilder.cs`:** delete `typeLabel`. The meta line becomes `<div class="note-meta">` + encoded `lastUpdatedText` + `</div>`.
 32. **`Web/Components/Pages/NoteEditor.razor`:** drop `Type = NoteType.Text` from the draft, and use `NoteService.CreateAsync(title, _note.Tags, _note.Body)`.
 33. **Tests:** mechanical updates (see Tests). Afterwards, `NoteType` must have no matches under `src/` or `tests/`.
@@ -211,13 +208,12 @@ All in `tests/JNotes.Tests/`.
   - Delete the six checklist tests (lines 108-161).
   - **Add (Phase 6):** `A_task_list_renders_read_only_checkboxes`. Body `"- [ ] milk\n- [x] eggs"`; assert the HTML contains `task-list-item`, a `disabled` checkbox for each line, `checked` only on `eggs`, does not contain `class="box"`, and `doc.HasMermaid` is false. The same assertions (disabled, correct checked state) for the app-side `MarkdownRenderer` in `MarkdownRendererTests`, plus one that raw `<input>` HTML typed in a note is still escaped by `DisableHtml()`.
 - **`Integration/NoteExportServiceTests.cs`:** delete `A_checklist_note_renders_its_items`.
-- **`Tagging/AutoTagPromptBuilderTests.cs`:** the helper loses `type`; delete `The_note_type_is_stated`; **add** `The_prompt_does_not_mention_a_note_type` (`Assert.DoesNotContain("Note type", ...)`).
 - **`Serialization/NoteMarkdownSerializerTests.cs`:**
   - The round-trip test drops `Type`.
   - Replace `Deserialize_throws_NoteParseException_for_unknown_note_type` with `Deserialize_ignores_the_type_value` (a theory over `checklist`, `spreadsheet`, `text`, plus a missing `type:` key; all parse, and the body and title are preserved).
   - **Add:** `Serialize_always_writes_type_text`.
   - **Add (step 19, written first):** `Serialize_of_a_canonical_file_is_byte_identical`. Use a raw literal in the current format (id, title, `type: text`, tags, created, updated, then the body) and assert `Serialize(Deserialize(raw)) == raw`.
-- **Mechanical, compile-driven:** remove `NoteType.Text,` from every `CreateAsync(` call (some are split across lines, e.g. `NoteExportServiceTests.cs:47-48`), remove `Type = NoteType.Text,` from `Note` initializers, and remove the 3rd positional arg from `NoteSummary` in `Notes/NoteGroupingTests.cs:9`. Affected files: `NoteServiceTests`, `NoteSharingTests`, `NoteExportServiceTests`, `TagSuggestionTests` (line 144 too), `NoteGroupingTests`, `FileSystemNoteFileStoreTests`, `UserManagementServiceTests`, `ImageCleanupServiceTests`, `NoteAutoTaggerTests`, `AllUsersIndexReconcilerTests`, `NoteIndexReconcilerTests`, and any others the compiler reports.
+- **Mechanical, compile-driven:** remove `NoteType.Text,` from every `CreateAsync(` call (some are split across lines, e.g. `NoteExportServiceTests.cs:47-48`), remove `Type = NoteType.Text,` from `Note` initializers, and remove the 3rd positional arg from `NoteSummary` in `Notes/NoteGroupingTests.cs:9`. Affected files: `NoteServiceTests`, `NoteSharingTests`, `NoteExportServiceTests`, `TagSuggestionTests` (line 144 too), `NoteGroupingTests`, `FileSystemNoteFileStoreTests`, `UserManagementServiceTests`, `ImageCleanupServiceTests`, `AllUsersIndexReconcilerTests`, `NoteIndexReconcilerTests`, and any others the compiler reports.
 
 ## Manual verification (for the tester)
 Prerequisites: `jnotes-debug-db` (`localhost:5432`) and `jnotes-debug-pdf` (`localhost:3000`) are already running. Do not start, stop or recreate any debug container, and do not touch the `jnotes` database or `src/JNotes.Web/App_Data`.
@@ -228,7 +224,7 @@ Prerequisites: `jnotes-debug-db` (`localhost:5432`) and `jnotes-debug-pdf` (`loc
    dotnet test JNotes.slnx                          # all green; no ChecklistMarkdownParserTests class
    dotnet format JNotes.slnx --verify-no-changes    # exit 0
    ```
-   Then confirm with Grep that `NoteType` and `Checklist` (case-sensitive) have no matches under `src/` or `tests/`, except `AutoTagNormalizer`'s generic word list ("checklist"), its test's `InlineData("Checklist")` and the `AutoTagPrompt` system message. Only one `*_InitialCreate.cs`, plus its Designer file and the snapshot, may exist in `src/JNotes.Core/Data/Migrations/`, and none may contain `NoteType`.
+   Then confirm with Grep that `NoteType` and `Checklist` (case-sensitive) have no matches under `src/` or `tests/`. Only one `*_InitialCreate.cs`, plus its Designer file and the snapshot, may exist in `src/JNotes.Core/Data/Migrations/`, and none may contain `NoteType`.
 2. **Start a throwaway instance:**
    ```bash
    S=/private/tmp/claude-501/-Users-joel-Code-Github-JNotes/3c627dd4-edaa-4b00-a9ce-389ffb1746b7/scratchpad/manual
@@ -236,7 +232,7 @@ Prerequisites: `jnotes-debug-db` (`localhost:5432`) and `jnotes-debug-pdf` (`loc
    ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://localhost:5240 TZ=Australia/Melbourne \
    NOTES_PATH="$S/notes" DATA_PROTECTION_KEYS_PATH="$S/keys" \
    POSTGRES_HOST=localhost POSTGRES_PORT=5432 POSTGRES_DB=jnotes_manual_nochecklist POSTGRES_USER=jnotes POSTGRES_PASSWORD=jnotes \
-   GOTENBERG_URL=http://localhost:3000 OLLAMA_URL= \
+   GOTENBERG_URL=http://localhost:3000 \
    dotnet run --project src/JNotes.Web --no-launch-profile
    ```
    Check the schema: `__EFMigrationsHistory` has one `..._InitialCreate` row, and `\d "NoteIndexEntries"` has no `NoteType` column.
@@ -258,7 +254,7 @@ Prerequisites: `jnotes-debug-db` (`localhost:5432`) and `jnotes-debug-pdf` (`loc
 
 ## Risks and edge cases
 - **Pending model changes between Phases 3 and 4:** EF Core reports them until the snapshot is regenerated, so integration tests can fail mid-way. Run the tests only after Phase 4.
-- **Front matter stability:** `NoteFrontMatter.Type` must keep its declaration position and the value `text`; otherwise every existing file fails the auto-tagger's canonical guard and is permanently `Skipped`. The byte-identity test guards this.
+- **Front matter stability:** `NoteFrontMatter.Type` must keep its declaration position and the value `text`; otherwise every existing file's front matter changes on its next save. The byte-identity test guards this.
 - **Legacy checklist files:** with Phase 6 they render `[ ]`/`[x]` as read-only checkboxes (not literal text); a legacy untagged `type: checklist` file fails the canonical guard until a JNotes save rewrites it; checked-items-sink ordering no longer happens; files with an unknown or missing `type` that used to be corrupted are now indexed (intended behaviour change).
 - **`NoteEditor.Id` as `Guid?`:** every use must handle null. Navigating from `/notes/{id}/edit` to `/notes/new` reuses the instance, and `OnParametersSetAsync` must rebuild the draft. Manual step 6 covers this.
 - **Dev database:** if the user's `jnotes` database isn't handled (step 38), the app fails at startup with "relation already exists". Option A also orphans existing note folders because user ids are new.
@@ -272,11 +268,10 @@ Prerequisites: `jnotes-debug-db` (`localhost:5432`) and `jnotes-debug-pdf` (`loc
 - Any debug container: no `docker compose up/down/rm/restart` on `jnotes-debug-*`.
 - The user's `jnotes` database without explicit consent (step 38).
 - `src/JNotes.Web/App_Data`.
-- `AutoTagNormalizer`'s generic-tag list and the auto-tag system-message wording.
 - The sharing model, image cleanup, the reconciler algorithm and the `NoteIndexUserTags` logic, beyond the edits listed above.
 
 ## Open questions
-1. **How far to remove the type concept?** Default: remove the enum and every `Type`/`NoteType` from domain, index and search, but keep writing a fixed `type: text` line in front matter and ignore it on read. Alternatives: (b) drop the `type:` key from files entirely (cleaner, but existing untagged notes fail the auto-tagger's canonical guard until re-saved); (c) keep `NoteType` with only `Text` (less churn, dead code and a constant index column).
+1. **How far to remove the type concept?** Default: remove the enum and every `Type`/`NoteType` from domain, index and search, but keep writing a fixed `type: text` line in front matter and ignore it on read. Alternatives: (b) drop the `type:` key from files entirely (cleaner, but changes every existing file on its next save); (c) keep `NoteType` with only `Text` (less churn, dead code and a constant index column).
 2. **Existing `type: checklist` files on disk?** Default: no migration; read and indexed as text, rewritten to `type: text` on next save.
 3. **Index column:** drop `NoteType` (default) or keep it?
 4. **Route:** `/notes/new` (default) or keep `/notes/new/text`?

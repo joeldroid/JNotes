@@ -6,7 +6,6 @@ using JNotes.Core.Notes;
 using JNotes.Core.Serialization;
 using JNotes.Core.Sharing;
 using JNotes.Core.Storage;
-using JNotes.Core.Tagging;
 using JNotes.Core.Users;
 using JNotes.Tests.Infrastructure;
 using JNotes.Tests.TestDoubles;
@@ -43,7 +42,6 @@ internal sealed class CoreServicesFixture : IAsyncDisposable
         Guid userAId,
         Guid userBId,
         RecordingPdfRenderer pdfRenderer,
-        RecordingTagModelClient tagModel,
         TestTimeProvider clock)
     {
         _provider = provider;
@@ -55,7 +53,6 @@ internal sealed class CoreServicesFixture : IAsyncDisposable
         UserAId = userAId;
         UserBId = userBId;
         PdfRenderer = pdfRenderer;
-        TagModel = tagModel;
         Clock = clock;
     }
 
@@ -71,15 +68,8 @@ internal sealed class CoreServicesFixture : IAsyncDisposable
     /// <summary>Stands in for Gotenberg; <see cref="INoteExportService"/> renders through it.</summary>
     public RecordingPdfRenderer PdfRenderer { get; }
 
-    /// <summary>Stands in for Ollama; <see cref="INoteAutoTagger"/> asks it for tags.</summary>
-    public RecordingTagModelClient TagModel { get; }
-
-    /// <summary>The clock <see cref="INoteAutoTagger"/> reads (a <c>TimeProvider</c> registered after <c>AddJNotesCore</c>, so it wins over its <c>TryAdd</c>).</summary>
+    /// <summary>The clock services read (a <c>TimeProvider</c> registered after <c>AddJNotesCore</c>, so it wins over its <c>TryAdd</c>).</summary>
     public TestTimeProvider Clock { get; }
-
-    public INoteAutoTagger NoteAutoTagger => _scope.ServiceProvider.GetRequiredService<INoteAutoTagger>();
-
-    public IAutoTagStateRepository AutoTagState => _scope.ServiceProvider.GetRequiredService<IAutoTagStateRepository>();
 
     public INoteExportService NoteExportService => _scope.ServiceProvider.GetRequiredService<INoteExportService>();
 
@@ -147,11 +137,7 @@ internal sealed class CoreServicesFixture : IAsyncDisposable
         var pdfRenderer = new RecordingPdfRenderer();
         services.AddSingleton<IPdfRenderer>(pdfRenderer);
         services.AddSingleton<IPdfExportAssetSource, StubPdfExportAssetSource>();
-        // Auto-tagging: enabled, but answered by a recording stub instead of Ollama (last ITagModelClient registration wins over the typed HttpClient).
-        services.Configure<AutoTagOptions>(o => o.OllamaUrl = "http://ollama.test:11434");
-        var tagModel = new RecordingTagModelClient();
-        services.AddSingleton<ITagModelClient>(tagModel);
-        // A movable clock in place of TimeProvider.System, so the tagger's backoff windows can be crossed without waiting.
+        // A movable clock in place of TimeProvider.System, so time-dependent rules (e.g. the recent-sign-in window) can be crossed without waiting.
         var clock = new TestTimeProvider();
         services.AddSingleton<TimeProvider>(clock);
 
@@ -164,7 +150,7 @@ internal sealed class CoreServicesFixture : IAsyncDisposable
         var userB = await userRepository.CreateUserAsync("user-b", UserRole.Member, email: null, password: "password123");
         currentUserContext.UserId = userA.Id; // default to acting as user A
 
-        return new CoreServicesFixture(provider, scope, rootDir, notesFolder, database, currentUserContext, userA.Id, userB.Id, pdfRenderer, tagModel, clock);
+        return new CoreServicesFixture(provider, scope, rootDir, notesFolder, database, currentUserContext, userA.Id, userB.Id, pdfRenderer, clock);
     }
 
     public async ValueTask DisposeAsync()

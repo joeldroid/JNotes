@@ -20,7 +20,7 @@ An owner can share one note with any other user on the instance, choosing Read o
 
 ## Context found
 
-- **Rules (CLAUDE.md):** Web only talks to Core interfaces (BannedSymbols bans `File`/`Directory`/`DbContext`/Npgsql, `src/JNotes.Web/BannedSymbols.txt`). All Core DI lives in `AddJNotesCore` (`src/JNotes.Core/ServiceCollectionExtensions.cs`). Services that only serve the current user use an implicit `ICurrentUserContext`; system callers pass an explicit `userId`. Routed pages resolve `INoteService` in their first lifecycle method, and child components inject nothing (they get delegates). Writes go file first, then index. `NoteIndex*` tables are a derived cache; `NoteAutoTagAttempts` is the precedent for a non-derived table (`src/JNotes.Core/Data/NoteAutoTagAttempt.cs`, FK to Users with cascade, no FK to the index). Migrations use Core as the startup project. Tests use a real PostgreSQL. No bUnit.
+- **Rules (CLAUDE.md):** Web only talks to Core interfaces (BannedSymbols bans `File`/`Directory`/`DbContext`/Npgsql, `src/JNotes.Web/BannedSymbols.txt`). All Core DI lives in `AddJNotesCore` (`src/JNotes.Core/ServiceCollectionExtensions.cs`). Services that only serve the current user use an implicit `ICurrentUserContext`; system callers pass an explicit `userId`. Routed pages resolve `INoteService` in their first lifecycle method, and child components inject nothing (they get delegates). Writes go file first, then index. `NoteIndex*` tables are a derived cache; a non-derived table has an FK to Users with cascade and no FK to the index. Migrations use Core as the startup project. Tests use a real PostgreSQL. No bUnit.
 - **`src/JNotes.Core/Notes/NoteService.cs`:** every method uses `_currentUser.UserId` as the folder. `GetAsync` → `_fileStore.ReadAsync(me, id)`. `AutosaveAsync` → `WriteAsync(me, …)`, which **creates the file if it is missing**. The checklist methods go through `ReadChecklistNoteAsync` then `AutosaveAsync(ContentOnly)`. `TrashAsync`/`PurgeAsync` are own-folder only, so already a no-op for someone else's id. `IndexAsync` hard-codes `UserId = me` and `FilePath = $"{userId}/{note.Id}.md"`.
 - **`src/JNotes.Core/Storage/INoteFileStore.cs` / `FileSystemNoteFileStore.cs`:** `ReadRawAsync` exists. `ReplaceIfUnchangedAsync(userId, noteId, expectedContent, replacement)` is a compare-and-swap holding `FileShare.None`, returns `false` if the file is missing or changed. `ResolveFolderAsync` calls `Directory.CreateDirectory`. There is no `Exists` method.
 - **`src/JNotes.Core/Indexing/PostgresNoteIndexRepository.cs`:** `SearchAsync` filters `e.UserId == userId` and projects to an anonymous type before `new NoteSummary(...)` (line 76 is the only construction site). Raw SQL follows the `ExecuteSqlAsync($"""…ON CONFLICT…""")` pattern.
@@ -48,7 +48,7 @@ An owner can share one note with any other user on the instance, choosing Read o
 3. **Recipients never write through `WriteAsync`.** Every write by an Edit recipient is a compare-and-swap merge on the owner's file: `ReadRawAsync(owner)` → deserialize → take **only `Body`** from the caller (keep the file's Title/Tags/Type/CreatedAt, set `UpdatedAt = now`) → `ReplaceIfUnchangedAsync`, retried up to 3 times. So:
    - (i) a trashed, archived or purged note is never recreated;
    - (ii) metadata changes from an Edit user are never persisted (Core throws `NoteAccessDeniedException` only for a Type change; differing Title/Tags are ignored, not thrown on — see Open questions);
-   - (iii) the owner's concurrent rename and the auto-tagger's tags survive a recipient's save.
+   - (iii) the owner's concurrent rename survives a recipient's save.
 
    Rejected: throwing on any Title/Tags difference — a concurrent owner rename would make every recipient autosave fail until reload.
 4. **Owner autosave now requires the live file to exist** (resolver step a). Before, an autosave after the note was trashed in another tab silently recreated a live copy next to the trash copy. Now it throws `NoteNotFoundException`. Deliberate behaviour change; it also stops a recipient whose share was revoked from forking the note into their own folder.
@@ -65,7 +65,7 @@ An owner can share one note with any other user on the instance, choosing Read o
 ### B. Data model and migration
 
 10. **New `src/JNotes.Core/Sharing/NoteSharePermission.cs`:** `public enum NoteSharePermission { Read, Edit }`, stored as the enum's name.
-11. **New `src/JNotes.Core/Data/NoteShare.cs`:** `required Guid NoteId`, `required Guid SharedWithUserId`, `required Guid OwnerUserId`, `required NoteSharePermission Permission`, `required DateTimeOffset CreatedAt`. Doc comment: NOT derived (like `NoteAutoTagAttempt`); no FK to `NoteIndexEntries` because the index is truncatable.
+11. **New `src/JNotes.Core/Data/NoteShare.cs`:** `required Guid NoteId`, `required Guid SharedWithUserId`, `required Guid OwnerUserId`, `required NoteSharePermission Permission`, `required DateTimeOffset CreatedAt`. Doc comment: NOT derived; no FK to `NoteIndexEntries` because the index is truncatable.
 12. **`JNotesDbContext.cs`:**
     - Add `public DbSet<NoteShare> NoteShares => Set<NoteShare>();` with a doc comment.
     - In `OnModelCreating`:
@@ -90,7 +90,7 @@ An owner can share one note with any other user on the instance, choosing Read o
     - `sealed class NoteAccessDeniedException(Guid noteId, string message) : Exception(message)` exposing `NoteId`.
 15. **New `src/JNotes.Core/Users/UserDisplayName.cs`** (pure static, like `UserInitials`): `public static string Format(string? firstName, string? lastName, string username)`. Returns the trimmed "First Last" if either part is non-blank, otherwise `username`. Used for "Shared by" and in the share dialog.
 16. **`INoteFileStore` + `FileSystemNoteFileStore`:** add `Task<bool> ExistsAsync(Guid userId, Guid noteId, CancellationToken ct = default)` — the live note file exists (does not look in trash). Implement with `File.Exists(await ResolvePathAsync(...))`.
-17. **New `src/JNotes.Core/Sharing/INoteShareRepository.cs` + `PostgresNoteShareRepository.cs`:** singleton over `IDbContextFactory<JNotesDbContext>`, like `PostgresAutoTagStateRepository`, explicit ids.
+17. **New `src/JNotes.Core/Sharing/INoteShareRepository.cs` + `PostgresNoteShareRepository.cs`:** singleton over `IDbContextFactory<JNotesDbContext>`, explicit ids.
     - `Task<NoteShareGrant?> FindAsync(Guid noteId, Guid sharedWithUserId, CancellationToken ct = default)`: join `Users` on `OwnerUserId`, format with `UserDisplayName`.
     - `Task<IReadOnlyList<NoteShareEntry>> ListForNoteAsync(Guid ownerUserId, Guid noteId, CancellationToken ct = default)`: join `Users` on `SharedWithUserId`, ordered by display name.
     - `Task UpsertAsync(Guid ownerUserId, Guid noteId, Guid sharedWithUserId, NoteSharePermission permission, DateTimeOffset now, CancellationToken ct = default)`: raw `ExecuteSqlAsync` `INSERT … ON CONFLICT ("NoteId","SharedWithUserId") DO UPDATE SET "Permission" = EXCLUDED."Permission" WHERE "NoteShares"."OwnerUserId" = EXCLUDED."OwnerUserId"`. Pass `permission.ToString()`.
@@ -228,8 +228,8 @@ An owner can share one note with any other user on the instance, choosing Read o
 ### G. Docs updates (same change)
 
 39. **CLAUDE.md:**
-    - **Architecture:** add `INoteSharingService` to the list of interfaces Web consumes. Add `NoteShares` to the "non-derived" statement next to `NoteAutoTagAttempts`.
-    - **New section "## Note sharing"** covering: the model (`NoteShares`, PK `(NoteId, SharedWithUserId)`, both FKs cascade, check constraint, why not front matter); access resolution order (own live file → share row → 404), re-resolved on every call; the permission matrix; Edit writes are a body-only CAS merge through `ReplaceIfUnchangedAsync` (Title/Tags/Type from disk; Type change throws) and never create files; owner autosave now requires the live file (behaviour change); trash/restore/purge/user-deletion semantics (section E); listing and search via the `OR EXISTS` join, `NoteListScope`, the `NoteSummary` init properties; tag suggestions stay own-only; `ContentOnly` staleness applies to recipients' edits too; last-writer-wins between owner and recipient; auto-tagger runs per owner and a recipient's merge keeps auto-tags.
+    - **Architecture:** add `INoteSharingService` to the list of interfaces Web consumes. Add `NoteShares` to the "non-derived" statement.
+    - **New section "## Note sharing"** covering: the model (`NoteShares`, PK `(NoteId, SharedWithUserId)`, both FKs cascade, check constraint, why not front matter); access resolution order (own live file → share row → 404), re-resolved on every call; the permission matrix; Edit writes are a body-only CAS merge through `ReplaceIfUnchangedAsync` (Title/Tags/Type from disk; Type change throws) and never create files; owner autosave now requires the live file (behaviour change); trash/restore/purge/user-deletion semantics (section E); listing and search via the `OR EXISTS` join, `NoteListScope`, the `NoteSummary` init properties; tag suggestions stay own-only; `ContentOnly` staleness applies to recipients' edits too; last-writer-wins between owner and recipient.
     - **Images:** note-scoped route, Read mention check, Owner/Edit skip and why, uploads by Edit recipients go to the owner's folder, why cleanup is unaffected.
     - **PDF export:** any access level; images via `OpenImageAsync`.
     - **Sidebar:** new order; "Shared with Me" is a plain `MudNavLink`.
@@ -295,14 +295,14 @@ dotnet test JNotes.slnx
 dotnet test tests/JNotes.Tests --filter "FullyQualifiedName~NoteSharing"
 ```
 
-Run against a **throwaway** database and folder. Never use the `jnotes` DB or `App_Data/notes`. Leave Ollama unset. PowerShell, no launch profile (a launch profile's env would override these):
+Run against a **throwaway** database and folder. Never use the `jnotes` DB or `App_Data/notes`. PowerShell, no launch profile (a launch profile's env would override these):
 ```
 $env:ASPNETCORE_ENVIRONMENT="Development"; $env:ASPNETCORE_URLS="http://localhost:5299"
 $env:POSTGRES_HOST="localhost"; $env:POSTGRES_PORT="5432"; $env:POSTGRES_DB="jnotes_sharing_manual"
 $env:POSTGRES_USER="jnotes"; $env:POSTGRES_PASSWORD="jnotes"
 $env:NOTES_PATH="C:\Users\Joel\AppData\Local\Temp\claude\C--Data-Code-JNotes\c5b13d3c-59f0-4e51-a637-1d30b63de510\scratchpad\share-notes"
 $env:DATA_PROTECTION_KEYS_PATH="C:\Users\Joel\AppData\Local\Temp\claude\C--Data-Code-JNotes\c5b13d3c-59f0-4e51-a637-1d30b63de510\scratchpad\share-keys"
-$env:OLLAMA_URL=""; $env:GOTENBERG_URL="http://localhost:3000"   # uses the standing jnotes-debug-pdf if running; else set ""
+$env:GOTENBERG_URL="http://localhost:3000"   # uses the standing jnotes-debug-pdf if running; else set ""
 dotnet run --project src/JNotes.Web --no-launch-profile
 ```
 Afterwards, drop `jnotes_sharing_manual` if you like, but never touch the containers.
@@ -341,7 +341,7 @@ Afterwards, drop `jnotes_sharing_manual` if you like, but never touch the contai
 ## Risks and edge cases
 
 - **Last-writer-wins between owner and recipient.** Owner and recipient editing the same body in open editors overwrite each other; the owner's `WriteAsync` sends its whole in-memory note. Same as two tabs today. The CAS only closes the read-to-write window for recipient writes.
-- A recipient's CAS write can get an `IOException` while the owner's autosave or the auto-tagger holds the file. The user sees "Autosave failed" and the next keystroke retries. The auto-tagger records nothing and retries on its next pass.
+- A recipient's CAS write can get an `IOException` while the owner's autosave holds the file. The user sees "Autosave failed" and the next keystroke retries.
 - The owner autosave behaviour change (no resurrection of a trashed note) could surprise anyone relying on it. Covered by a test and documented.
 - `FileSystemNoteFileStore.ResolveFolderAsync` creates `{ownerId}/` as a side effect. If a recipient reads in the brief window between an owner's folder being archived and the account row being deleted, an empty owner folder could be recreated. Harmless; mention in docs.
 - The `OR EXISTS` filter may stop PostgreSQL using the `(UserId, UpdatedAt)` index for large collections. If profiling shows a problem, rewrite as `Concat` (UNION ALL) of the own and shared queries.
@@ -359,6 +359,6 @@ Afterwards, drop `jnotes_sharing_manual` if you like, but never touch the contai
 
 - Sharing folders or tags, public or anonymous links, groups, or an admin toggle to disable sharing.
 - Notifications, "Shared by me" pages, share expiry, real-time presence or locking.
-- Any change to the note file format, `NoteIndexReconciler`, `ImageCleanupService` logic, `NoteAutoTagger`, the Dockerfile or docker-compose.
+- Any change to the note file format, `NoteIndexReconciler`, `ImageCleanupService` logic, the Dockerfile or docker-compose.
 - `TagInput`, the Trash page, and the auth or revalidation wiring.
 - Do not touch or recreate the `jnotes-debug-*` containers, and do not use the `jnotes` database or `App_Data/notes` for manual runs.

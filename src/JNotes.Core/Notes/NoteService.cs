@@ -279,7 +279,7 @@ public sealed class NoteService : INoteService, INoteImageReader
     /// <summary>
     /// The write path for an Edit recipient: a compare-and-swap merge on the owner's file. Reads the raw file,
     /// applies <paramref name="apply"/> to the freshly deserialized note (so Title/Tags/CreatedAt are the
-    /// file's own, and the owner's concurrent rename or the auto-tagger's tags survive), stamps UpdatedAt and
+    /// file's own, and the owner's concurrent rename survives), stamps UpdatedAt and
     /// swaps it in only if the file is unchanged, retrying a few times. Never creates a file, so a trashed or
     /// purged note stays gone.
     /// </summary>

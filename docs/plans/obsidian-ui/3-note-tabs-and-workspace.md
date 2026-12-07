@@ -415,7 +415,7 @@ Rules for the listeners:
    - `JNOTES_UI_TESTS=1 dotnet test tests/JNotes.UiTests`
    - `JNOTES_UI_TESTS=1 dotnet test tests/JNotes.UiTests --filter "FullyQualifiedName~NoteTabsTests|FullyQualifiedName~WorkspaceTests"`
 2. Run a throwaway instance. **Never** use the `jnotes` database or `App_Data`.
-   - `POSTGRES_HOST=localhost POSTGRES_DB=jnotes_manual_tabs POSTGRES_USER=jnotes POSTGRES_PASSWORD=jnotes NOTES_PATH=<scratch>/notes DATA_PROTECTION_KEYS_PATH=<scratch>/keys ASPNETCORE_URLS=http://localhost:5199 ASPNETCORE_ENVIRONMENT=Development OLLAMA_URL= dotnet run --project src/JNotes.Web --no-launch-profile`
+   - `POSTGRES_HOST=localhost POSTGRES_DB=jnotes_manual_tabs POSTGRES_USER=jnotes POSTGRES_PASSWORD=jnotes NOTES_PATH=<scratch>/notes DATA_PROTECTION_KEYS_PATH=<scratch>/keys ASPNETCORE_URLS=http://localhost:5199 ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/JNotes.Web --no-launch-profile`
    - Open http://localhost:5199, create an admin at `/setup`, a member at `/settings`, and about 5 tagged notes.
 3. Checks:
    - **Plain and modified clicks:** a plain click in the tree replaces the tab. Cmd/Ctrl+click and middle-click open a background tab; the URL doesn't change and no browser tab opens. Shift+click and right-click → "Open link in new tab" still open a browser tab.

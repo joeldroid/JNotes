@@ -17,8 +17,7 @@
         "POSTGRES_USER": "jnotes",
         "POSTGRES_PASSWORD": "jnotes",
         "AUTO_INDEX_INTERVAL_MINUTES": "5",
-        "GOTENBERG_URL": "http://localhost:3000",
-        "OLLAMA_URL": ""
+        "GOTENBERG_URL": "http://localhost:3000"
       }
     },
     "https": {
@@ -37,8 +36,7 @@
         "POSTGRES_USER": "jnotes",
         "POSTGRES_PASSWORD": "jnotes",
         "AUTO_INDEX_INTERVAL_MINUTES": "5",
-        "GOTENBERG_URL": "http://localhost:3000",
-        "OLLAMA_URL": ""
+        "GOTENBERG_URL": "http://localhost:3000"
       }
     }
   }

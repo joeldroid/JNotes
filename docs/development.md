@@ -24,7 +24,7 @@ so it can use Core's services directly.
 
 `JNotes.Web` never touches the filesystem or EF Core/PostgreSQL directly — it only consumes
 `INoteService`, `ISettingsService`, `INoteIndexReconciler`, `IUserRepository`,
-`IUserManagementService`, `IAccountService`, `IImageService`, `IImageCleanupService`, `INoteExportService`, `INoteAutoTagger`, and `INoteSharingService` (declared in `JNotes.Contracts` or `JNotes.Core`). This is enforced at build time via
+`IUserManagementService`, `IAccountService`, `IImageService`, `IImageCleanupService`, `INoteExportService`, and `INoteSharingService` (declared in `JNotes.Contracts` or `JNotes.Core`). This is enforced at build time via
 `Microsoft.CodeAnalysis.BannedApiAnalyzers` (`src/JNotes.Web/BannedSymbols.txt`; the Client, Contracts and Markdown projects have their own).
 
 ### Styling

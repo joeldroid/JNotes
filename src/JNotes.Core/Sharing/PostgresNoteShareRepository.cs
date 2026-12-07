@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace JNotes.Core.Sharing;
 
 /// <inheritdoc cref="INoteShareRepository"/>
-/// <remarks>Singleton over the singleton <see cref="IDbContextFactory{TContext}"/>, like <c>PostgresAutoTagStateRepository</c>.</remarks>
+/// <remarks>Singleton over the singleton <see cref="IDbContextFactory{TContext}"/>.</remarks>
 public sealed class PostgresNoteShareRepository : INoteShareRepository
 {
     private readonly IDbContextFactory<JNotesDbContext> _dbContextFactory;

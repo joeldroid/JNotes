@@ -140,7 +140,7 @@ full suite as a regression check.
 
 ## Verification checklist (tester)
 
-Setup: throwaway `POSTGRES_DB` and `NOTES_PATH`; `OLLAMA_URL` empty; use standing `jnotes-debug-db`
+Setup: throwaway `POSTGRES_DB` and `NOTES_PATH`; use standing `jnotes-debug-db`
 (never stop/remove the debug containers).
 
 1. `dotnet build JNotes.slnx`: no errors, no banned-API or unused-inject warnings.
@@ -149,7 +149,7 @@ Setup: throwaway `POSTGRES_DB` and `NOTES_PATH`; `OLLAMA_URL` empty; use standin
 4. Run the app, complete `/setup` as admin, create a Member with a password under Administration.
 5. **Admin, desktop (>= md):**
    - Sidebar shows "Administration" before Trash, no "Settings".
-   - `/settings` shows title/h1 "Administration"; Security, Storage, Index, Images, Auto-tagging and user
+   - `/settings` shows title/h1 "Administration"; Security, Storage, Index, Images and user
      management work (incl. Rescan Now); no Account card.
    - App-bar name menu shows "My Account" and "Sign out"; My Account lands on `/account` and closes the menu.
    - `/account`: email editable; change first name and Save profile: page reloads, header name and initials

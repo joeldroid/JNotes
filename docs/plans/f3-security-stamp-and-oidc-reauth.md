@@ -186,7 +186,7 @@ Decisions made by the user: scope is **both** part A (security stamp) and part B
 - `An_oidc_only_account_that_just_signed_in_sets_its_first_password` (auth time now): no "Current password" field; fill New and Confirm, submit, land on `/account`; a fresh anonymous context signs in through `/login` with the new password.
 
 ## Manual verification (for the tester)
-Never stop, remove or recreate `jnotes-debug-db`, `jnotes-debug-pdf` or `jnotes-debug-ollama`, and never use the `jnotes` database or `App_Data`.
+Never stop, remove or recreate `jnotes-debug-db` or `jnotes-debug-pdf`, and never use the `jnotes` database or `App_Data`.
 
 1. `dotnet build JNotes.slnx` must have no warnings, and `dotnet format JNotes.slnx --verify-no-changes` must be clean.
 2. Focused tests:
@@ -197,7 +197,7 @@ Never stop, remove or recreate `jnotes-debug-db`, `jnotes-debug-pdf` or `jnotes-
    - `JNOTES_UI_TESTS=1 dotnet test tests/JNotes.UiTests`: all green, including `AccountTests` and `SessionLossTests`.
 4. Scratch instance:
    ```
-   S=$(mktemp -d); POSTGRES_HOST=localhost POSTGRES_DB=jnotes_scratch_f3 POSTGRES_USER=jnotes POSTGRES_PASSWORD=jnotes NOTES_PATH=$S/notes DATA_PROTECTION_KEYS_PATH=$S/keys ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://localhost:5199 OLLAMA_URL= dotnet run --project src/JNotes.Web --no-launch-profile
+   S=$(mktemp -d); POSTGRES_HOST=localhost POSTGRES_DB=jnotes_scratch_f3 POSTGRES_USER=jnotes POSTGRES_PASSWORD=jnotes NOTES_PATH=$S/notes DATA_PROTECTION_KEYS_PATH=$S/keys ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://localhost:5199 dotnet run --project src/JNotes.Web --no-launch-profile
    ```
    Open http://localhost:5199/setup and create `admin` / `admin@example.com` / `Test1234`. In Administration, add a Member `bob` with password `BobPass123`.
    - **Other sessions signed out.** Sign in as bob in Chrome (window 1) and in an incognito window (window 2). In window 1, use My Account → Change password (`BobPass123` → `BobPass456`); you land on My Account, still signed in. In window 2, click All Notes: you go to `/login`. Window 1 keeps working: create a note.

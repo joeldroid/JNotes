@@ -110,7 +110,7 @@ None automated. The change is Web-only markup and CSS, and the repo has no bUnit
 
 ## Manual verification (for the tester)
 Setup:
-- Use a throwaway database and folder, never the user's `jnotes` database or `App_Data/notes`. Set `POSTGRES_DB=jnotes_manual_newnote` (the app migrates at startup; check whether the DB must exist first — `docker exec jnotes-debug-db createdb -U jnotes jnotes_manual_newnote` is harmless if it already exists) and point `NOTES_PATH` at a scratch folder. Leave `OLLAMA_URL` empty.
+- Use a throwaway database and folder, never the user's `jnotes` database or `App_Data/notes`. Set `POSTGRES_DB=jnotes_manual_newnote` (the app migrates at startup; check whether the DB must exist first — `docker exec jnotes-debug-db createdb -U jnotes jnotes_manual_newnote` is harmless if it already exists) and point `NOTES_PATH` at a scratch folder.
 - Do not stop or recreate the `jnotes-debug-*` containers.
 
 Commands:
