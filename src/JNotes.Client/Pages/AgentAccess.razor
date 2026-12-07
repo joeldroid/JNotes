@@ -1,0 +1,381 @@
+@page "/account/agents"
+@attribute [Authorize]
+@inject IApiTokenService TokenService
+@inject IAccountService AccountService
+@inject IAppTimeZoneProvider TimeZoneProvider
+@inject ClientSession Session
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Connected agents</PageTitle>
+
+<h1 class="jn-page-title">Connected agents</h1>
+
+@if (!Session.Current.McpEnabled)
+{
+    <div class="jn-form-narrow">
+        <Alert Severity="AlertSeverity.Info">Agent access is turned off on this server. An administrator can turn it on by setting <code class="jn-code">MCP_ENABLED=true</code>.</Alert>
+        <div class="jn-button-row">
+            <a class="jn-btn" href="/account">Back to My account</a>
+        </div>
+    </div>
+}
+else if (_me is null || _tokens is null)
+{
+    <p class="jn-loading">Loading…</p>
+}
+else
+{
+    <p class="jn-muted jn-page-intro">
+        An access token lets an AI agent you run (Claude Code, Cursor, a script) search and read your notes through JNotes's
+        MCP endpoint. Treat it like a password: anyone holding it can read everything you can.
+    </p>
+
+    @if (_created is not null)
+    {
+        <div class="jn-new-token" tabindex="-1" @ref="_createdBox">
+            <Alert Severity="AlertSeverity.Success" OnClose="DismissCreated">
+                <strong>Token "@_created.Token.Name" created.</strong> Copy it now: it is shown only once and can't be recovered.
+                <div class="jn-copy-row">
+                    <code id="new-token-secret" class="jn-code jn-secret">@_created.Secret</code>
+                    <button type="button" class="jn-btn" data-copy-target="new-token-secret">
+                        <span aria-live="polite"><span class="jn-copy-idle">Copy token</span><span class="jn-copy-done">Copied</span></span>
+                    </button>
+                </div>
+                <p>To connect Claude Code, run this in a terminal (the URL must be reachable from there, over HTTPS in production):</p>
+                <div class="jn-copy-row">
+                    <code id="new-token-snippet" class="jn-code jn-secret">@Snippet(_created.Secret)</code>
+                    <button type="button" class="jn-btn" data-copy-target="new-token-snippet">
+                        <span aria-live="polite"><span class="jn-copy-idle">Copy command</span><span class="jn-copy-done">Copied</span></span>
+                    </button>
+                </div>
+                <p class="jn-alert-detail">MCP address: <code class="jn-code">@McpUrl</code></p>
+            </Alert>
+        </div>
+    }
+
+    @if (_listError is not null)
+    {
+        <Alert Severity="AlertSeverity.Error">@_listError</Alert>
+    }
+
+    <h2 class="jn-section-title">Your tokens</h2>
+    @if (_tokens.Count == 0)
+    {
+        <p class="jn-muted">You have no access tokens.</p>
+    }
+    else
+    {
+        <div class="jn-table-scroll">
+            <table class="jn-table">
+                <caption class="jn-visually-hidden">Your access tokens</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Name</th>
+                        <th scope="col">Access</th>
+                        <th scope="col">Created</th>
+                        <th scope="col">Last used</th>
+                        <th scope="col">Expires</th>
+                        <th scope="col"><span class="jn-visually-hidden">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var token in _tokens)
+                    {
+                        <tr>
+                            <td>@token.Name</td>
+                            <td>@ScopeLabel(token.Scope)</td>
+                            <td>@Format(token.CreatedAt)</td>
+                            <td>@(token.LastUsedAt is { } used ? Format(used) : "Never")</td>
+                            <td>
+                                @if (token.ExpiresAt is not { } expires)
+                                {
+                                    @:Never
+                                }
+                                else if (expires <= DateTimeOffset.UtcNow)
+                                {
+                                    <span class="jn-chip jn-chip-expired">Expired</span>
+                                    @:@Format(expires)
+                                }
+                                else
+                                {
+                                    @Format(expires)
+                                }
+                            </td>
+                            <td>
+                                <div class="jn-row-actions">
+                                    <button type="button" class="jn-btn jn-btn-danger" aria-label="@($"Revoke {token.Name}")"
+                                            @onclick="() => RevokeAsync(token)">
+                                        Revoke
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <h2 class="jn-section-title">Create a token</h2>
+    @if (_tokens.Count >= ApiTokenRules.MaxTokensPerUser)
+    {
+        <p class="jn-muted">You have reached the limit of @ApiTokenRules.MaxTokensPerUser tokens. Revoke one to create another.</p>
+    }
+    else if (_me.MustReauthenticateToSetPassword)
+    {
+        <div class="jn-form-narrow">
+            <Alert Severity="AlertSeverity.Info">For your security, sign in again before creating an access token.</Alert>
+            <div class="jn-button-row">
+                <a class="jn-btn jn-btn-primary" href="@ReauthUrl">Sign in again</a>
+            </div>
+        </div>
+    }
+    else
+    {
+        <EditForm Model="_model" OnSubmit="CreateAsync" class="jn-settings">
+            @if (_error is not null)
+            {
+                <Alert Severity="AlertSeverity.Error">@_error</Alert>
+            }
+
+            <div class="jn-setrow">
+                <div>
+                    <label for="token-name">Name</label>
+                    <p>For example the agent or machine that will use it.</p>
+                </div>
+                <InputText id="token-name" class="jn-field jn-setrow-control" maxlength="@ApiTokenRules.MaxNameLength" autocomplete="off"
+                           @bind-Value="_model.Name" />
+            </div>
+            <div class="jn-setrow">
+                <div>
+                    <label for="token-scope">Access</label>
+                </div>
+                <InputSelect id="token-scope" class="jn-field jn-setrow-control" @bind-Value="_model.Scope">
+                    <option value="@ApiTokenScope.Read">Read only</option>
+                    <option value="@ApiTokenScope.ReadWrite">Read and write</option>
+                </InputSelect>
+            </div>
+            <div class="jn-setrow">
+                <div>
+                    <label for="token-expiry">Expires</label>
+                </div>
+                <InputSelect id="token-expiry" class="jn-field jn-setrow-control" @bind-Value="_model.ExpiresInDays">
+                    <option value="30">In 30 days</option>
+                    <option value="90">In 90 days</option>
+                    <option value="365">In 1 year</option>
+                    <option value="0">Never</option>
+                </InputSelect>
+            </div>
+            @if (_me.HasPassword)
+            {
+                <div class="jn-setrow">
+                    <div>
+                        <label for="token-password">Current password</label>
+                        <p>Needed to create a token.</p>
+                    </div>
+                    <InputText id="token-password" type="password" class="jn-field jn-setrow-control" autocomplete="current-password"
+                               @bind-Value="_model.CurrentPassword" />
+                </div>
+            }
+
+            <div class="jn-button-row jn-settings-actions">
+                <button type="submit" class="jn-btn jn-btn-primary" disabled="@_isCreating">
+                    @(_isCreating ? "Creating…" : "Create token")
+                </button>
+                <a class="jn-btn jn-btn-quiet" href="/account">Back to My account</a>
+            </div>
+        </EditForm>
+    }
+}
+
+<ConfirmDialog @ref="_confirm" />
+
+@code {
+    // Not a WASM route, so the router does a full load; reauth=true makes the IdP re-prompt for credentials.
+    private const string ReauthUrl = "/login/oidc?reauth=true&returnUrl=%2Faccount%2Fagents";
+
+    private MyAccount? _me;
+    private IReadOnlyList<ApiTokenInfo>? _tokens;
+    private readonly TokenModel _model = new();
+    private bool _isCreating;
+    private string? _error;
+    private string? _listError;
+
+    // The one-time secret lives only in this component's state: never in storage, the URL or a log. It goes when the
+    // user dismisses it, creates another token or leaves the page.
+    private CreatedApiToken? _created;
+    private ElementReference _createdBox;
+    private bool _focusCreated;
+    private ConfirmDialog _confirm = default!;
+
+    private string McpUrl => NavigationManager.BaseUri + "mcp";
+
+    private string Snippet(string secret) =>
+        $"claude mcp add --transport http jnotes {McpUrl} --header \"Authorization: Bearer {secret}\"";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.Current.McpEnabled)
+        {
+            return;
+        }
+
+        try
+        {
+            _me = await AccountService.GetMyAccountAsync();
+            _tokens = await TokenService.ListAsync();
+        }
+        catch (ApiException ex) when (ex.IsUnauthorized)
+        {
+            // Session lost: the unauthorized handler is already sending the browser to /login.
+        }
+        catch (Exception ex)
+        {
+            _listError = $"Couldn't load your tokens: {ex.Message}";
+            _tokens = [];
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusCreated)
+        {
+            _focusCreated = false;
+            await _createdBox.FocusAsync();
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            _tokens = await TokenService.ListAsync();
+            _listError = null;
+        }
+        catch (ApiException ex) when (ex.IsUnauthorized)
+        {
+            // Session lost: the unauthorized handler is already sending the browser to /login; keep what's shown.
+        }
+        catch (Exception ex)
+        {
+            _listError = $"Couldn't refresh your tokens: {ex.Message}";
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        if (_isCreating)
+        {
+            return;
+        }
+
+        _isCreating = true;
+        _error = null;
+        _created = null;
+        try
+        {
+            var days = _model.ExpiresInDays == 0 ? (int?)null : _model.ExpiresInDays;
+            _created = await TokenService.CreateAsync(_model.Name, _model.Scope, days, _me!.HasPassword ? _model.CurrentPassword : null);
+            _model.Name = "";
+            _model.CurrentPassword = "";
+            _focusCreated = true;
+            await RefreshAsync();
+        }
+        catch (ApiException ex) when (ex.IsUnauthorized)
+        {
+            // Session lost: the unauthorized handler is already sending the browser to /login.
+        }
+        catch (ReauthenticationRequiredException)
+        {
+            // The sign-in window expired while the form was open.
+            _me = _me! with { MustReauthenticateToSetPassword = true };
+        }
+        catch (IncorrectPasswordException)
+        {
+            _error = "Current password is incorrect.";
+        }
+        catch (ApiTokenValidationException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            _error = $"Couldn't create the token: {ex.Message}";
+        }
+        finally
+        {
+            _isCreating = false;
+        }
+    }
+
+    private async Task DismissCreated()
+    {
+        _created = null;
+        await FocusHeadingAsync();
+    }
+
+    private async Task RevokeAsync(ApiTokenInfo token)
+    {
+        // true = "Revoke"; anything else (Cancel, Esc, backdrop click) leaves the token alone.
+        var confirmed = await _confirm.ConfirmAsync(
+            $"Revoke \"{token.Name}\"?",
+            "Anything using this token stops working at once. This can't be undone.",
+            "Revoke");
+        if (!confirmed)
+        {
+            return;
+        }
+
+        try
+        {
+            await TokenService.RevokeAsync(token.Id);
+        }
+        catch (ApiException ex) when (ex.IsUnauthorized)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            _listError = $"Couldn't revoke the token: {ex.Message}";
+            return;
+        }
+
+        if (_created?.Token.Id == token.Id)
+        {
+            _created = null;
+        }
+
+        await RefreshAsync();
+        await FocusHeadingAsync();
+    }
+
+    // The control the focus was in is gone; the heading is where a page starts.
+    private async Task FocusHeadingAsync()
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("jnotesUi.focusHeading");
+        }
+        catch (JSException)
+        {
+            // The UI script isn't on the page: focus stays where the browser puts it.
+        }
+    }
+
+    private string Format(DateTimeOffset value) => TimeZoneProvider.ToAppTimeZone(value).DateTime.ToString("g");
+
+    private static string ScopeLabel(ApiTokenScope scope) => scope == ApiTokenScope.ReadWrite ? "Read and write" : "Read only";
+
+    private sealed class TokenModel
+    {
+        public string Name { get; set; } = "";
+
+        public ApiTokenScope Scope { get; set; } = ApiTokenScope.Read;
+
+        // 0 = never (the select's "Never" option).
+        public int ExpiresInDays { get; set; } = ApiTokenRules.DefaultExpiryDays;
+
+        public string CurrentPassword { get; set; } = "";
+    }
+}

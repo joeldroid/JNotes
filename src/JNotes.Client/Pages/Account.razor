@@ -3,6 +3,7 @@
 @inject IAccountService AccountService
 @inject NavigationManager NavigationManager
 @inject IJSRuntime JSRuntime
+@inject ClientSession Session
 
 <PageTitle>My account</PageTitle>
 
@@ -45,6 +46,10 @@
             @(_isSavingProfile ? "Saving…" : "Save profile")
         </button>
         <a class="jn-btn" href="/account/change-password">Change password</a>
+        @if (Session.Current.McpEnabled)
+        {
+            <a class="jn-btn" href="/account/agents">Connected agents</a>
+        }
     </div>
 
     @if (_themeError is not null)

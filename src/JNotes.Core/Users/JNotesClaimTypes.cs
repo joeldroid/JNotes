@@ -11,4 +11,10 @@ public static class JNotesClaimTypes
     /// which the OIDC handler and IdP claims use for their own raw value.
     /// </summary>
     public const string AuthenticatedAt = "jnotes:auth_time";
+
+    /// <summary>The id of the access token a bearer principal authenticated with (absent on a cookie principal).</summary>
+    public const string TokenId = "jnotes:token_id";
+
+    /// <summary>The <see cref="Contracts.Agents.ApiTokenScope"/> name of that token.</summary>
+    public const string TokenScope = "jnotes:token_scope";
 }

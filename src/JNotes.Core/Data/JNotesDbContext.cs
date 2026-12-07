@@ -31,6 +31,12 @@ public sealed class JNotesDbContext(DbContextOptions<JNotesDbContext> options) :
     /// </summary>
     public DbSet<NoteShare> NoteShares => Set<NoteShare>();
 
+    /// <summary>
+    /// Personal access tokens (hashes only) — see <see cref="ApiToken"/>. NOT a derived cache: it can't be rebuilt from
+    /// the files.
+    /// </summary>
+    public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // PostgreSQL's equivalent of SQLite's NOCASE: a non-deterministic ICU collation makes both the
@@ -125,6 +131,24 @@ public sealed class JNotesDbContext(DbContextOptions<JNotesDbContext> options) :
             entity.HasOne<UserAccount>()
                 .WithMany()
                 .HasForeignKey(e => e.SharedWithUserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ApiToken>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Name).HasMaxLength(ApiTokenRules.MaxNameLength).IsRequired();
+            // SHA-256 as lowercase hex. The authenticator's lookup, so unique and indexed.
+            entity.Property(e => e.TokenHash).HasMaxLength(64).IsRequired();
+            entity.HasIndex(e => e.TokenHash).IsUnique();
+            // A user's token list, count and revoke-all.
+            entity.HasIndex(e => e.UserId);
+            // Stored as the enum's name, like UserAccount.Role.
+            entity.Property(e => e.Scope).HasConversion<string>();
+            // Cascades with the account. Deliberately no FK to NoteIndexEntries and no NoteIndex* prefix.
+            entity.HasOne<UserAccount>()
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }

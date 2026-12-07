@@ -12,7 +12,8 @@ public sealed record SessionInfo(
     string? Role,
     string? AntiforgeryToken,
     string TimeZoneId,
-    bool PdfExportEnabled);
+    bool PdfExportEnabled,
+    bool McpEnabled);
 
 public sealed record CreateNoteRequest(string Title, IReadOnlyList<string> Tags, string Body);
 

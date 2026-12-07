@@ -14,7 +14,7 @@ builder.Services.AddJNotesClient(new Uri(builder.HostEnvironment.BaseAddress));
 
 var host = builder.Build();
 
-// Who am I, the antiforgery token, the time zone and the PDF flag — before anything renders (there is no prerender).
+// Who am I, the antiforgery token, the time zone and the PDF and MCP flags — before anything renders (there is no prerender).
 // Bounded: a server that can't be reached shows a Retry message on the host page instead of hanging on "Loading JNotes…".
 var session = host.Services.GetRequiredService<ClientSession>();
 const int MaxSessionLoadAttempts = 3;

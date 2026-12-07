@@ -81,6 +81,7 @@ public sealed class UiAppFixture : IAsyncLifetime
             ["NOTES_PATH"] = NotesPath,
             ["DATA_PROTECTION_KEYS_PATH"] = Path.Combine(_root, "keys"),
             ["GOTENBERG_URL"] = UiSettings.GotenbergUrl, // the route is mapped; the PDF test itself skips if unreachable
+            ["MCP_ENABLED"] = "true", // the Connected agents page and its token endpoints exist (they are unmapped otherwise)
             ["AUTO_INDEX_INTERVAL_MINUTES"] = "0",
             ["TZ"] = "UTC",
             ["ASPNETCORE_ENVIRONMENT"] = "Development",

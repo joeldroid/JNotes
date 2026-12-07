@@ -1,4 +1,5 @@
 using JNotes.Core;
+using JNotes.Core.Agents;
 using JNotes.Core.Data;
 using JNotes.Core.Export;
 using JNotes.Core.Indexing;
@@ -9,6 +10,7 @@ using JNotes.Core.Storage;
 using JNotes.Core.Users;
 using JNotes.Tests.Infrastructure;
 using JNotes.Tests.TestDoubles;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -92,6 +94,15 @@ internal sealed class CoreServicesFixture : IAsyncDisposable
     public INoteSharingService NoteSharing => _scope.ServiceProvider.GetRequiredService<INoteSharingService>();
 
     public INoteShareRepository ShareRepository => _scope.ServiceProvider.GetRequiredService<INoteShareRepository>();
+
+    /// <summary>The caller's own access tokens (acts as whoever <see cref="ActAs"/> last selected).</summary>
+    public IApiTokenService ApiTokens => _scope.ServiceProvider.GetRequiredService<IApiTokenService>();
+
+    public IApiTokenAuthenticator ApiTokenAuthenticator => _scope.ServiceProvider.GetRequiredService<IApiTokenAuthenticator>();
+
+    public IApiTokenRepository ApiTokenRepository => _scope.ServiceProvider.GetRequiredService<IApiTokenRepository>();
+
+    public IDbContextFactory<JNotesDbContext> DbContextFactory => _scope.ServiceProvider.GetRequiredService<IDbContextFactory<JNotesDbContext>>();
 
     public IUserManagementService UserManagement => _scope.ServiceProvider.GetRequiredService<IUserManagementService>();
 

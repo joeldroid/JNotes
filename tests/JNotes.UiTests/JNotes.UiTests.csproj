@@ -24,6 +24,7 @@
     <Using Include="JNotes.Contracts.Images" />
     <Using Include="JNotes.Contracts.Users" />
     <Using Include="JNotes.Contracts.Time" />
+    <Using Include="JNotes.Contracts.Agents" />
     <Using Include="JNotes.Markdown" />
     <Using Include="Xunit.Abstractions" />
   </ItemGroup>

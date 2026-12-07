@@ -13,6 +13,7 @@ public static class ApiRoutes
     public const string AccountProfile = "api/account/profile";
     public const string AccountPassword = "api/account/password";
     public const string AccountTheme = "api/account/theme";
+    public const string AccountTokens = "api/account/tokens";
     public const string Notes = "api/notes";
     public const string NoteTags = "api/notes/tags";
     public const string NoteTagSuggestions = "api/notes/tag-suggestions";
@@ -57,6 +58,8 @@ public static class ApiRoutes
         parts.Add("limit=" + limit);
         return NoteTagSuggestions + "?" + string.Join('&', parts);
     }
+
+    public static string AccountToken(Guid id) => $"api/account/tokens/{id}";
 
     public static string Note(Guid id) => $"api/notes/{id}";
 

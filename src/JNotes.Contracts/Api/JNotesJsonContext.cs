@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using JNotes.Contracts.Agents;
 using JNotes.Contracts.Notes;
 using JNotes.Contracts.Sharing;
 using JNotes.Contracts.Users;
@@ -19,6 +20,8 @@ namespace JNotes.Contracts.Api;
 [JsonSerializable(typeof(UpdateProfileRequest))]
 [JsonSerializable(typeof(ChangePasswordRequest))]
 [JsonSerializable(typeof(SetThemeRequest))]
+[JsonSerializable(typeof(CreateApiTokenRequest))]
+[JsonSerializable(typeof(CreatedApiToken))]
 [JsonSerializable(typeof(ApiProblem))]
 [JsonSerializable(typeof(Note))]
 [JsonSerializable(typeof(NoteWithAccess))]
@@ -33,5 +36,7 @@ namespace JNotes.Contracts.Api;
 [JsonSerializable(typeof(string[]))]
 [JsonSerializable(typeof(IReadOnlyList<string>))]
 [JsonSerializable(typeof(List<string>))]
+[JsonSerializable(typeof(IReadOnlyList<ApiTokenInfo>))]
+[JsonSerializable(typeof(List<ApiTokenInfo>))]
 [JsonSerializable(typeof(MyAccount))]
 public sealed partial class JNotesJsonContext : JsonSerializerContext;

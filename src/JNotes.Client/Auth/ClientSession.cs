@@ -3,14 +3,14 @@ using System.Net.Http.Json;
 namespace JNotes.Client.Auth;
 
 /// <summary>
-/// What <c>GET /api/session</c> told the browser: identity, the antiforgery token, the time zone and the PDF flag.
+/// What <c>GET /api/session</c> told the browser: identity, the antiforgery token, the time zone and the PDF and MCP flags.
 /// Loaded once before the app starts; <see cref="RefreshIfSameUserAsync"/> re-reads it when the antiforgery token went
 /// stale, but adopts the result only if it is still the same signed-in user (a write must never be resent as someone else).
 /// Uses the bare <see cref="HttpClient"/> (not <see cref="Api.JNotesApiClient"/>, which depends on this).
 /// </summary>
 public sealed class ClientSession(HttpClient http)
 {
-    private static readonly SessionInfo Anonymous = new(false, null, null, null, null, "UTC", false);
+    private static readonly SessionInfo Anonymous = new(false, null, null, null, null, "UTC", false, false);
 
     public SessionInfo Current { get; private set; } = Anonymous;
 

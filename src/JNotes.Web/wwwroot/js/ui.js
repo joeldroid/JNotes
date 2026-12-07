@@ -1,5 +1,5 @@
 // Classic script (not a module): App.razor loads it for both interactive modes. The DOM behaviour behind the components
-// in JNotes.Client/Components (Dialog, PopoverMenu, Combobox), and Escape for the layout's narrow-screen overlays.
+// in JNotes.Client/Components (Dialog, PopoverMenu, Combobox), copy buttons, and Escape for the layout's narrow-screen overlays.
 // Listeners are delegated; the only per-element one is a dialog's close listener. Nothing here builds markup.
 (function () {
     // dialog element -> { ref, listener }
@@ -99,6 +99,37 @@
         }
 
         pressedOnBackdrop = false;
+    });
+
+    // ---- Copy buttons ----
+
+    // A button with data-copy-target="<id>" copies that element's text (the one-time access token on the Connected agents
+    // page). Delegated, like the rest. Where the clipboard API is unavailable (an insecure origin) the text is selected
+    // instead, so Ctrl/Cmd+C finishes the job. "Copied" is a data attribute CSS reads, because Blazor owns the button's markup.
+    document.addEventListener('click', async event => {
+        const button = event.target.closest?.('[data-copy-target]');
+        const source = button && document.getElementById(button.dataset.copyTarget);
+        if (!source) {
+            return;
+        }
+
+        const select = () => {
+            const range = document.createRange();
+            range.selectNodeContents(source);
+            const selection = getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+        };
+
+        try {
+            await navigator.clipboard.writeText(source.textContent);
+        } catch {
+            select();
+            return;
+        }
+
+        button.dataset.copied = '';
+        setTimeout(() => button.removeAttribute('data-copied'), 2000);
     });
 
     // ---- Menus: native popovers ----

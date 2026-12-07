@@ -35,6 +35,7 @@
     <Using Include="JNotes.Contracts.Images" />
     <Using Include="JNotes.Contracts.Users" />
     <Using Include="JNotes.Contracts.Time" />
+    <Using Include="JNotes.Contracts.Agents" />
     <Using Include="JNotes.Contracts.Api" />
     <Using Include="JNotes.Markdown" />
   </ItemGroup>

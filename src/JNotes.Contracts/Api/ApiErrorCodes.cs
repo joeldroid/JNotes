@@ -17,5 +17,6 @@ public static class ApiErrorCodes
     public const string SaveConflict = "save_conflict";
     public const string Antiforgery = "antiforgery";
     public const string AccountNotFound = "account_not_found";
+    public const string TokenNotFound = "token_not_found";
     public const string ServerError = "server_error";
 }

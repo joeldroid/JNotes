@@ -48,9 +48,9 @@ public class ApiClientSessionChangeTests
             new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
     }
 
-    private static SessionInfo Authenticated(Guid id) => new(true, id, "alice", "Member", "token", "UTC", false);
+    private static SessionInfo Authenticated(Guid id) => new(true, id, "alice", "Member", "token", "UTC", false, false);
 
-    private static readonly SessionInfo Anonymous = new(false, null, null, null, null, "UTC", false);
+    private static readonly SessionInfo Anonymous = new(false, null, null, null, null, "UTC", false, false);
 
     [Fact]
     public async Task An_antiforgery_failure_whose_refreshed_session_is_anonymous_goes_to_login_without_a_retry()

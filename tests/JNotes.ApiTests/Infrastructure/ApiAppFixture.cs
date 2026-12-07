@@ -17,7 +17,7 @@ public sealed record ApiUser(Guid Id, string Username, string Password);
 /// <c>/login</c> form (see <see cref="ApiTestClient"/>). Configuration is process environment variables set only while the
 /// host starts, exactly like the browser suite's fixture: <c>Program.cs</c> reads some keys before <c>Build()</c>.
 /// </summary>
-public sealed class ApiAppFixture : IAsyncLifetime
+public class ApiAppFixture : IAsyncLifetime
 {
     // The environment is process-wide, so two fixtures starting at once would trample each other's values.
     private static readonly SemaphoreSlim EnvironmentGate = new(1, 1);
@@ -25,6 +25,9 @@ public sealed class ApiAppFixture : IAsyncLifetime
     private string _root = "";
     private TestPostgresDatabase? _database;
     private WebApplicationFactory<global::Program>? _factory;
+
+    /// <summary>The <c>MCP_ENABLED</c> value the host starts with; <see cref="ApiAppFixtureMcpOff"/> overrides it.</summary>
+    protected virtual string? McpEnabledValue => "true";
 
     public IServiceProvider Services => _factory!.Services;
 
@@ -56,6 +59,7 @@ public sealed class ApiAppFixture : IAsyncLifetime
             ["NOTES_PATH"] = NotesPath,
             ["DATA_PROTECTION_KEYS_PATH"] = Path.Combine(_root, "keys"),
             ["GOTENBERG_URL"] = null,
+            ["MCP_ENABLED"] = McpEnabledValue,
             ["AUTO_INDEX_INTERVAL_MINUTES"] = "0",
             ["TZ"] = "UTC",
             ["ASPNETCORE_ENVIRONMENT"] = "Development",
@@ -159,8 +163,20 @@ public sealed class ApiAppFixture : IAsyncLifetime
     }
 }
 
+/// <summary>The same host with <c>MCP_ENABLED</c> unset: agent access must not exist at all.</summary>
+public sealed class ApiAppFixtureMcpOff : ApiAppFixture
+{
+    protected override string? McpEnabledValue => null;
+}
+
 [CollectionDefinition(Name)]
 public sealed class ApiCollection : ICollectionFixture<ApiAppFixture>
 {
     public const string Name = "Api";
+}
+
+[CollectionDefinition(Name)]
+public sealed class ApiMcpOffCollection : ICollectionFixture<ApiAppFixtureMcpOff>
+{
+    public const string Name = "ApiMcpOff";
 }

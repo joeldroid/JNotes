@@ -1,3 +1,4 @@
+using JNotes.Core.Agents;
 using JNotes.Core.Data;
 using JNotes.Core.Storage;
 
@@ -8,11 +9,13 @@ public sealed class UserManagementService : IUserManagementService
 {
     private readonly IUserRepository _userRepository;
     private readonly INoteFileStore _fileStore;
+    private readonly IApiTokenRepository _apiTokens;
 
-    public UserManagementService(IUserRepository userRepository, INoteFileStore fileStore)
+    public UserManagementService(IUserRepository userRepository, INoteFileStore fileStore, IApiTokenRepository apiTokens)
     {
         _userRepository = userRepository;
         _fileStore = fileStore;
+        _apiTokens = apiTokens;
     }
 
     public async Task DeleteUserAsync(Guid targetUserId, Guid requestingUserId, CancellationToken cancellationToken = default)
@@ -87,6 +90,11 @@ public sealed class UserManagementService : IUserManagementService
         {
             throw new PasswordPolicyException($"New password must be at least {PasswordRules.MinLength} characters.");
         }
+
+        // The reset signs the target out everywhere, and their agents' access tokens (which a stolen password could
+        // have minted, or which a compromised account's owner can no longer vouch for) go with it. Tokens first, so
+        // a failure in between leaves the account without tokens rather than with them.
+        await _apiTokens.DeleteAllForUserAsync(targetUserId, cancellationToken);
 
         // Rotates the target's security stamp, so every session they have is signed out. A target that is
         // already gone is a no-op.

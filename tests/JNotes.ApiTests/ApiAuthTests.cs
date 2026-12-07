@@ -42,6 +42,7 @@ public class ApiAuthTests(ApiAppFixture app)
         Assert.Null(session.AntiforgeryToken);
         Assert.Equal("UTC", session.TimeZoneId);
         Assert.False(session.PdfExportEnabled);
+        Assert.True(session.McpEnabled); // the fixture starts the host with MCP_ENABLED=true
     }
 
     [Fact]
@@ -189,6 +190,9 @@ public class ApiAuthTests(ApiAppFixture app)
             "DELETE /api/trash/{id}",
             "PUT /api/account/profile",
             "PUT /api/account/theme",
+            "GET /api/account/tokens",
+            "POST /api/account/tokens",
+            "DELETE /api/account/tokens/{id}",
             "PUT /api/notes/{id}/shares/{userId}",
             "POST /api/images",
             "GET /api/session",
