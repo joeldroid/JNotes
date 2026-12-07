@@ -113,17 +113,20 @@ if (mcpEnabled)
     authBuilder.AddScheme<AuthenticationSchemeOptions, BearerTokenHandler>(BearerTokenHandler.SchemeName, configureOptions: null);
 
     // The MCP server (streamable HTTP, stateless: every POST stands alone, so no session state and nothing to scale or lose
-    // on a restart) with the read-only note tools. Per-token request budget: McpRateLimiter, applied by middleware below.
+    // on a restart) with the note tools: the read-only ones and the write ones (owner-only, scope-checked per tool). Per-token request
+    // budget: McpRateLimiter, applied by middleware below; the tighter per-token write budget (McpWriteRateLimiter) is taken by the write tools.
     builder.Services.AddScoped<McpCaller>();
     builder.Services.AddOptions<McpRateLimitOptions>();
     builder.Services.AddSingleton<McpRateLimiter>();
+    builder.Services.AddSingleton<McpWriteRateLimiter>();
     builder.Services.AddMcpServer(options =>
         {
             options.ServerInfo = new() { Name = "jnotes", Version = typeof(Program).Assembly.GetName().Version?.ToString() ?? "1.0.0" };
             options.ServerInstructions = McpServerInstructions.Text;
         })
         .WithHttpTransport(options => options.Stateless = true)
-        .WithTools<NoteTools>();
+        .WithTools<NoteTools>()
+        .WithTools<NoteWriteTools>();
 }
 
 // OidcOptions is normally resolved through DI once the container is built, but AddOpenIdConnect

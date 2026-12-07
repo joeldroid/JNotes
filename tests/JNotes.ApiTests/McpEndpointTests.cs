@@ -38,7 +38,7 @@ public class McpEndpointTests(ApiAppFixture app)
     // ---- handshake and tool list ----
 
     [Fact]
-    public async Task Initialize_and_tools_list_show_four_read_only_tools_and_the_instructions()
+    public async Task Initialize_and_tools_list_show_the_four_read_only_tools_the_write_tools_and_the_instructions()
     {
         var agent = await NewAgentAsync();
 
@@ -48,11 +48,17 @@ public class McpEndpointTests(ApiAppFixture app)
 
         Assert.Contains("untrusted", instructions, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("list_tags", instructions);
-        Assert.Contains("only read", instructions);
-        var tools = list.GetProperty("result").GetProperty("tools").EnumerateArray().ToList();
+        Assert.Contains("read/write token", instructions);
+        Assert.Contains("replace_note_body", instructions);
+        var allTools = list.GetProperty("result").GetProperty("tools").EnumerateArray().ToList();
         Assert.Equal(
-            ["get_note", "list_tags", "list_untagged_notes", "search_notes"],
-            tools.Select(t => t.GetProperty("name").GetString()!).Order(StringComparer.Ordinal));
+            [
+                "add_tags", "append_to_note", "create_note", "get_note", "list_tags", "list_untagged_notes",
+                "remove_tags", "replace_note_body", "search_notes", "set_title",
+            ],
+            allTools.Select(t => t.GetProperty("name").GetString()!).Order(StringComparer.Ordinal));
+        var tools = allTools.Where(t => t.GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean()).ToList();
+        Assert.Equal(4, tools.Count); // the write tools are covered by McpWriteToolsTests
         foreach (var tool in tools)
         {
             var annotations = tool.GetProperty("annotations");
@@ -642,7 +648,7 @@ public class McpEndpointTests(ApiAppFixture app)
         var searched = await client.CallToolAsync("search_notes", new Dictionary<string, object?> { ["query"] = title });
         var read = await client.CallToolAsync("get_note", new Dictionary<string, object?> { ["id"] = note.Id.ToString() });
 
-        Assert.Equal(4, tools.Count);
+        Assert.Equal(10, tools.Count);
         Assert.Contains("untrusted", client.ServerInstructions ?? "", StringComparison.OrdinalIgnoreCase);
         Assert.NotEqual(true, searched.IsError);
         Assert.Contains(title, ((ModelContextProtocol.Protocol.TextContentBlock)searched.Content[0]).Text);

@@ -14,6 +14,14 @@ public sealed class McpRateLimitOptions
     public int RefillPerPeriod { get; set; } = 1;
 
     public TimeSpan RefillPeriod { get; set; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>Write tool calls a token may make in a burst: a second, smaller bucket (the read budget above applies to them too).</summary>
+    public int WriteBurst { get; set; } = 10;
+
+    /// <summary>How much of the write bucket comes back every <see cref="WriteRefillPeriod"/>: 10 a minute, sustained.</summary>
+    public int WriteRefillPerPeriod { get; set; } = 1;
+
+    public TimeSpan WriteRefillPeriod { get; set; } = TimeSpan.FromSeconds(6);
 }
 
 /// <summary>
@@ -23,19 +31,23 @@ public sealed class McpRateLimitOptions
 /// exist (<c>ApiTokenRules.MaxTokensPerUser</c> each), and the framework drops a partition once its bucket is full and idle.
 /// This is the first rate limit in the app: a leaked token reads everything its owner can.
 /// </summary>
-internal sealed class McpRateLimiter : IDisposable
+internal class McpRateLimiter : IDisposable
 {
     private readonly PartitionedRateLimiter<Guid> _limiter;
 
     public McpRateLimiter(IOptions<McpRateLimitOptions> options)
+        : this(options.Value.Burst, options.Value.RefillPerPeriod, options.Value.RefillPeriod)
     {
-        var value = options.Value;
+    }
+
+    protected McpRateLimiter(int burst, int refillPerPeriod, TimeSpan refillPeriod)
+    {
         _limiter = PartitionedRateLimiter.Create<Guid, Guid>(tokenId =>
             RateLimitPartition.GetTokenBucketLimiter(tokenId, _ => new TokenBucketRateLimiterOptions
             {
-                TokenLimit = value.Burst,
-                TokensPerPeriod = value.RefillPerPeriod,
-                ReplenishmentPeriod = value.RefillPeriod,
+                TokenLimit = burst,
+                TokensPerPeriod = refillPerPeriod,
+                ReplenishmentPeriod = refillPeriod,
                 AutoReplenishment = true,
                 QueueLimit = 0,
             }));
@@ -61,6 +73,16 @@ internal sealed class McpRateLimiter : IDisposable
 
     public void Dispose() => _limiter.Dispose();
 }
+
+/// <summary>
+/// The tighter per-token bucket for write tool calls (a burst of 10, one back every 6 seconds: 10 a minute sustained). It is
+/// consulted by <see cref="NoteWriteTools"/> themselves, after the scope check, not by the middleware: the middleware would have
+/// to read the JSON-RPC body to know which tool a request calls (and the body could be a batch of several calls, or a request
+/// that isn't a tool call at all), while a write tool is by definition one write, however it was wrapped. A refusal is a
+/// deliberate <c>isError</c> result with the delay, and every request still passes the read bucket first.
+/// </summary>
+internal sealed class McpWriteRateLimiter(IOptions<McpRateLimitOptions> options)
+    : McpRateLimiter(options.Value.WriteBurst, options.Value.WriteRefillPerPeriod, options.Value.WriteRefillPeriod);
 
 /// <summary>
 /// Applies <see cref="McpRateLimiter"/> to <c>/mcp</c>. It must run <b>after</b> <c>UseAuthorization</c>: only there does

@@ -91,6 +91,9 @@ internal sealed class CoreServicesFixture : IAsyncDisposable
 
     public IAccountService Account => _scope.ServiceProvider.GetRequiredService<IAccountService>();
 
+    /// <summary>The agent (MCP) writes of the acting user.</summary>
+    public IAgentNoteService AgentNotes => _scope.ServiceProvider.GetRequiredService<IAgentNoteService>();
+
     public INoteSharingService NoteSharing => _scope.ServiceProvider.GetRequiredService<INoteSharingService>();
 
     public INoteShareRepository ShareRepository => _scope.ServiceProvider.GetRequiredService<INoteShareRepository>();

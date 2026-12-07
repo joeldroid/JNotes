@@ -25,7 +25,7 @@ namespace JNotes.Core;
 /// this (plus <see cref="HostExtensions"/>) — it never registers a <see cref="DbContext"/> or
 /// file-store implementation itself, which is what keeps Web from having a reason to reach past
 /// <c>INoteService</c>/<c>ISettingsService</c>/<c>INoteIndexReconciler</c>/<c>IUserRepository</c>/
-/// <c>IUserManagementService</c>/<c>IImageService</c>/<c>INoteExportService</c>/<c>INoteSharingService</c>/<c>IAccountService</c>/<c>INoteImageReader</c>/<c>IApiTokenService</c>/<c>IApiTokenAuthenticator</c> into Core's internals.
+/// <c>IUserManagementService</c>/<c>IImageService</c>/<c>INoteExportService</c>/<c>INoteSharingService</c>/<c>IAccountService</c>/<c>INoteImageReader</c>/<c>IAgentNoteService</c>/<c>IApiTokenService</c>/<c>IApiTokenAuthenticator</c> into Core's internals.
 /// (<c>INoteService</c>, <c>INoteSharingService</c>, <c>IImageUploadService</c>, <c>IAccountService</c> and <c>IApiTokenService</c> are declared in <c>JNotes.Contracts</c>, which the
 /// browser-side client implements over HTTP.)
 /// Two deliberate exceptions: <c>ICurrentUserContext</c> and <c>IPdfExportAssetSource</c> are declared
@@ -137,6 +137,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<NoteService>();
         services.AddScoped<INoteService>(sp => sp.GetRequiredService<NoteService>());
         services.AddScoped<INoteImageReader>(sp => sp.GetRequiredService<NoteService>());
+        // The narrow, owner-only writes of the MCP tools (server-only, so not a Contracts interface). Not routed through AutosaveAsync.
+        services.AddScoped<IAgentNoteService, AgentNoteService>();
         // Not derived from the files, unlike the NoteIndex* tables — see NoteShare.
         services.AddSingleton<INoteShareRepository, PostgresNoteShareRepository>();
         services.AddScoped<INoteSharingService, NoteSharingService>();
