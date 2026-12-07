@@ -8,14 +8,24 @@ internal static class NoteEndpoints
     {
         var notes = api.MapGroup("/notes");
 
-        notes.MapGet("", async (string? q, string? tag, NoteListScope? scope, int? limit, INoteService service, CancellationToken cancellationToken) =>
+        notes.MapGet("", async (string? q, string? tag, NoteListScope? scope, int? limit, int? offset, INoteService service, CancellationToken cancellationToken) =>
         {
             if (limit is < 1)
             {
                 return ApiResults.Validation("limit must be at least 1.");
             }
 
-            var list = await service.ListAsync(new NoteSearchQuery(q, tag, scope ?? NoteListScope.All, limit), cancellationToken);
+            if (offset is < 0)
+            {
+                return ApiResults.Validation("offset must not be negative.");
+            }
+
+            if (scope is { } requested && !Enum.IsDefined(requested))
+            {
+                return ApiResults.Validation("Unknown scope.");
+            }
+
+            var list = await service.ListAsync(new NoteSearchQuery(q, tag, scope ?? NoteListScope.All, limit, offset), cancellationToken);
             return Results.Ok(list);
         });
 

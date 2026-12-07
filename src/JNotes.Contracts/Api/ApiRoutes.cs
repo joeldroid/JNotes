@@ -43,6 +43,11 @@ public static class ApiRoutes
             parts.Add("limit=" + limit);
         }
 
+        if (query.Offset is { } offset)
+        {
+            parts.Add("offset=" + offset);
+        }
+
         return parts.Count == 0 ? Notes : Notes + "?" + string.Join('&', parts);
     }
 

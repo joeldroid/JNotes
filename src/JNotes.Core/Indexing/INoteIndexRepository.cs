@@ -17,7 +17,8 @@ public interface INoteIndexRepository
 {
     /// <summary>
     /// <paramref name="userId"/>'s own notes plus (per <see cref="NoteSearchQuery.Scope"/>) the notes other users have
-    /// shared with them, newest first (ties by id; at most <see cref="NoteSearchQuery.Limit"/> rows when set).
+    /// shared with them (or only one of the two: <see cref="NoteListScope.Own"/>/<see cref="NoteListScope.SharedWithMe"/>), newest first
+    /// (ties by id; <see cref="NoteSearchQuery.Offset"/> rows skipped, then at most <see cref="NoteSearchQuery.Limit"/> rows when set).
     /// Shared rows carry <see cref="NoteSummary.SharedWithMe"/>; own rows carry
     /// <see cref="NoteSummary.OutgoingShareCount"/>.
     /// </summary>

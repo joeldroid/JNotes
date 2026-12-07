@@ -16,9 +16,11 @@ using JNotes.Web.Export;
 using JNotes.Web.Hosting;
 using JNotes.Web.Images;
 using JNotes.Web.Indexing;
+using JNotes.Web.Mcp;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics;
@@ -105,9 +107,23 @@ var authBuilder = builder.Services.AddAuthentication(CookieAuthenticationDefault
 
 // Access tokens for the MCP endpoint: a second, never-default scheme, and only when MCP_ENABLED. Registration-time decision
 // like OIDC below, so the same flat key is read off IConfiguration here (AddJNotesCore reads it into McpOptions too).
-if (McpOptions.ParseEnabled(builder.Configuration["MCP_ENABLED"]))
+var mcpEnabled = McpOptions.ParseEnabled(builder.Configuration["MCP_ENABLED"]);
+if (mcpEnabled)
 {
     authBuilder.AddScheme<AuthenticationSchemeOptions, BearerTokenHandler>(BearerTokenHandler.SchemeName, configureOptions: null);
+
+    // The MCP server (streamable HTTP, stateless: every POST stands alone, so no session state and nothing to scale or lose
+    // on a restart) with the read-only note tools. Per-token request budget: McpRateLimiter, applied by middleware below.
+    builder.Services.AddScoped<McpCaller>();
+    builder.Services.AddOptions<McpRateLimitOptions>();
+    builder.Services.AddSingleton<McpRateLimiter>();
+    builder.Services.AddMcpServer(options =>
+        {
+            options.ServerInfo = new() { Name = "jnotes", Version = typeof(Program).Assembly.GetName().Version?.ToString() ?? "1.0.0" };
+            options.ServerInstructions = McpServerInstructions.Text;
+        })
+        .WithHttpTransport(options => options.Stateless = true)
+        .WithTools<NoteTools>();
 }
 
 // OidcOptions is normally resolved through DI once the container is built, but AddOpenIdConnect
@@ -174,10 +190,10 @@ if (!app.Environment.IsDevelopment())
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.Use((context, next) =>
 {
-    if (context.Request.Path.StartsWithSegments("/api"))
+    if (context.Request.Path.StartsWithSegments("/api") || (mcpEnabled && context.Request.Path.StartsWithSegments("/mcp")))
     {
-        // /api answers with JSON problems, never the HTML /not-found page, and nothing in it is cacheable
-        // (this also covers the 401s the endpoint filters never see).
+        // /api and /mcp answer with JSON (problems, JSON-RPC) or a bare 401, never the HTML /not-found page, and nothing in
+        // them is cacheable (this also covers the 401s the endpoint filters never see).
         context.Features.Get<IStatusCodePagesFeature>()!.Enabled = false;
         context.Response.OnStarting(() =>
         {
@@ -192,6 +208,11 @@ app.UseHttpsRedirection();
 
 app.UseAuthentication();
 app.UseAuthorization();
+if (mcpEnabled)
+{
+    // After UseAuthorization: only there is HttpContext.User the bearer principal, and a request without a valid token was already answered 401.
+    app.UseMiddleware<McpRateLimitMiddleware>();
+}
 
 // Redirects every request to /setup until the first admin exists — no way to use the app (or even
 // see /login) before that — and, symmetrically, redirects a stale/bookmarked /setup away once an
@@ -208,7 +229,8 @@ app.Use(async (context, next) =>
 {
     var setupState = context.RequestServices.GetRequiredService<ISetupStateProvider>();
     var path = context.Request.Path;
-    var isAsset = Path.HasExtension(path.Value) || path.StartsWithSegments("/_blazor") || path.StartsWithSegments("/api");
+    var isAsset = Path.HasExtension(path.Value) || path.StartsWithSegments("/_blazor") || path.StartsWithSegments("/api")
+        || (mcpEnabled && path.StartsWithSegments("/mcp"));
 
     if (isAsset)
     {
@@ -239,6 +261,12 @@ app.MapRazorComponents<App>()
     .AddInteractiveWebAssemblyRenderMode()
     .AddAdditionalAssemblies(typeof(JNotes.Client.Routes).Assembly);
 app.MapJNotesApi();
+if (mcpEnabled)
+{
+    // Its own scheme only: the cookie never authenticates /mcp (and the bearer token never authenticates /api). With MCP off
+    // this is never mapped, so /mcp is an ordinary 404.
+    app.MapMcp("/mcp").RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = BearerTokenHandler.SchemeName });
+}
 
 app.MapGet("/login/oidc", (string? returnUrl, bool? reauth) =>
     {

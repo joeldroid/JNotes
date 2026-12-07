@@ -34,15 +34,23 @@ public sealed class PostgresNoteIndexRepository : INoteIndexRepository
             throw new ArgumentOutOfRangeException(nameof(query), query.Limit, "Limit must be at least 1.");
         }
 
+        if (query.Offset is < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(query), query.Offset, "Offset must not be negative.");
+        }
+
         await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
 
         // Requiring s.OwnerUserId == e.UserId means a stale or foreign share row can never expose an entry from
         // a folder its "owner" doesn't own.
         var entries = db.NoteIndex.AsNoTracking();
-        entries = query.Scope == NoteListScope.SharedWithMe
-            ? entries.Where(e => db.NoteShares.Any(s => s.NoteId == e.Id && s.OwnerUserId == e.UserId && s.SharedWithUserId == userId))
-            : entries.Where(e => e.UserId == userId
-                || db.NoteShares.Any(s => s.NoteId == e.Id && s.OwnerUserId == e.UserId && s.SharedWithUserId == userId));
+        entries = query.Scope switch
+        {
+            NoteListScope.SharedWithMe => entries.Where(e => db.NoteShares.Any(s => s.NoteId == e.Id && s.OwnerUserId == e.UserId && s.SharedWithUserId == userId)),
+            NoteListScope.Own => entries.Where(e => e.UserId == userId),
+            _ => entries.Where(e => e.UserId == userId
+                || db.NoteShares.Any(s => s.NoteId == e.Id && s.OwnerUserId == e.UserId && s.SharedWithUserId == userId)),
+        };
 
         if (!string.IsNullOrWhiteSpace(query.SearchText))
         {
@@ -61,10 +69,18 @@ public sealed class PostgresNoteIndexRepository : INoteIndexRepository
             entries = entries.Where(e => db.NoteIndexTags.Any(t => t.NoteIndexEntryId == e.Id && t.Tag == tag));
         }
 
-        // Id breaks UpdatedAt ties so a LIMIT is deterministic. The Take sits before the Select so it becomes a SQL
-        // LIMIT and the per-row subqueries below only run for the rows kept.
-        var ordered = entries.OrderByDescending(e => e.UpdatedAt).ThenByDescending(e => e.Id);
-        IQueryable<NoteIndexEntry> page = query.Limit is { } limit ? ordered.Take(limit) : ordered;
+        // Id breaks UpdatedAt ties so a LIMIT/OFFSET page is deterministic. The Skip and Take sit before the Select so they
+        // become a SQL OFFSET/LIMIT and the per-row subqueries below only run for the rows kept.
+        IQueryable<NoteIndexEntry> page = entries.OrderByDescending(e => e.UpdatedAt).ThenByDescending(e => e.Id);
+        if (query.Offset is { } offset and > 0)
+        {
+            page = page.Skip(offset);
+        }
+
+        if (query.Limit is { } limit)
+        {
+            page = page.Take(limit);
+        }
 
         // Projected to an anonymous type and mapped afterwards: the SharedNoteInfo construction has no SQL translation.
         var rows = await page

@@ -42,6 +42,8 @@ internal static class EnvironmentOnlyConfiguration
             {
                 ["Logging:LogLevel:Default"] = "Information",
                 ["Logging:LogLevel:Microsoft.AspNetCore"] = "Warning",
+                // The MCP SDK's lower levels can include request content (tool arguments, which carry search text); keep them off.
+                ["Logging:LogLevel:ModelContextProtocol"] = "Warning",
             },
         });
 

@@ -59,4 +59,30 @@ public class McpDisabledApiTests(ApiAppFixtureMcpOff app)
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await http.SendAsync(request)).StatusCode);
     }
+
+    [Fact]
+    public async Task The_mcp_route_is_not_mapped()
+    {
+        var user = await app.CreateThrowawayUserAsync();
+        var web = await ApiTestClient.SignInAsync(app, user);
+        using var http = app.CreateClient();
+        var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
+        {
+            Content = new StringContent("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""", System.Text.Encoding.UTF8, "application/json"),
+        };
+        request.Headers.TryAddWithoutValidation("Accept", "application/json, text/event-stream");
+        request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + ApiTokenSecret.Generate());
+
+        var post = await http.SendAsync(request);
+        var anonymousGet = await http.GetAsync("/mcp");
+        var signedInGet = await web.GetAsync("/mcp");
+
+        // Unmapped: nothing answers, and in particular nothing asks for a bearer token. A POST to an unknown path meets the page
+        // endpoints' antiforgery check (400), or reads as 405/404, exactly as it would for any other unknown address.
+        HttpStatusCode[] unmapped = [HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed, HttpStatusCode.BadRequest];
+        Assert.Contains(post.StatusCode, unmapped);
+        Assert.Equal(HttpStatusCode.NotFound, anonymousGet.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, signedInGet.StatusCode);
+        Assert.Empty(post.Headers.WwwAuthenticate);
+    }
 }

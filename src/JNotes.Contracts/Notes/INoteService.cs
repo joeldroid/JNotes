@@ -11,7 +11,7 @@ namespace JNotes.Contracts.Notes;
 public interface INoteService
 {
     /// <summary>
-    /// Fast, index-only search — never reads note files. Honours <see cref="NoteSearchQuery.Limit"/>, SQL-side.
+    /// Fast, index-only search — never reads note files. Honours <see cref="NoteSearchQuery.Limit"/> and <see cref="NoteSearchQuery.Offset"/>, SQL-side.
     /// </summary>
     Task<IReadOnlyList<NoteSummary>> ListAsync(NoteSearchQuery query, CancellationToken cancellationToken = default);
 
