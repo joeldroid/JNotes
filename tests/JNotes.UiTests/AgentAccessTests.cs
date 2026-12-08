@@ -153,6 +153,71 @@ public sealed class AgentAccessTests(UiAppFixture app, ITestOutputHelper output)
         }, s, f);
     }
 
+    [UiFact]
+    public async Task The_page_does_not_overflow_sideways_on_a_phone()
+    {
+        var user = await CreateUserAsync();
+        var name = new string('w', ApiTokenRules.MaxNameLength); // the longest name, with nowhere to wrap
+        var stale = await CreateOidcOnlyUserAsync();
+        var (staleName, staleValue) = await TestAuthCookie.ForUserAsync(app.Services, stale.Id, DateTimeOffset.UtcNow.AddHours(-1));
+        var phone = new ViewportSize { Width = 390, Height = 844 };
+
+        await using var s = await UiSession.StartAsync(app, Ui.Anonymous, output, viewport: phone);
+        await using var o = await UiSession.StartAsync(app, Ui.Anonymous, output, viewport: phone);
+        await UiSession.RunAsync(async () =>
+        {
+            await SignInOnPhoneAsync(s.Page, user.Username, user.Password);
+            await s.GotoInteractiveAsync("/account/agents");
+            await Expect(s.Page.GetByText("You have no access tokens.")).ToBeVisibleAsync();
+            await ExpectNoSidewaysScrollAsync(s.Page, "no tokens");
+
+            await s.Page.GetByLabel("Name", new() { Exact = true }).FillAsync(name);
+            await s.Page.GetByLabel("Current password").FillAsync(user.Password);
+            await s.Page.GetByRole(AriaRole.Button, new() { Name = "Create token" }).ClickAsync();
+            await Expect(s.Page.Locator("#new-token-snippet")).ToBeVisibleAsync();
+            await Expect(s.Page.Locator("tbody tr")).ToHaveCountAsync(1);
+            await ExpectNoSidewaysScrollAsync(s.Page, "the one-time token shown");
+
+            await s.Page.GetByRole(AriaRole.Button, new() { Name = "Dismiss" }).ClickAsync();
+            await Expect(s.Page.Locator("#new-token-secret")).ToHaveCountAsync(0);
+            await ExpectNoSidewaysScrollAsync(s.Page, "the token list");
+
+            await o.Context.AddCookiesAsync([new Cookie { Name = staleName, Value = staleValue, Url = app.BaseUrl }]);
+            await o.GotoInteractiveAsync("/account/agents");
+            await Expect(o.Page.GetByRole(AriaRole.Link, new() { Name = "Sign in again" })).ToBeVisibleAsync();
+            await ExpectNoSidewaysScrollAsync(o.Page, "sign in again");
+        }, s, o);
+    }
+
+    // Neither the document nor the page's scroller may be wider than the screen. The token table scrolls inside its own box.
+    private static async Task ExpectNoSidewaysScrollAsync(IPage page, string state)
+    {
+        var report = await page.EvaluateAsync<string>(
+            """
+            () => {
+                const root = document.documentElement;
+                const main = document.querySelector('main.jn-page');
+                if (root.scrollWidth <= root.clientWidth && main.scrollWidth <= main.clientWidth) return '';
+                const offenders = [...document.querySelectorAll('body *')]
+                    .filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > root.clientWidth + 0.5; })
+                    .map(e => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} right=${Math.round(e.getBoundingClientRect().right)} inTableScroll=${!!e.closest('.jn-table-scroll')}`);
+                return `document ${root.scrollWidth}/${root.clientWidth}, main ${main.scrollWidth}/${main.clientWidth}\n${offenders.join('\n')}`;
+            }
+            """);
+        Assert.True(report.Length == 0, $"Sideways scroll with {state}: {report}");
+    }
+
+    // Below 900px the ribbon is hidden, so the usual "signed in" sign (its New note link) isn't there.
+    private static async Task SignInOnPhoneAsync(IPage page, string username, string password)
+    {
+        await page.GotoAsync("/login");
+        await page.GetByLabel("Username").FillAsync(username);
+        await page.GetByLabel("Password").FillAsync(password);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Sign in" }).ClickAsync();
+        await page.WaitForURLAsync(url => !url.Contains("/login", StringComparison.Ordinal));
+        await Expect(page.Locator(".jn-shell")).ToBeVisibleAsync();
+    }
+
     private async Task<UiUser> CreateUserAsync()
     {
         var username = "carol" + Ui.Token();
