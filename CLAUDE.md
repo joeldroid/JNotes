@@ -49,7 +49,7 @@ docker compose up --build   # production-shaped: what Docker actually runs, not 
   `JNotesJsonContext` source-generated JSON context (`Api/`), the page-facing service interfaces (`INoteService`,
   `INoteSharingService`, `IAccountService`, `IApiTokenService`, `IImageUploadService`, `IAppTimeZoneProvider`), `Note` and the other
   models, the exceptions the client re-throws, and pure helpers (`NoteGrouping`, `TagList`, `TagTree`, `NoteText`, `ImageFormat`,
-  `ImageLinks`, `PasswordRules`). Namespaces `JNotes.Contracts.{Notes,Sharing,Images,Users,Time,Agents,Api}`, imported
+  `ImageLinks`, `PasswordRules`, and `AppVersion` in the root namespace). Namespaces `JNotes.Contracts.{Notes,Sharing,Images,Users,Time,Agents,Api}`, imported
   project-wide through csproj `<Using>` items in Core, Web, Client and the test projects.
 - `JNotes.Markdown` → Contracts — Markdig only: `IMarkdownRenderer`/`MarkdownRenderer`, the mermaid, image-link and
   heading-id extensions. `MarkdownRenderer.CreateBaseBuilder()` is public solely so Core's `PdfMarkdownRenderer` can share it.
@@ -432,7 +432,9 @@ would, so every access check is unchanged and **the client is untrusted**.
   `Set-Cookie`); "My account" is plain navigation, so a link is fine. Profile editing (`/account`) is reached only from this
   widget; Administration (`/settings`) from this widget and the ribbon's gear. Neither has a sidebar entry.
 - **Order:** the vault header (logo, "JNotes" and, signed in, the New note icon link and "Collapse all"), Search, then
-  `TagTreeView`: All notes and Shared with me (with counts), the Recent folder, a folder per tag, Untagged and Trash; below
+  `TagTreeView`: All notes (with a count), All tags (a link to `/tags`), Shared with me (with a count), the Recent folder, a folder per tag, Untagged and Trash; then,
+  signed in only, the running version (`version: X.Y.Z`, `AppVersion.Current` from `JNotes.Contracts`: the release tag in a released image, else `0.0.0-dev`; a publish's
+  `-p:Version` reaches every project, so the browser needs no API call or service for it); below
   900px the account section, which stays the last child of `div.jn-nav`. Search and the header's buttons are inside
   `<AuthorizeView Context="auth">`, and so are Recent and the tag folders. Icons are `SvgIcon` (Lucide). The vendored
   dependencies under `wwwroot/lib/` are mermaid, and Roboto for the PDF export only. The search field has a leading search
@@ -987,7 +989,7 @@ With it off: the token routes **and `/mcp`** are unmapped (nothing answers: the 
   a token is not a sign-in, so it must never satisfy `RecentAuthentication.IsFresh` (otherwise a token could create tokens or set a password).
 - **The endpoint** (`Web/Mcp/`, wired in `Program.cs` only when `McpOptions.Enabled`): `ModelContextProtocol.AspNetCore` 2.4.1, **stateless** streamable HTTP
   (`AddMcpServer(...).WithHttpTransport(o => o.Stateless = true).WithTools<NoteTools>().WithTools<NoteWriteTools>()`, `app.MapMcp("/mcp")`): every POST stands alone, `GET /mcp` is
-  unavailable, a client must send `Accept: application/json, text/event-stream` (406 otherwise) and replies are SSE-framed. `serverInfo` is `jnotes` with `AppVersion.Current` (`Web/Hosting/`): the release tag in a released image (the Dockerfile's `JNOTES_VERSION` build argument,
+  unavailable, a client must send `Accept: application/json, text/event-stream` (406 otherwise) and replies are SSE-framed. `serverInfo` is `jnotes` with `AppVersion.Current` (`JNotes.Contracts`, also shown in the sidebar): the release tag in a released image (the Dockerfile's `JNOTES_VERSION` build argument,
   passed to **both** build steps of `docker-publish.yml`), else `Directory.Build.props`' `0.0.0-dev`, with the SDK's `+<commit>` suffix dropped. **Only Web references the SDK**
   (`ArchitectureTests`: Client, Contracts, Markdown and Core reference no `ModelContextProtocol*` assembly). `/mcp` gets the same treatment as `/api` in `Program.cs`:
   the status-code-pages re-execute is disabled (a JSON-RPC reply or a 401 must never become the HTML `/not-found` page), the setup-redirect middleware lets it

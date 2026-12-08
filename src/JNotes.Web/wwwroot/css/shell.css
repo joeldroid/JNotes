@@ -126,6 +126,15 @@
     }
 }
 
+.jn-version {
+    flex: none;
+    padding: 6px 12px;
+    border-top: 1px solid var(--border);
+    color: var(--faint);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
 /* The tree's rows (TagTreeView) and the account section's links: folder buttons and links look alike. */
 .jn-row {
     display: flex;

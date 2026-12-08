@@ -1,4 +1,4 @@
-@* The sidebar's tree: All notes, Shared with me, Recent, a folder per tag ("a/b" nests), Untagged and Trash. Injects
+@* The sidebar's tree: All notes, All tags, Shared with me, Recent, a folder per tag ("a/b" nests), Untagged and Trash. Injects
    nothing: MainLayout loads the data (see the ICurrentUserContext gotcha in CLAUDE.md), owns which folders are open and
    passes both through NavMenu. Plain buttons, links and aria-expanded rather than role="tree", which would promise
    arrow-key navigation. Only an open folder renders its content, which keeps a large tree cheap. *@
@@ -9,6 +9,9 @@
     {
         <span class="jn-count">@Tree.AllCount</span>
     }
+</NavLink>
+<NavLink class="jn-row jn-leaf" href="tags">
+    <span class="jn-row-name">All tags</span>
 </NavLink>
 <NavLink class="jn-row jn-leaf" href="shared">
     <span class="jn-row-name">Shared with me</span>

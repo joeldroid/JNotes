@@ -1,4 +1,4 @@
-using JNotes.Web.Hosting;
+using JNotes.Contracts;
 
 namespace JNotes.ApiTests;
 
