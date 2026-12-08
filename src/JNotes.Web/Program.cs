@@ -159,7 +159,12 @@ if (oidcConfigured)
 }
 
 // The /api group validates this header on every non-GET (ApiAntiforgeryFilter); GET /api/session hands out the token.
-builder.Services.AddAntiforgery(options => options.HeaderName = ApiHeaders.Antiforgery);
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = ApiHeaders.Antiforgery;
+    // Secure whenever the request is HTTPS, as the sign-in cookie already is. This cookie's default is never.
+    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+});
 builder.Services.AddProblemDetails();
 // Source-generated JSON for every /api DTO — the same context the browser client serializes with.
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.TypeInfoResolverChain.Insert(0, JNotesJsonContext.Default));

@@ -130,6 +130,14 @@ public sealed class AgentNoteService : IAgentNoteService
                 throw new AgentNoteConflictException();
             }
 
+            // An agent is only ever shown the first MaxBodyLength characters, so replacing a longer note would drop the rest
+            // without it having been read.
+            if (note.Body.Length > AgentNoteLimits.MaxBodyLength)
+            {
+                throw new AgentNoteValidationException(
+                    $"This note is longer than {AgentNoteLimits.MaxBodyLength} characters, so it can't be replaced; append to it or edit it in the app.");
+            }
+
             if (string.Equals(note.Body, clean, StringComparison.Ordinal))
             {
                 return false;

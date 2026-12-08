@@ -29,6 +29,19 @@ public class ApiAuthTests(ApiAppFixture app)
         Assert.Contains("no-store", response.Headers.CacheControl?.ToString());
     }
 
+    [Theory]
+    [InlineData("https://localhost/login", true)]
+    [InlineData("http://localhost/login", false)] // a plain-http install on a home network must keep working
+    public async Task The_antiforgery_cookie_is_secure_exactly_when_the_request_is_https(string url, bool secure)
+    {
+        using var http = app.CreateClient();
+
+        var response = await http.GetAsync(url);
+
+        var cookie = Assert.Single(response.Headers.GetValues("Set-Cookie"), c => c.StartsWith(".AspNetCore.Antiforgery.", StringComparison.Ordinal));
+        Assert.Equal(secure, cookie.Split(';').Any(part => part.Trim().Equals("secure", StringComparison.OrdinalIgnoreCase)));
+    }
+
     [Fact]
     public async Task Anonymous_session_reports_not_authenticated_and_hands_out_no_token()
     {

@@ -1,7 +1,10 @@
 services:
   jnotes:
-    image: joeldroid/jnotes:latest
+    # The newest 1.x release. Back up before you pull a new one (docs/docker.md, "Upgrading").
+    image: joeldroid/jnotes:1
     ports:
+      # Plain HTTP, open to your whole network. Behind a reverse proxy on this machine, use "127.0.0.1:8080:8080" so that
+      # only the proxy can reach it (a published Docker port gets past host firewalls such as ufw). See docs/docker.md.
       - "8080:8080"
     volumes:
       - ./data:/data
@@ -13,6 +16,8 @@ services:
       - POSTGRES_USER=jnotes
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in a .env file}
       - TZ=${TZ:-UTC}
+      # Set to "true" behind a reverse proxy that provides HTTPS (see .env.example).
+      - ASPNETCORE_FORWARDEDHEADERS_ENABLED=${ASPNETCORE_FORWARDEDHEADERS_ENABLED:-}
       # Optional: PDF export. Stays off while this is empty.
       - GOTENBERG_URL=${GOTENBERG_URL:-}
       # Optional: agent access (access tokens under My account). Stays off unless this is "true".

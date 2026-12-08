@@ -90,10 +90,13 @@ jobs:
           cache-from: type=gha,scope=jnotes
           cache-to: type=gha,scope=jnotes,mode=max
 
-      # Guards the CLAUDE.md "Docker build gotcha": a stale static-web-assets manifest ships an image
-      # without _framework/blazor.web.js that still builds and starts fine.
-      - name: Smoke test image (Blazor script present)
-        run: docker run --rm --entrypoint sh jnotes:smoke -c 'ls -l /app/wwwroot/_framework/blazor.web*.js'
+      # Guards the CLAUDE.md "Docker build gotcha": a stale static-web-assets manifest ships an image that still builds and
+      # starts fine, but without _framework/blazor.web.js (nothing is interactive) or without the WebAssembly bundle (the
+      # notes UI stays on "Loading JNotes..."). `ls` fails if any of these is missing.
+      - name: Smoke test image (Blazor script and WebAssembly bundle present)
+        run: >-
+          docker run --rm --entrypoint sh jnotes:smoke -c
+          'cd /app/wwwroot/_framework && ls -l blazor.web*.js dotnet.js dotnet.native*.wasm JNotes.Client.*.wasm'
 
       - name: Log in to Docker Hub
         uses: docker/login-action@v4

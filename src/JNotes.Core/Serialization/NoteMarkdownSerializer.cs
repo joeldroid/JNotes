@@ -1,5 +1,6 @@
 using YamlDotNet.Core;
 using YamlDotNet.Serialization;
+using YamlDotNet.Serialization.EventEmitters;
 using YamlDotNet.Serialization.NamingConventions;
 
 namespace JNotes.Core.Serialization;
@@ -14,6 +15,7 @@ public sealed class NoteMarkdownSerializer : INoteMarkdownSerializer
 
     private readonly ISerializer _yamlSerializer = new SerializerBuilder()
         .WithNamingConvention(LowerCaseNamingConvention.Instance)
+        .WithEventEmitter(next => new QuoteNullSpellings(next))
         .Build();
 
     public Note Deserialize(string fileContent)
@@ -38,8 +40,9 @@ public sealed class NoteMarkdownSerializer : INoteMarkdownSerializer
         return new Note
         {
             Id = frontMatter.Id,
-            Title = frontMatter.Title,
-            Tags = frontMatter.Tags.AsReadOnly(),
+            // A hand-written "title:", "tags:" or "- ~" is YAML's null, which the rest of the app never expects.
+            Title = frontMatter.Title ?? string.Empty,
+            Tags = (frontMatter.Tags ?? []).Where(tag => tag is not null).ToList().AsReadOnly(),
             CreatedAt = new DateTimeOffset(DateTime.SpecifyKind(frontMatter.Created, DateTimeKind.Utc)),
             UpdatedAt = new DateTimeOffset(DateTime.SpecifyKind(frontMatter.Updated, DateTimeKind.Utc)),
             Body = body,
@@ -60,5 +63,22 @@ public sealed class NoteMarkdownSerializer : INoteMarkdownSerializer
 
         var yamlText = _yamlSerializer.Serialize(frontMatter);
         return FrontMatterSplitter.Join(yamlText, note.Body);
+    }
+
+    /// <summary>
+    /// Quotes the strings YAML would otherwise read back as "no value", so a title or tag typed as <c>null</c> or <c>~</c> survives.
+    /// Only those are touched, so every other file is written byte for byte as before.
+    /// </summary>
+    private sealed class QuoteNullSpellings(IEventEmitter next) : ChainedEventEmitter(next)
+    {
+        public override void Emit(ScalarEventInfo eventInfo, IEmitter emitter)
+        {
+            if (eventInfo.Source.Value is "null" or "Null" or "NULL" or "~")
+            {
+                eventInfo.Style = ScalarStyle.SingleQuoted;
+            }
+
+            base.Emit(eventInfo, emitter);
+        }
     }
 }

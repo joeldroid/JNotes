@@ -258,6 +258,20 @@ public class AgentNoteServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ReplaceBody_refuses_a_note_too_long_to_have_been_read_whole()
+    {
+        var longest = await CreateNoteAsync("At the cap", new string('a', AgentNoteLimits.MaxBodyLength));
+        var tooLong = await CreateNoteAsync("Over the cap", new string('a', AgentNoteLimits.MaxBodyLength + 1));
+        var before = await File.ReadAllTextAsync(PathOf(_fixture.UserAId, tooLong.Id));
+
+        await Assert.ThrowsAsync<AgentNoteValidationException>(() => Agent.ReplaceBodyAsync(tooLong.Id, "short", tooLong.UpdatedAt));
+
+        Assert.Equal(before, await File.ReadAllTextAsync(PathOf(_fixture.UserAId, tooLong.Id)));
+        Assert.True((await Agent.ReplaceBodyAsync(longest.Id, "short", longest.UpdatedAt)).Changed);
+        Assert.True((await Agent.AppendAsync(tooLong.Id, "appending is still fine")).Changed);
+    }
+
+    [Fact]
     public async Task ReplaceBody_refuses_an_empty_body_and_a_replacement_equal_to_the_current_body_is_a_no_op()
     {
         var note = await CreateNoteAsync("T", "same");
