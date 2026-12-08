@@ -45,7 +45,7 @@ public sealed class AgentAccessTests(UiAppFixture app, ITestOutputHelper output)
             await Expect(s.Page.GetByText("Current password is incorrect.")).ToBeVisibleAsync();
             await Expect(s.Page.GetByText("You have no access tokens.")).ToBeVisibleAsync();
 
-            // --- The right one creates it: the secret, a ready-to-paste command and a header value appear, once.
+            // --- The right one creates it: the secret and a ready-to-paste command appear, once.
             await s.Page.GetByLabel("Current password").FillAsync(user.Password);
             await s.Page.GetByRole(AriaRole.Button, new() { Name = "Create token" }).ClickAsync();
             await Expect(s.Page.GetByText($"Token \"{name}\" created.")).ToBeVisibleAsync();
@@ -57,8 +57,7 @@ public sealed class AgentAccessTests(UiAppFixture app, ITestOutputHelper output)
             await Expect(snippet).ToContainTextAsync("claude mcp add --transport http jnotes " + app.BaseUrl.TrimEnd('/') + "/mcp --header \"Authorization: Bearer " + secret + "\"");
             await Expect(s.Page.GetByRole(AriaRole.Button, new() { Name = "Copy token" })).ToBeVisibleAsync();
             await s.Page.GetByRole(AriaRole.Button, new() { Name = "Copy command" }).ClickAsync(); // a failing clipboard is caught, not an error
-            await Expect(s.Page.Locator("#new-token-header")).ToHaveTextAsync("Bearer " + secret);
-            await Expect(s.Page.GetByRole(AriaRole.Button, new() { Name = "Copy header value" })).ToHaveAttributeAsync("data-copy-target", "new-token-header");
+            await Expect(s.Page.GetByText("In claude.ai, add a custom connector")).ToBeVisibleAsync();
 
             // --- It is in the list (without the secret), and the form is ready for the next one.
             var row = s.Page.Locator("tbody tr", new() { HasText = name });
@@ -177,7 +176,6 @@ public sealed class AgentAccessTests(UiAppFixture app, ITestOutputHelper output)
             await s.Page.GetByLabel("Current password").FillAsync(user.Password);
             await s.Page.GetByRole(AriaRole.Button, new() { Name = "Create token" }).ClickAsync();
             await Expect(s.Page.Locator("#new-token-snippet")).ToBeVisibleAsync();
-            await Expect(s.Page.Locator("#new-token-header")).ToBeVisibleAsync();
             await Expect(s.Page.Locator("tbody tr")).ToHaveCountAsync(1);
             await ExpectNoSidewaysScrollAsync(s.Page, "the one-time token shown");
 

@@ -15,7 +15,7 @@ Agent access is **off** unless the server sets `MCP_ENABLED=true` (any casing; a
 3. Choose its **access**: **Read only** or **Read and write**. The scope is enforced by the server, not just hidden.
 4. Choose when it **expires**: 30 days, **90 days** (the default), 1 year or never.
 5. Prove it is you: enter your **current password**. An account without a password (OIDC only) has no password to check, so it needs a sign-in from the last 10 minutes instead; the page offers **Sign in again** when it doesn't have one. A stolen browser session therefore can't mint a long-lived credential. Wrong passwords here count toward the same [password-attempt limit](authentication.md#password-attempt-limits) as signing in: after 10 in 15 minutes, creating a token and signing in with your password are both refused for the rest of that time.
-6. Click **Create token**. The secret is shown **once**, with a copy button, a ready-to-paste command for Claude Code and the header value for claude.ai. It can't be shown again: JNotes keeps only a hash. If you lose it, revoke the token and create another.
+6. Click **Create token**. The secret is shown **once**, with a copy button and a ready-to-paste command. It can't be shown again: JNotes keeps only a hash. If you lose it, revoke the token and create another.
 
 A token looks like `jnt_` followed by 43 characters. The fixed prefix lets secret scanners recognise a leaked one. You can hold at most **10** tokens at a time.
 
@@ -33,7 +33,7 @@ You only ever see and revoke your own tokens.
 
 ## Connecting an agent
 
-The endpoint is `<your JNotes address>/mcp`, for example `https://notes.example.com/mcp`. The page that shows a new token's secret also shows this address, a ready-to-paste command and the header value.
+The endpoint is `<your JNotes address>/mcp`, for example `https://notes.example.com/mcp`. The page that shows a new token's secret also shows this address and a ready-to-paste command.
 
 **Claude Code:**
 
