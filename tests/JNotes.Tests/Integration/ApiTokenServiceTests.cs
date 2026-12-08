@@ -194,6 +194,25 @@ public class ApiTokenServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Wrong_passwords_for_a_token_and_for_a_password_change_share_one_limit()
+    {
+        _fixture.ActAs(await _fixture.CreateUserAsync("token-guesser"));
+        for (var i = 0; i < 5; i++)
+        {
+            await Assert.ThrowsAsync<IncorrectPasswordException>(() => Tokens.CreateAsync("x", ApiTokenScope.Read, 90, "nope"));
+            await Assert.ThrowsAsync<IncorrectPasswordException>(() => _fixture.Account.ChangeMyPasswordAsync("nope", "a-new-password"));
+        }
+
+        await Assert.ThrowsAsync<TooManyAttemptsException>(() => Tokens.CreateAsync("x", ApiTokenScope.Read, 90, "password123"));
+        await Assert.ThrowsAsync<TooManyAttemptsException>(() => _fixture.Account.ChangeMyPasswordAsync("password123", "a-new-password"));
+        Assert.Empty(await Tokens.ListAsync());
+
+        _fixture.Clock.Advance(TimeSpan.FromMinutes(15));
+        await Tokens.CreateAsync("later", ApiTokenScope.Read, 90, "password123");
+        Assert.Single(await Tokens.ListAsync());
+    }
+
+    [Fact]
     public async Task CreateAsync_for_an_oidc_only_account_needs_a_recent_sign_in_instead_of_a_password()
     {
         var oidc = await _fixture.UserRepository.CreateUserAsync("oidc-agent", UserRole.Member, "oidc-agent@example.com", password: null);

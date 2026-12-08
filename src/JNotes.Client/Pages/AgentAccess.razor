@@ -299,6 +299,10 @@ else
         {
             _error = ex.Message;
         }
+        catch (TooManyAttemptsException ex)
+        {
+            _error = ex.Message;
+        }
         catch (Exception ex)
         {
             _error = $"Couldn't create the token: {ex.Message}";

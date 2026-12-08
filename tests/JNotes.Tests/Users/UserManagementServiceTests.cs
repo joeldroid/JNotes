@@ -63,6 +63,24 @@ public class UserManagementServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ResetPasswordAsync_clears_the_targets_failed_password_attempts()
+    {
+        var admin = await _userRepository.CreateUserAsync("admin", UserRole.Admin, null, "password123");
+        var target = await _userRepository.CreateUserAsync("locked-out", UserRole.Member, null, "password123");
+        var verifier = _provider.GetRequiredService<IPasswordVerifier>();
+        for (var i = 0; i < 10; i++)
+        {
+            Assert.Null(await verifier.VerifyAsync("Locked-Out", "wrong-password", null));
+        }
+
+        await Assert.ThrowsAsync<TooManyAttemptsException>(() => verifier.VerifyAsync("locked-out", "password123", null));
+
+        await _userManagementService.ResetPasswordAsync(target.Id, admin.Id, "a-reset-password");
+
+        Assert.NotNull(await verifier.VerifyAsync("locked-out", "a-reset-password", null));
+    }
+
+    [Fact]
     public async Task ResetPasswordAsync_refuses_a_member()
     {
         var member = await _userRepository.CreateUserAsync("member", UserRole.Member, null, "password123");

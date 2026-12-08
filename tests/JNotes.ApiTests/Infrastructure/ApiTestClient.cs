@@ -49,6 +49,21 @@ public sealed partial class ApiTestClient
     /// <summary>Posts the real <c>/login</c> form and throws unless the response is a redirect away from it.</summary>
     public static async Task<string> LoginAsync(HttpClient http, string username, string password, string? returnUrl = null)
     {
+        var response = await PostLoginFormAsync(http, username, password, returnUrl);
+        var location = response.Headers.Location?.ToString() ?? "";
+        if (response.StatusCode != HttpStatusCode.Redirect && response.StatusCode != HttpStatusCode.Found
+            || location.Contains("/login", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"Sign-in as '{username}' failed: HTTP {(int)response.StatusCode}, Location '{location}'.");
+        }
+
+        return location;
+    }
+
+    /// <summary>Posts the real <c>/login</c> form and returns whatever comes back.</summary>
+    public static async Task<HttpResponseMessage> PostLoginFormAsync(HttpClient http, string username, string password, string? returnUrl = null)
+    {
         var loginUrl = returnUrl is null ? "/login" : $"/login?returnUrl={Uri.EscapeDataString(returnUrl)}";
         var page = await http.GetAsync(loginUrl);
         page.EnsureSuccessStatusCode();
@@ -81,16 +96,7 @@ public sealed partial class ApiTestClient
             }
         }
 
-        var response = await http.PostAsync(loginUrl, new FormUrlEncodedContent(form));
-        var location = response.Headers.Location?.ToString() ?? "";
-        if (response.StatusCode != HttpStatusCode.Redirect && response.StatusCode != HttpStatusCode.Found
-            || location.Contains("/login", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException(
-                $"Sign-in as '{username}' failed: HTTP {(int)response.StatusCode}, Location '{location}'.");
-        }
-
-        return location;
+        return await http.PostAsync(loginUrl, new FormUrlEncodedContent(form));
     }
 
     public async Task RefreshSessionAsync()

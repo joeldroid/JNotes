@@ -22,6 +22,7 @@ public interface IUserRepository
     Task<UserAccount?> GetUnlinkedUserByEmailAsync(string email, CancellationToken cancellationToken = default);
 
     /// <summary>Null if the username doesn't exist, has no password set, or the password is wrong — callers shouldn't distinguish which.</summary>
+    /// <remarks>Password checks from callers go through <see cref="IPasswordVerifier"/>, which limits failed attempts.</remarks>
     Task<UserAccount?> VerifyPasswordAsync(string username, string password, CancellationToken cancellationToken = default);
 
     Task LinkOidcSubjectAsync(Guid userId, string subject, CancellationToken cancellationToken = default);

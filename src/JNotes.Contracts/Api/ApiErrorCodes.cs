@@ -13,6 +13,7 @@ public static class ApiErrorCodes
     public const string IncorrectPassword = "incorrect_password";
     public const string ReauthRequired = "reauth_required";
     public const string PasswordPolicy = "password_policy";
+    public const string TooManyAttempts = "too_many_attempts";
     public const string Validation = "validation";
     public const string SaveConflict = "save_conflict";
     public const string Antiforgery = "antiforgery";

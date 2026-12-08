@@ -5,7 +5,7 @@
 @using Microsoft.AspNetCore.Authentication
 @using Microsoft.AspNetCore.Authentication.Cookies
 @using Microsoft.Extensions.Options
-@inject IUserRepository UserRepository
+@inject IPasswordVerifier PasswordVerifier
 @inject TimeProvider TimeProvider
 @inject ISettingsService SettingsService
 @inject IOptions<OidcOptions> OidcOptionsAccessor
@@ -91,7 +91,20 @@
 
     private async Task HandleLoginAsync()
     {
-        var user = await UserRepository.VerifyPasswordAsync(Model!.Username.Trim(), Model.Password);
+        UserAccount? user;
+        try
+        {
+            user = await PasswordVerifier.VerifyAsync(Model!.Username.Trim(), Model.Password, HttpContext.Connection.RemoteIpAddress);
+        }
+        catch (TooManyAttemptsException ex)
+        {
+            // Still this page, with its own content type, so the status-code pages middleware leaves the 429 alone.
+            _loginError = ex.Message;
+            HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            HttpContext.Response.Headers.RetryAfter = RetryAfterHeader.Seconds(ex.RetryAfter ?? TimeSpan.Zero);
+            return;
+        }
+
         if (user is null)
         {
             _loginError = "Invalid username or password.";

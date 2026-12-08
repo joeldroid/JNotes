@@ -27,6 +27,7 @@ internal static class ApiErrorMapper
         ReauthenticationRequiredException => (StatusCodes.Status403Forbidden, ApiErrorCodes.ReauthRequired),
         ApiTokenValidationException => (StatusCodes.Status400BadRequest, ApiErrorCodes.Validation),
         PasswordPolicyException => (StatusCodes.Status400BadRequest, ApiErrorCodes.PasswordPolicy),
+        TooManyAttemptsException => (StatusCodes.Status429TooManyRequests, ApiErrorCodes.TooManyAttempts),
         _ => null,
     };
 }

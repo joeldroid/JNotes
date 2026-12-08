@@ -101,6 +101,23 @@ public class AccountServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ChangeMyPasswordAsync_is_refused_after_ten_wrong_current_passwords_even_with_the_right_one_until_the_window_ends()
+    {
+        await CreateAsync("guessed", UserRole.Member, null, "password123");
+        for (var i = 0; i < 10; i++)
+        {
+            await Assert.ThrowsAsync<IncorrectPasswordException>(() => Account.ChangeMyPasswordAsync("wrong-password", "brand-new-password"));
+        }
+
+        await Assert.ThrowsAsync<TooManyAttemptsException>(() => Account.ChangeMyPasswordAsync("password123", "brand-new-password"));
+        Assert.NotNull(await Users.VerifyPasswordAsync("guessed", "password123"));
+
+        _fixture.Clock.Advance(TimeSpan.FromMinutes(15));
+        await Account.ChangeMyPasswordAsync("password123", "brand-new-password");
+        Assert.NotNull(await Users.VerifyPasswordAsync("guessed", "brand-new-password"));
+    }
+
+    [Fact]
     public async Task ChangeMyPasswordAsync_refuses_a_password_shorter_than_the_minimum()
     {
         await CreateAsync("short-pw", UserRole.Member, null, "password123");

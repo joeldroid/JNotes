@@ -21,7 +21,7 @@ Close the four follow-ups left after `docs/plans/mcp-agent-access.md`:
 - `src/JNotes.Core/Users/AccountService.cs:67` (`ChangeMyPasswordAsync`, which throws `IncorrectPasswordException`).
 - `src/JNotes.Core/Agents/ApiTokenService.cs:57` (`CreateAsync`, same exception).
 - `EfUserRepository.VerifyPasswordAsync` returns at once for an unknown username, without hashing. That timing difference already reveals whether a username exists.
-- Usernames are compared case-insensitively by the database's ICU collation `jnotes_case_insensitive`. `UserValidation.IsLowercase` (`UserValidation.cs:27`) is the only rule on characters, so Unicode is allowed. `ToLowerInvariant()` alone can therefore disagree with the collation (for example ß against SS).
+- Usernames are compared case-insensitively by the database's ICU collation `jnotes_case_insensitive`. `UserValidation.IsLowercase` (`UserValidation.cs:27`) is the only rule on characters, so Unicode is allowed. `ToLowerInvariant()` alone can therefore disagree with the collation (for example a soft hyphen or a zero-width space, which the collation ignores, or a fullwidth letter, which it treats as the ordinary one).
 - `UserManagementService.ResetPasswordAsync` (`src/JNotes.Core/Users/UserManagementService.cs:76-101`) is the admin reset.
 - DI: `ServiceCollectionExtensions.cs:154-158` registers `IUserRepository` scoped and `PasswordHasher<UserAccount>` as a singleton. `TimeProvider` is `TryAddSingleton` (line 104). `CoreServicesFixture` replaces it with `TestTimeProvider` (`tests/JNotes.Tests/TestDoubles/TestTimeProvider.cs`).
 
@@ -101,7 +101,7 @@ Close the four follow-ups left after `docs/plans/mcp-agent-access.md`:
 - **Count failed attempts only, and reserve before verifying.** Each attempt takes a slot *before* the hash check, so N concurrent requests can't all slip past. A success clears the account's counter and gives the client's slot back.
 - **Account limit, always on:** 10 failures in a 15-minute window, then refused until the window ends.
   - The key is the account's canonical name: the stored `Username` when the typed name resolves to an account (so case and collation variants share one counter), otherwise the trimmed, `ToLowerInvariant()` typed name.
-  - Unknown names are counted exactly like real ones, so the limit doesn't reveal which usernames exist.
+  - Unknown names are counted and refused exactly like real ones. (Alternative spellings the collation accepts share a real account's counter but not an unknown name's, so a determined caller can still tell them apart, as timing already allows. Accepted.)
   - One counter is shared by `/login`, the change-password check and token creation: an oracle is an oracle.
   - While an account is refused, the password is not checked at all, so even the correct one gets the refusal.
 - **Client-address limit, `/login` only:** 50 failures in 15 minutes per address. IPv4 addresses are used as-is (IPv4-mapped IPv6 is unmapped first); IPv6 addresses are cut to their /64.
@@ -110,10 +110,12 @@ Close the four follow-ups left after `docs/plans/mcp-agent-access.md`:
   - With `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`, the real (public) client address is what the limit sees.
   - The check is fail-safe for availability: the account limit always applies regardless.
   - It also skips the UI tests (127.0.0.1) and ApiTests (null address) for free.
-- **Bounded memory:**
-  - At most 50,000 tracked accounts and 50,000 tracked addresses. Expired entries are purged when the table reaches its cap, at most once every 10 s.
-  - Full account table: an attempt for an account that isn't tracked yet is refused (fail closed; otherwise a flood could open an unlimited-guess window). A Warning is logged at most once a minute.
-  - Full address table: the address check is skipped for untracked addresses (fail open; the account limit still holds).
+- **Bounded memory, and a flood of made-up usernames never blocks a real account:**
+  - Names that resolve to an account have their own table. It is never refused for capacity: it holds at most one entry per user.
+  - Names that don't resolve go in a second table of at most 50,000. When it is full, the oldest entry is evicted (nothing is refused). A Warning is logged at most once a minute.
+  - At most 50,000 tracked addresses. When that table is full, the address check is skipped for untracked addresses (fail open; the account limit still holds).
+  - Account keys longer than 256 characters are hashed, so each entry is small.
+  - Each table is a dictionary plus a list in window-start order, which is expiry order: expired entries are purged and the oldest evicted from the front, with no scan.
   - A single `lock` is enough at sign-in volumes.
 - **A hand-written fixed window with `TimeProvider`, not `System.Threading.RateLimiting`.** The limit needs "check without spending", "refund on success" and a movable clock in Core tests. A token-bucket `PartitionedRateLimiter` also creates a partition on every check.
 - **The logic lives in Core** (`JNotes.Core.Users`). Core's `AccountService` and `ApiTokenService` must enforce it whatever the caller does. Web passes only an `IPAddress?`.
@@ -132,12 +134,12 @@ Close the four follow-ups left after `docs/plans/mcp-agent-access.md`:
      - `TooManyAttemptsException(string message)`, for the client.
      - A `TimeSpan? RetryAfter` property.
    - In `ApiErrorCodes.cs` add `public const string TooManyAttempts = "too_many_attempts";`.
-2. **Core options.** Add `src/JNotes.Core/Users/PasswordAttemptLimitOptions.cs` with `AccountMaxFailures = 10`, `AccountWindow = 15 min`, `ClientMaxFailures = 50`, `ClientWindow = 15 min`, `MaxTrackedAccounts = 50_000`, `MaxTrackedClients = 50_000`.
+2. **Core options.** Add `src/JNotes.Core/Users/PasswordAttemptLimitOptions.cs` with `AccountMaxFailures = 10`, `AccountWindow = 15 min`, `ClientMaxFailures = 50`, `ClientWindow = 15 min`, `MaxTrackedUnknownNames = 50_000`, `MaxTrackedClients = 50_000`.
 3. **Core address helper.** Add `src/JNotes.Core/Users/ClientAddressKey.cs`: pure static `string? For(IPAddress? address)`. It returns null for null and non-public addresses, as listed in the decisions.
 4. **Core limiter.** Add `src/JNotes.Core/Users/PasswordAttemptLimiter.cs`, a singleton taking `IOptions<PasswordAttemptLimitOptions>`, `TimeProvider` and `ILogger<PasswordAttemptLimiter>`.
-   - API: `bool TryBegin(string accountKey, string? clientKey, out TimeSpan retryAfter)`, `void Succeeded(string accountKey, string? clientKey)`, `void Reset(string accountKey)`.
+   - API: `bool TryBegin(string accountKey, string? accountName, string? clientKey, out TimeSpan retryAfter, out ClientSlot? clientSlot)` (`accountName` is the stored username, null for an unknown name: it picks the table and what is logged), `void Succeeded(string accountKey, ClientSlot? clientSlot)` (a success refunds only the window the attempt was counted in), `void Reset(string accountKey)`.
    - The window starts at the first counted attempt. `TryBegin` refuses when either counter is at its maximum within its window; otherwise it increments both.
-   - Log one Warning when an account's counter first reaches the limit in a window: "Password attempts are being throttled for {Account} after {Failures} failures." `{Account}` is the stored username when the account exists, otherwise the literal "an unknown username", so text typed into the wrong field is never logged. Never log passwords.
+   - Log one Warning per account per window, at the first refusal (the last allowed attempt may still succeed): "Password attempts are being throttled for {Account} after {Failures} failures." `{Account}` is the stored username when the account exists, otherwise the literal "an unknown username", so text typed into the wrong field is never logged. Never log passwords.
 5. **Core verifier.**
    - Add `src/JNotes.Core/Users/IPasswordVerifier.cs` with `Task<UserAccount?> VerifyAsync(string username, string password, IPAddress? clientAddress, CancellationToken cancellationToken = default)`. It throws `TooManyAttemptsException` when refused and returns null for a wrong password, unknown user or passwordless account.
    - Add `PasswordVerifier.cs` (scoped). It does `GetUserByUsernameAsync(username)`, takes the canonical key, calls `limiter.TryBegin` (throws if refused), then `IUserRepository.VerifyPasswordAsync(canonicalOrTyped, password)` (kept as the single place that hashes), then `Succeeded` on success.
@@ -255,11 +257,11 @@ If (A) is chosen, start with a one-PR spike: OpenIddict on net11, code flow with
 - Two accounts are independent.
 - The client limit refuses across different accounts.
 - A null client key skips the client limit.
-- The account cap: when full, a new key is refused; purging expired entries frees space.
+- The unknown-name cap: a flood past it leaves an existing account able to sign in and still limited at 10, and a throttled one stays throttled; the table never exceeds its cap; the oldest entry is evicted; expired entries make room first.
 - The client cap: when full, a new client is skipped.
 - Concurrency: 50 parallel `TryBegin` calls on one key never grant more than the maximum.
 
-*`tests/JNotes.Tests/Users/ClientAddressKeyTests.cs`* (unit): loopback, RFC 1918, CGNAT, link-local, ULA, IPv4-mapped IPv6 → null; a public IPv4 is itself; two IPv6 addresses in one /64 give the same key.
+*`tests/JNotes.Tests/Users/ClientAddressKeyTests.cs`* (unit): loopback, RFC 1918, CGNAT, link-local, ULA (also when IPv4-mapped) → null; a public IPv4 is itself, mapped or not; two IPv6 addresses in one /64 give the same key.
 
 *Core integration* (`AccountServiceTests`, `ApiTokenServiceTests`):
 - After 10 wrong current passwords, `TooManyAttemptsException` is thrown even for the correct one.

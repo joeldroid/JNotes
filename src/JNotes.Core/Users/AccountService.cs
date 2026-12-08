@@ -8,6 +8,7 @@ public sealed class AccountService(
     IUserRepository userRepository,
     IUserManagementService userManagement,
     ISettingsService settings,
+    IPasswordVerifier passwordVerifier,
     TimeProvider timeProvider) : IAccountService
 {
     public async Task<MyAccount?> GetMyAccountAsync(CancellationToken cancellationToken = default)
@@ -64,7 +65,7 @@ public sealed class AccountService(
                 throw new ReauthenticationRequiredException();
             }
         }
-        else if (await userRepository.VerifyPasswordAsync(user.Username, currentPassword ?? "", cancellationToken) is null)
+        else if (await passwordVerifier.VerifyAsync(user.Username, currentPassword ?? "", null, cancellationToken) is null)
         {
             throw new IncorrectPasswordException();
         }
