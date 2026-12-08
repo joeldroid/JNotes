@@ -49,6 +49,13 @@ else
                         <span aria-live="polite"><span class="jn-copy-idle">Copy command</span><span class="jn-copy-done">Copied</span></span>
                     </button>
                 </div>
+                <p>To add it in claude.ai, create a custom connector with the MCP address below and an <code class="jn-code">authorization</code> request header with this value:</p>
+                <div class="jn-copy-row">
+                    <code id="new-token-header" class="jn-code jn-secret">Bearer @_created.Secret</code>
+                    <button type="button" class="jn-btn" data-copy-target="new-token-header">
+                        <span aria-live="polite"><span class="jn-copy-idle">Copy header value</span><span class="jn-copy-done">Copied</span></span>
+                    </button>
+                </div>
                 <p class="jn-alert-detail">MCP address: <code class="jn-code">@McpUrl</code></p>
             </Alert>
         </div>

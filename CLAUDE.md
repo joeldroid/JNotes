@@ -1044,7 +1044,9 @@ With it off: the token routes **and `/mcp`** are unmapped (nothing answers: the 
   `IAccountService`, `IAppTimeZoneProvider`, `ClientSession`, `NavigationManager`, `IJSRuntime`. The new secret lives only in component state (never storage, the
   URL or a log) and goes when dismissed, replaced or the page is left; it is shown in an alert with a Copy button (`data-copy-target` handled by a delegated
   listener in `ui.js`, "Copied" via a `data-copied` attribute CSS reads) and a `claude mcp add --transport http jnotes <BaseUri>mcp --header "Authorization: Bearer …"`
-  snippet. Styles are `wwwroot/css/agents.css`.
+  snippet, and a third row with `Bearer …` alone for a claude.ai custom connector's `authorization` request header. Styles are `wwwroot/css/agents.css`.
+- **claude.ai** connects with that same token as a static request header (`docs/mcp.md`; it needs public HTTPS, and on Team/Enterprise plans one header is shared by the whole organization, which the docs must keep saying).
+  **OAuth is deliberately absent** (it would make JNotes an authorization server; see Phase 5 of `docs/plans/mcp-follow-ups.md`) and is not to be started without the user deciding to.
 
 ## Tests
 

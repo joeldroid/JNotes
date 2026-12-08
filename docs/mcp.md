@@ -15,7 +15,7 @@ Agent access is **off** unless the server sets `MCP_ENABLED=true` (any casing; a
 3. Choose its **access**: **Read only** or **Read and write**. The scope is enforced by the server, not just hidden.
 4. Choose when it **expires**: 30 days, **90 days** (the default), 1 year or never.
 5. Prove it is you: enter your **current password**. An account without a password (OIDC only) has no password to check, so it needs a sign-in from the last 10 minutes instead; the page offers **Sign in again** when it doesn't have one. A stolen browser session therefore can't mint a long-lived credential. Wrong passwords here count toward the same [password-attempt limit](authentication.md#password-attempt-limits) as signing in: after 10 in 15 minutes, creating a token and signing in with your password are both refused for the rest of that time.
-6. Click **Create token**. The secret is shown **once**, with a copy button and a ready-to-paste command. It can't be shown again: JNotes keeps only a hash. If you lose it, revoke the token and create another.
+6. Click **Create token**. The secret is shown **once**, with a copy button, a ready-to-paste command for Claude Code and the header value for claude.ai. It can't be shown again: JNotes keeps only a hash. If you lose it, revoke the token and create another.
 
 A token looks like `jnt_` followed by 43 characters. The fixed prefix lets secret scanners recognise a leaked one. You can hold at most **10** tokens at a time.
 
@@ -33,7 +33,7 @@ You only ever see and revoke your own tokens.
 
 ## Connecting an agent
 
-The endpoint is `<your JNotes address>/mcp`, for example `https://notes.example.com/mcp`. The page that shows a new token's secret also shows this address and a ready-to-paste command.
+The endpoint is `<your JNotes address>/mcp`, for example `https://notes.example.com/mcp`. The page that shows a new token's secret also shows this address, a ready-to-paste command and the header value.
 
 **Claude Code:**
 
@@ -44,13 +44,30 @@ claude mcp add --transport http jnotes https://notes.example.com/mcp \
 
 Check the exact flags against Claude Code's current documentation (`claude mcp add --help`); they have changed between releases. Then ask it something like "search my notes for the garden plan" or "list my notes that have no tag".
 
+**claude.ai** (custom connector):
+
+Claude connects from Anthropic's servers, not from your computer, so JNotes must be reachable from the **public internet over HTTPS on port 443**. A firewall that limits who can reach it has to allow Anthropic's outbound range (`160.79.104.0/21` at the time of writing). An address that only works on your home network or VPN won't do.
+
+1. [Create a token](#creating-a-token) just for this connector. **Read only** is the safer choice, because a chat that can also browse the web or use other connectors has ways to send what it reads elsewhere (see [Prompt injection](#prompt-injection)).
+2. In claude.ai, open **Customize → Connectors** and choose **Add**, then **Add custom connector**.
+3. Enter `https://notes.example.com/mcp` as the server URL (your own address), and a name if asked.
+4. Give it the token. What the dialog offers varies:
+   - **API key**: choose it, set **Send as** to **Authorization: Bearer**, and enter the token alone (`jnt_…`).
+   - **Request headers** (you may have to open **Advanced**): choose the `authorization` header and enter `Bearer jnt_…`. Claude sends the value exactly as typed, so include the word `Bearer` and the space.
+5. Add the connector, then ask it something like "list my JNotes tags".
+
+- **On Team and Enterprise plans, don't use your own token.** An Owner adds the connector and enters the token once for the whole organization, so every member reads (and, with a read and write token, changes) the notes of that one JNotes account. Use this on a personal plan, or with an account you mean to share.
+- **A replaced token means a new connector.** Claude doesn't let you change a connector's header after adding it, so when the token expires (90 days by default) or you revoke it, remove the connector and add it again.
+
+These steps follow Claude's documentation and haven't yet been tried against a JNotes server. Claude's dialog also changes from time to time; [Claude's own instructions](https://claude.com/docs/connectors/custom/add-unlisted) are the reference for it.
+
 **Any other MCP client** (Cursor, a script, the MCP SDKs):
 
 - Transport: **streamable HTTP**, in its **stateless** form: every request is a single `POST` that stands alone, there is no session to keep, and `GET /mcp` is not available (no server-initiated messages).
 - URL: `<your JNotes address>/mcp`.
 - Header: `Authorization: Bearer jnt_…` on **every** request.
 - Header: `Accept: application/json, text/event-stream`. The server refuses a request without it (HTTP 406). Replies are Server-Sent Events frames (`event: message` then `data: {json-rpc}`).
-- Not supported: OAuth sign-in and dynamic client registration. Clients that only offer "connect with OAuth" (such as claude.ai's remote connectors) can't use this endpoint; a token works for clients that let you send a header, or through a local bridge.
+- Not supported: OAuth sign-in and dynamic client registration. A client that only offers "connect with OAuth" can't use this endpoint; a token works for clients that let you send a header, or through a local bridge.
 
 **Version.** The server identifies itself as `jnotes`, and the version it reports (`serverInfo.version`) is the JNotes release, or `0.0.0-dev` for a build you made yourself.
 
