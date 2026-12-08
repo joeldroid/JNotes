@@ -1,4 +1,5 @@
 using JNotes.Client.Routing;
+using JNotes.Contracts;
 using JNotes.Contracts.Api;
 using JNotes.Core;
 using JNotes.Core.Agents;

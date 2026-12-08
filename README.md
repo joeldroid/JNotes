@@ -139,5 +139,6 @@ Full documentation lives in [`docs/`](docs/README.md):
 | [Authentication](docs/authentication.md) | First-run setup, users, OIDC |
 | [Sharing notes](docs/sharing.md) | Read/Edit sharing and what each permission allows |
 | [PDF export](docs/pdf-export.md) | Optional Gotenberg setup |
+| [Agent access (MCP)](docs/mcp.md) | Optional: access tokens and connecting your own AI agent |
 | [Note file format](docs/file-format.md) | The on-disk markdown and front matter |
 | [Development](docs/development.md) | Project layout, styling, tests, CI |

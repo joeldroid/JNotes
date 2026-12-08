@@ -19,7 +19,7 @@ RUN dotnet restore src/JNotes.Web/JNotes.Web.csproj
 # _framework/blazor.web.js and other static assets at runtime. The NuGet packages restored above
 # are still cache-warm, so this re-restore is cheap — no packages are re-downloaded.
 COPY src/ src/
-# The app version (what /mcp reports). The release workflow passes the release tag. Declared after the restore so that a
+# The app version (shown at the bottom of the sidebar and reported by /mcp). The release workflow passes the release tag. Declared after the restore so that a
 # new version keeps that layer cached.
 ARG JNOTES_VERSION=0.0.0-dev
 RUN dotnet publish src/JNotes.Web/JNotes.Web.csproj -c Release -o /app/publish -p:Version=${JNOTES_VERSION}

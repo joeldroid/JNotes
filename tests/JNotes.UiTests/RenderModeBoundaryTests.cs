@@ -71,6 +71,26 @@ public sealed class RenderModeBoundaryTests(UiAppFixture app, ITestOutputHelper 
     }
 
     [UiFact]
+    public async Task The_sidebar_shows_the_version_and_links_to_all_tags_in_both_render_modes()
+    {
+        await using var s = await UiSession.StartAsync(app, app.Admin, output, viewport: new() { Width = 1280, Height = 800 });
+        await UiSession.RunAsync(async () =>
+        {
+            // A test build is the unreleased version; a released image shows its tag.
+            var version = Ui.Sidebar(s.Page).Locator(".jn-version");
+            await s.GotoInteractiveAsync("/");
+            await Expect(version).ToHaveTextAsync("version: 0.0.0-dev");
+
+            await s.GotoInteractiveAsync("/settings");
+            await Expect(version).ToHaveTextAsync("version: 0.0.0-dev");
+
+            await Ui.Sidebar(s.Page).GetByRole(AriaRole.Link, new() { Name = "All tags", Exact = true }).ClickAsync();
+            await s.Page.WaitForURLAsync(new Regex("/tags$"));
+            await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "Tags", Level = 1 })).ToBeVisibleAsync();
+        }, s);
+    }
+
+    [UiFact]
     public async Task A_member_never_sees_Administration()
     {
         await using var s = await UiSession.StartAsync(app, app.Bob, output);

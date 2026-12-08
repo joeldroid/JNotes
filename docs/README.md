@@ -15,7 +15,7 @@ A few things that aren't obvious from the screen:
 - **Folders are tags.** The sidebar shows a folder for every tag, and a `/` nests them: a note tagged `home/renovation` is
   under `home`, then `renovation`. A note with two tags is in both folders; notes without a tag are under **Untagged**.
   Folders merge regardless of upper and lower case. Click a tag on a note, or a folder in its breadcrumb, to see every
-  note under it, sub-folders included (**Tags** lists them all).
+  note under it, sub-folders included (**All tags** in the sidebar lists them all).
 - **Reading and source.** A note opens for reading. **Ctrl/Cmd+E**, or the button above the note, switches to the markdown
   source and back.
 - **Tabs.** A click opens a note in the current tab; **Ctrl/Cmd+click** or a middle-click opens it in a new one, in the

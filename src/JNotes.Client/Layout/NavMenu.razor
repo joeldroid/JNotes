@@ -1,3 +1,4 @@
+@using JNotes.Contracts
 @inject NavigationManager NavigationManager
 
 <div class="jn-nav">
@@ -27,6 +28,11 @@
     <nav class="jn-tree" aria-label="Main navigation">
         <TagTreeView Tree="Tree" Recent="RecentNotes" Expanded="Expanded" OnToggle="OnToggle" />
     </nav>
+
+    @* Signed-in only, so an anonymous NotFound/Error page doesn't say which release is running. *@
+    <AuthorizeView Context="auth">
+        <div class="jn-version">version: @AppVersion.Current</div>
+    </AuthorizeView>
 
     @* Must stay the last child of div.jn-nav (shown below 900px only - above that the same widget lives in the ribbon). *@
     <AccountMenu InRibbon="false" DisplayName="@DisplayName" Initials="@Initials"

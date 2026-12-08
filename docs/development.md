@@ -119,7 +119,7 @@ repeats the build and tests and, only if they pass, publishes
 `joeldroid/jnotes` to Docker Hub and `ghcr.io/joeldroid/jnotes` to the GitHub Container Registry
 (`linux/amd64` only, the same tags on both) with the Docker tags `X.Y.Z`, `X` and `latest`: a `1.0.1` or `v1.0.1` tag becomes
 `1.0.1`, `1` and `latest` (a `0.x.y` tag gets no bare `0` tag). Pre-releases publish nothing. A tag with no `<n>.<n>.<n>` version
-fails the run before anything is pushed. The image's app version is that same `X.Y.Z` (the workflow passes it as the
+fails the run before anything is pushed. The image's app version (shown at the bottom of the sidebar) is that same `X.Y.Z` (the workflow passes it as the
 Docker build argument `JNOTES_VERSION`); any other build, including a plain `docker build`, reports `0.0.0-dev`.
 Pushes to `main` and bare tag pushes publish nothing. Publishing needs the repository variable
 `DOCKERHUB_USERNAME` and the secret `DOCKERHUB_TOKEN` (a Docker Hub access token with Read & Write).

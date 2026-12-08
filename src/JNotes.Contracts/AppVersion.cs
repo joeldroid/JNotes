@@ -1,12 +1,13 @@
 using System.Reflection;
 
-namespace JNotes.Web.Hosting;
+namespace JNotes.Contracts;
 
 /// <summary>
 /// The product version: the GitHub Release tag in a released image (the Dockerfile's <c>JNOTES_VERSION</c>), otherwise
 /// <c>Directory.Build.props</c>' <c>0.0.0-dev</c>.
+/// A publish passes the version to every project, so this assembly carries it in the browser as well as on the server.
 /// </summary>
-internal static class AppVersion
+public static class AppVersion
 {
     private const string Development = "0.0.0-dev";
 
