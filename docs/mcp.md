@@ -59,7 +59,7 @@ Claude connects from Anthropic's servers, not from your computer, so JNotes must
 - **On Team and Enterprise plans, don't use your own token.** An Owner adds the connector and enters the token once for the whole organization, so every member reads (and, with a read and write token, changes) the notes of that one JNotes account. Use this on a personal plan, or with an account you mean to share.
 - **A replaced token means a new connector.** Claude doesn't let you change a connector's header after adding it, so when the token expires (90 days by default) or you revoke it, remove the connector and add it again.
 
-These steps follow Claude's documentation and haven't yet been tried against a JNotes server. Claude's dialog also changes from time to time; [Claude's own instructions](https://claude.com/docs/connectors/custom/add-unlisted) are the reference for it.
+Claude's dialog changes from time to time; [Claude's own instructions](https://claude.com/docs/connectors/custom/add-unlisted) are the reference for it.
 
 **Any other MCP client** (Cursor, a script, the MCP SDKs):
 
@@ -90,6 +90,62 @@ location /mcp {                                                      # in the se
     proxy_pass http://127.0.0.1:8080;
 }
 ```
+
+**Only `/mcp` open to claude.ai.** claude.ai connects from Anthropic's servers, so your server has to be reachable from the internet. The rest of JNotes doesn't have to be. This nginx example lets your own network use everything and lets Anthropic reach `/mcp` only. Replace the name, certificate paths, network range and JNotes address with yours:
+
+```nginx
+# These two go in the http block
+limit_req_zone $binary_remote_addr zone=jnotes_mcp:10m rate=5r/s;
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+server {
+    listen 443 ssl;
+    server_name notes.example.com;
+    ssl_certificate     /etc/nginx/certs/notes.example.com.crt;
+    ssl_certificate_key /etc/nginx/certs/notes.example.com.key;
+
+    client_max_body_size 12m;           # images can be up to 10 MB
+
+    # Set here so that every location inherits them. A location with its own
+    # proxy_set_header line inherits none of these.
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header Upgrade $http_upgrade;              # Administration uses a WebSocket
+    proxy_set_header Connection $connection_upgrade;
+
+    # Everything is for your own network only...
+    allow 192.168.1.0/24;
+    deny  all;
+
+    # ...except /mcp, which Anthropic may reach too
+    location = /mcp {
+        allow 192.168.1.0/24;
+        allow 160.79.104.0/21;          # Anthropic
+        allow 153.61.208.0/20;          # Anthropic
+        deny  all;
+
+        limit_req zone=jnotes_mcp burst=60 nodelay;
+        limit_req_status 429;
+        proxy_buffering off;
+        proxy_pass http://127.0.0.1:8080;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+    }
+}
+```
+
+- **Check the Anthropic ranges** against [Anthropic's list of outbound addresses](https://platform.claude.com/docs/en/api/ip-addresses). These were current in December 2026.
+- **The ranges don't identify you.** Other people's Claude requests come from the same addresses, so your access token is still what protects your notes.
+- **Test from outside your network** (a phone on mobile data): `https://notes.example.com/login` should answer **403**. If it shows the sign-in page, nginx isn't seeing the real client address, or the rules aren't applied.
+- **Your own network** may need more than one `allow` line (a VPN range, or IPv6). Add each one in both places.
+- **Agents on your own computer** (Claude Code, for example) connect from your network and need no extra line.
 
 ## The tools
 
