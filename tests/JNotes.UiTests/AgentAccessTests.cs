@@ -57,6 +57,7 @@ public sealed class AgentAccessTests(UiAppFixture app, ITestOutputHelper output)
             await Expect(snippet).ToContainTextAsync("claude mcp add --transport http jnotes " + app.BaseUrl.TrimEnd('/') + "/mcp --header \"Authorization: Bearer " + secret + "\"");
             await Expect(s.Page.GetByRole(AriaRole.Button, new() { Name = "Copy token" })).ToBeVisibleAsync();
             await s.Page.GetByRole(AriaRole.Button, new() { Name = "Copy command" }).ClickAsync(); // a failing clipboard is caught, not an error
+            await Expect(s.Page.GetByText("In claude.ai, add a custom connector")).ToBeVisibleAsync();
 
             // --- It is in the list (without the secret), and the form is ready for the next one.
             var row = s.Page.Locator("tbody tr", new() { HasText = name });
