@@ -1,10 +1,10 @@
 # Running with Docker
 
 The quickest way to run JNotes is the prebuilt image (`joeldroid/jnotes` on Docker Hub, `ghcr.io/joeldroid/jnotes` on the
-GitHub Container Registry) with the minimal [`docker-compose.example.yml`](../docker-compose.example.yml), which starts JNotes
+GitHub Container Registry) with the minimal [`setup/docker-compose.example.yml`](../setup/docker-compose.example.yml), which starts JNotes
 and PostgreSQL. It needs two files side by side, the compose file and a `.env`:
 
-1. Save `docker-compose.example.yml` as `docker-compose.yml` and [`.env.example`](../.env.example) as `.env`.
+1. Save `setup/docker-compose.example.yml` as `docker-compose.yml` and [`setup/.env.example`](../setup/.env.example) as `.env`.
 2. Edit `.env` and set `POSTGRES_PASSWORD`. Compose refuses to start while it is empty; `openssl rand -hex 16` makes a good
    one. Set `TZ` too if you don't want UTC.
 3. Optionally enable PDF export by uncommenting its lines in `.env` (see
@@ -77,6 +77,6 @@ Each should answer `200` with `content-encoding: br` (gzip if the client doesn't
 
 ## Optional services
 
-The Gotenberg service for PDF export is in `docker-compose.example.yml` (and the project's `docker-compose.yml`) behind a compose profile, so it only starts if you enable it in `.env`: uncomment the matching lines in your `.env` (`COMPOSE_PROFILES=pdf` plus `GOTENBERG_URL`) and run `docker compose up -d` again.
+The Gotenberg service for PDF export is in `setup/docker-compose.example.yml` (and the project's `docker-compose.yml`) behind a compose profile, so it only starts if you enable it in `.env`: uncomment the matching lines in your `.env` (`COMPOSE_PROFILES=pdf` plus `GOTENBERG_URL`) and run `docker compose up -d` again.
 
 - [PDF export](pdf-export.md) — adds a Gotenberg container.

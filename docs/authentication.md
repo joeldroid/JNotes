@@ -132,8 +132,10 @@ OIDC_DISPLAY_NAME=Authentik
   trailing slash: `https://<authentik-host>/application/o/<application-slug>/`. Authentik validates the issuer
   strictly, so a missing slash or the wrong slug fails with a discovery or issuer-mismatch error.
 - `OIDC_DISPLAY_NAME` is the label on the "Sign in with …" button.
-- With Docker Compose, uncomment the `OIDC_*` lines in `docker-compose.yml` and put the values in your `.env`
-  file, then recreate the container (`docker compose up -d`). See [Running with Docker](docker.md).
+- With Docker Compose, put the values in your `.env` file and pass them to the `jnotes` service. The
+  project's [`docker-compose.yml`](../docker-compose.yml) has the `OIDC_*` lines ready to uncomment;
+  [`setup/docker-compose.example.yml`](../setup/docker-compose.example.yml) doesn't, so copy them into its `environment:` list.
+  Then recreate the container (`docker compose up -d`). See [Running with Docker](docker.md).
 - **Behind a reverse proxy that terminates TLS** (the usual setup), also set
   `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` (in `.env` with Docker Compose; see
   [Behind a reverse proxy](docker.md#behind-a-reverse-proxy-https), which applies without OIDC too). Without it JNotes only sees plain HTTP from the proxy, sends
