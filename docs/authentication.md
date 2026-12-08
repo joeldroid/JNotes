@@ -135,8 +135,8 @@ OIDC_DISPLAY_NAME=Authentik
 - With Docker Compose, uncomment the `OIDC_*` lines in `docker-compose.yml` and put the values in your `.env`
   file, then recreate the container (`docker compose up -d`). See [Running with Docker](docker.md).
 - **Behind a reverse proxy that terminates TLS** (the usual setup), also set
-  `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` (there's a commented line for it next to the `OIDC_*` ones in
-  `docker-compose.yml`). Without it JNotes only sees plain HTTP from the proxy, sends
+  `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` (in `.env` with Docker Compose; see
+  [Behind a reverse proxy](docker.md#behind-a-reverse-proxy-https), which applies without OIDC too). Without it JNotes only sees plain HTTP from the proxy, sends
   `redirect_uri=http://…/signin-oidc`, and Authentik rejects the login with a redirect URI error. The proxy must
   forward `X-Forwarded-Proto` and the original `Host` header (most do by default; a hand-written nginx config needs
   `proxy_set_header X-Forwarded-Proto $scheme;` and `proxy_set_header Host $host;`).

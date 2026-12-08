@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using JNotes.Contracts.Sharing;
+using JNotes.Core.Notes;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -20,7 +21,7 @@ internal sealed class NoteTools(INoteService notes, McpCaller caller, ILogger<No
     public const int DefaultPageSize = 20;
 
     /// <summary>The longest body <c>get_note</c> returns, in characters. A larger body is cut and flagged.</summary>
-    public const int MaxBodyCharacters = 100_000;
+    public const int MaxBodyCharacters = AgentNoteLimits.MaxBodyLength;
 
     [McpServerTool(Name = "search_notes", Title = "Search notes", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
     [Description(

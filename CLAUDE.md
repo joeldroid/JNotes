@@ -32,8 +32,9 @@ dotnet watch --project src/JNotes.Web run       # live-reloads C#, Razor, and ww
 # `jnotes` database and App_Data/notes — see "Tests" for throwaway-database rules.
 
 # EF Core migrations — startup project is Core, NOT Web: Web deliberately has no EF Core Design reference.
-# The schema is a single `InitialCreate` baseline (nothing has shipped yet); a model change made after it
-# gets a new migration like normal, and the baseline is regenerated only by deliberately resetting them.
+# Migrations are append-only: releases have shipped them (1.1.0 has `InitialCreate` and `AddUserSecurityStamp`),
+# so never edit, squash or regenerate one that is in a release tag — an existing install would fail at startup.
+# Every model change gets a new migration.
 dotnet ef migrations add <Name> --project src/JNotes.Core --startup-project src/JNotes.Core -o Data/Migrations
 dotnet ef database update --project src/JNotes.Core --startup-project src/JNotes.Core
 # `dotnet ef` is a local tool (.config/dotnet-tools.json) — run `dotnet tool restore` once after cloning.
@@ -261,7 +262,7 @@ would, so every access check is unchanged and **the client is untrusted**.
   never the HTML `/not-found` page. Every `/api` response gets `Cache-Control: no-store` (set in `OnStarting` in
   `Program.cs`, not in a filter: a header set up front makes antiforgery's own no-cache headers on `/api/session` log a warning).
   The setup-redirect middleware lets `/api` through like an asset.
-- **CSRF:** `AddAntiforgery(HeaderName = "X-CSRF-TOKEN")`; `/api/session` returns `IAntiforgery.GetAndStoreTokens(ctx).RequestToken`;
+- **CSRF:** `AddAntiforgery(HeaderName = "X-CSRF-TOKEN")` (its cookie, like the sign-in cookie, is `Secure` exactly when the request is HTTPS, so behind a TLS proxy both need forwarded headers); `/api/session` returns `IAntiforgery.GetAndStoreTokens(ctx).RequestToken`;
   `ApiAntiforgeryFilter` validates it on every non-GET/HEAD/OPTIONS (400 `antiforgery`). `JNotesApiClient` adds the header
   to non-GETs and, on `antiforgery`, refreshes `ClientSession` and retries once **only if `/api/session` still reports the same
   signed-in user** (`ClientSession.RefreshIfSameUserAsync`, which otherwise leaves the old session in place); a different or
@@ -562,6 +563,8 @@ would, so every access check is unchanged and **the client is untrusted**.
   with a `---` block, then YamlDotNet). `NoteMarkdownSerializer` maps it to the `Note` model.
   Timestamps are UTC in storage; `JNotesOptions.TimeZoneId`/`AppTimeZoneProvider` (`TZ` env var)
   affect only *display*.
+  A title or tag spelled `null`/`Null`/`NULL`/`~` is written quoted (YAML would read it back as no value), and a hand-written empty
+  one reads as an empty title or no tag.
   The front matter `type` key is a fixed `text` marker, written in its original position (so existing files stay
   byte-identical) and ignored on read; legacy `type: checklist` files
   are read as text notes, and the index has no type column.
@@ -1018,7 +1021,8 @@ With it off: the token routes **and `/mcp`** are unmapped (nothing answers: the 
   ("The note changed since you read it; read it again."), nothing written. **Precision matters:** Linux's clock ticks in 100 ns, PostgreSQL's `timestamptz` keeps microseconds (this bit CI before). So a modification stamps
   `UpdatedAt` = `IndexTimestamp.ToIndexResolution(now)` (file, index and the value the agent reads back are the same number) and **strictly later than the previous one** (`max(now, previous + 1 µs)`, so a frozen clock or two writes in
   one microsecond still invalidate a stale `expectedUpdatedAt`), and the comparison rounds **both** sides to the index resolution (a value read from `search_notes`, i.e. the index, matches a file written by the editor with 100 ns ticks).
-  `TimeProvider` is injected for that, so tests freeze it.
+  `TimeProvider` is injected for that, so tests freeze it. **A note whose body is already over `AgentNoteLimits.MaxBodyLength` can't be replaced**
+  (`get_note` only returns that many characters, so the rest would be lost unread); append still works.
 - **Input caps** (`AgentNoteLimits`, enforced in Core for every caller, so the tool only maps `AgentNoteValidationException` to an isError with its fixed message that never echoes the input): title 300 chars (one line, not blank), 50 tags per call,
   100 per note, 100 chars per tag (one line, at least one non-`/` segment), 100 000 chars per create/append/replace text (the same as what `get_note` returns whole), 1 000 000 for a body grown by appends; `replace_note_body` refuses an empty body.
   The JNotes-owned exceptions (`AgentNoteConflictException`, `NonCanonicalNoteException`, `AgentNoteValidationException`) are in `Core/Notes/AgentNoteExceptions.cs`, are **not** mapped by `/api`, and their fixed messages are what the tool forwards.

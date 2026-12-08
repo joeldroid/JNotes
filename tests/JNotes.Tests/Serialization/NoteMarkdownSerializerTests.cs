@@ -30,6 +30,55 @@ public class NoteMarkdownSerializerTests
         Assert.Equal(note.Body, result.Body);
     }
 
+    [Theory]
+    [InlineData("null")]
+    [InlineData("Null")]
+    [InlineData("NULL")]
+    [InlineData("~")]
+    [InlineData("")]
+    [InlineData("true")]
+    [InlineData("123")]
+    [InlineData("2026-12-08")]
+    [InlineData(".nan")]
+    [InlineData("- item")]
+    [InlineData("# not a comment")]
+    [InlineData("key: value")]
+    [InlineData("[a, b]")]
+    [InlineData("{a: b}")]
+    [InlineData("*alias")]
+    [InlineData("&anchor")]
+    [InlineData("!tag")]
+    [InlineData("| block")]
+    [InlineData("> folded")]
+    [InlineData("'quoted'")]
+    [InlineData("\"double\"")]
+    [InlineData("  padded  ")]
+    [InlineData("---")]
+    [InlineData("<<")]
+    public void A_title_or_tag_that_YAML_could_misread_round_trips(string value)
+    {
+        var note = new Note { Id = Guid.NewGuid(), Title = value, Tags = [value], CreatedAt = DateTimeOffset.UnixEpoch, UpdatedAt = DateTimeOffset.UnixEpoch, Body = "body" };
+
+        var result = _serializer.Deserialize(_serializer.Serialize(note));
+
+        Assert.Equal(value, result.Title);
+        Assert.Equal([value], result.Tags);
+    }
+
+    [Fact]
+    public void A_hand_written_empty_title_or_tag_reads_as_empty_text_and_no_tag()
+    {
+        var id = Guid.NewGuid();
+
+        var noValues = _serializer.Deserialize($"---\nid: {id}\ntitle:\ntags:\n---\nbody");
+        var nullTag = _serializer.Deserialize($"---\nid: {id}\ntitle: ~\ntags:\n- ~\n- kept\n---\nbody");
+
+        Assert.Equal("", noValues.Title);
+        Assert.Empty(noValues.Tags);
+        Assert.Equal("", nullTag.Title);
+        Assert.Equal(["kept"], nullTag.Tags);
+    }
+
     [Fact]
     public void Serialize_then_Deserialize_round_trips_empty_tags_and_multiline_body()
     {

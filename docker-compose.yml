@@ -2,6 +2,8 @@ services:
   jnotes:
     build: .
     ports:
+      # Plain HTTP, open to your whole network. Behind a reverse proxy on this machine, use "127.0.0.1:8080:8080" so that
+      # only the proxy can reach it (a published Docker port gets past host firewalls such as ufw). See docs/docker.md.
       - "8080:8080"
     volumes:
       # Bind mount (not a named volume): the whole point of markdown-file storage is
@@ -33,10 +35,9 @@ services:
       # - OIDC_CLIENT_ID=${OIDC_CLIENT_ID}
       # - OIDC_CLIENT_SECRET=${OIDC_CLIENT_SECRET}
       # - OIDC_DISPLAY_NAME=${OIDC_DISPLAY_NAME:-OIDC}
-      # Behind a TLS-terminating reverse proxy, also uncomment this so the app builds https:// redirect URIs
-      # (without it the IdP rejects the login with a redirect_uri mismatch). The proxy must send
-      # X-Forwarded-Proto and the original Host.
-      # - ASPNETCORE_FORWARDEDHEADERS_ENABLED=true
+      # Set ASPNETCORE_FORWARDEDHEADERS_ENABLED=true in .env behind a TLS-terminating reverse proxy: without it the
+      # sign-in cookie isn't marked Secure, and OIDC sign-in fails with a redirect_uri mismatch. See docs/docker.md.
+      - ASPNETCORE_FORWARDEDHEADERS_ENABLED=${ASPNETCORE_FORWARDEDHEADERS_ENABLED:-}
       # Optional PDF export (an "Export PDF" button on each note). Off unless GOTENBERG_URL is set. To turn
       # it on, add BOTH lines to a .env file:  COMPOSE_PROFILES=pdf  (starts the gotenberg service below)
       # and  GOTENBERG_URL=http://gotenberg:3000  (tells the app where it is). See README.md's "PDF export".

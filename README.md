@@ -111,7 +111,7 @@ The image is published to both registries (`linux/amd64`, tagged `latest`, a bui
 | [Docker Hub](https://hub.docker.com/r/joeldroid/jnotes) | `joeldroid/jnotes` |
 | [GitHub Container Registry](https://github.com/joeldroid/JNotes/pkgs/container/jnotes) | `ghcr.io/joeldroid/jnotes` |
 
-The example file uses Docker Hub; to use the GitHub Container Registry instead, change `image:` to `ghcr.io/joeldroid/jnotes:latest`.
+The example file uses Docker Hub; to use the GitHub Container Registry instead, change `image:` to `ghcr.io/joeldroid/jnotes:1`. Before putting JNotes on the internet, read [Behind a reverse proxy](docs/docker.md#behind-a-reverse-proxy-https).
 
 To build the image from source instead, use the project's own [`docker-compose.yml`](docker-compose.yml), which also has the optional OIDC settings:
 

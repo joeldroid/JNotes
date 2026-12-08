@@ -31,15 +31,6 @@ Other things that end tokens:
 
 You only ever see and revoke your own tokens.
 
-## Security model
-
-- The secret is 256 bits from a cryptographic random generator. Only its SHA-256 is stored, and a fast hash is right for a secret that long and random (unlike a password). The secret is never logged.
-- Every use re-reads the token and its account, so a revoked or expired token, a deleted user or a changed role takes effect on the next request. The role comes from the live account, not from the token.
-- A token is a bearer credential on its own scheme (`Authorization: Bearer jnt_…`) used only by the MCP endpoint. It does **not** authenticate the web app's `/api` or any page, and the browser session cookie does not authenticate the MCP endpoint.
-- A token is not a sign-in: it never counts as a recent sign-in, so it cannot be used to create more tokens.
-- Treat a token like a password. Anyone holding a token can do what it allows as you, until it expires or is revoked. JNotes doesn't terminate TLS, so put it behind HTTPS before using tokens over a network, and keep tokens out of shell history and shared configuration where you can.
-- There is no per-IP restriction and no audit log screen yet.
-
 ## Connecting an agent
 
 The endpoint is `<your JNotes address>/mcp`, for example `https://notes.example.com/mcp`. The page that shows a new token's secret also shows this address and a ready-to-paste command.
@@ -66,6 +57,22 @@ Check the exact flags against Claude Code's current documentation (`claude mcp a
 **HTTPS.** Always connect over HTTPS when the address isn't on your own machine. The token travels in a header on every request, and JNotes doesn't terminate TLS itself: put it behind a reverse proxy that does.
 
 **Reverse proxies.** Replies are streamed as Server-Sent Events. A proxy that buffers responses can make some clients hang or time out. For nginx set `proxy_buffering off;` (or send `X-Accel-Buffering: no`) for `/mcp`, and keep the read timeout well above a few seconds; for other proxies look for "response buffering" or "streaming" settings.
+
+On a public address, also limit how fast one client address can call `/mcp`. For nginx, with room to spare over JNotes's own per-token limit:
+
+```nginx
+limit_req_zone $binary_remote_addr zone=jnotes_mcp:10m rate=5r/s;   # in the http block
+
+location /mcp {                                                      # in the server block
+    limit_req zone=jnotes_mcp burst=60 nodelay;
+    limit_req_status 429;
+    proxy_buffering off;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_pass http://127.0.0.1:8080;
+}
+```
 
 ## The tools
 
@@ -104,7 +111,7 @@ These need a token with **Read and write** access. A **read-only** token that ca
 Every write returns `id`, `title`, `tags`, `updatedAt` and `changed` (`false` when nothing needed changing, for example a tag that was already there; the file isn't rewritten then). The returned `updatedAt` is the note's new one: pass it as `expectedUpdatedAt` if the agent wants to replace the body next.
 
 - **Tags** are split on commas, trimmed and de-duplicated the way the editor does it (`"work, home"` is two tags; `projects/home` nests). Reuse existing spellings: call `list_tags` first.
-- **`replace_note_body` needs `expectedUpdatedAt`**: the `updatedAt` exactly as `get_note` (or `search_notes`) returned it. If the note changed since (you edited it in the app, another call changed it), JNotes answers "The note changed since you read it; read it again." and writes nothing. Prefer `append_to_note` and `add_tags`, which don't need it. An empty body is refused, and a body that `get_note` returned truncated (over 100,000 characters) must not be replaced.
+- **`replace_note_body` needs `expectedUpdatedAt`**: the `updatedAt` exactly as `get_note` (or `search_notes`) returned it. If the note changed since (you edited it in the app, another call changed it), JNotes answers "The note changed since you read it; read it again." and writes nothing. Prefer `append_to_note` and `add_tags`, which don't need it. An empty body is refused, and so is replacing a note that is longer than 100,000 characters: `get_note` only returns that much of it, so the rest would be lost. `append_to_note` still works on it.
 - **Notes with non-standard formatting are refused**: "This note has non-standard formatting; edit it in the app." A note file you edited by hand (extra front matter keys, Windows `CRLF` line endings, blank lines before the body) would lose those details when JNotes rewrites it, and an agent can touch hundreds of notes in minutes, so JNotes leaves such a note alone. Notes written by the app are never affected; saving the note in the app normalises it.
 - **Limits** (a refused call is a tool error, nothing is written): a title is one line of up to 300 characters; up to 50 tags per call, 100 per note, each one line of up to 100 characters; up to 100,000 characters of text per call; a note's body can grow to 1,000,000 characters through appends.
 - **A busy note** ("The note is busy or changed while saving; nothing was written. Try again.") means the file kept changing or was locked while JNotes tried to save it (an open editor saving at the same moment). Nothing was written; retry.
@@ -127,7 +134,7 @@ Ask it to prefer your existing tags over inventing new ones, and to work in smal
 - **Rate limit:** each token may make **60 requests a minute** (a burst of 60, then one more every second). Beyond that JNotes answers **429 Too Many Requests** with a `Retry-After` header (seconds). One token being limited doesn't affect another. A tool call takes one request, and a client's start-up (`initialize`, `tools/list`) takes a few more.
 - **Write limit:** write tool calls have a second, tighter budget per token: a burst of **10**, then one more every **6 seconds** (10 a minute). Beyond that the write tool answers with a tool error ("Too many write requests for this token. Nothing was written; retry after N seconds.") and writes nothing. Every request, writes included, also counts against the 60-a-minute limit above; reads and calls refused for a read-only token don't spend the write budget.
 - **Body size:** 100,000 characters per `get_note` and per write call; pages are at most 50 notes. This keeps one call from flooding an agent's context.
-- Requests without a valid token are answered 401 (with `WWW-Authenticate: Bearer`) before any limit applies.
+- Requests without a valid token are answered 401 (with `WWW-Authenticate: Bearer`) before any limit applies. JNotes doesn't limit how often these can be tried (a token is far too long to guess, but each try costs a database lookup), so on a public address [limit `/mcp` at your proxy](#connecting-an-agent).
 
 ## Security model
 
@@ -135,7 +142,7 @@ Ask it to prefer your existing tags over inventing new ones, and to work in smal
 - Every use re-reads the token and its account, so a revoked or expired token, a deleted user or a changed role takes effect on the next request. The role comes from the live account, not from the token.
 - A token is a bearer credential on its own scheme (`Authorization: Bearer jnt_…`) used only by the MCP endpoint. It does **not** authenticate the web app's `/api` or any page, and the browser session cookie does **not** authenticate the MCP endpoint (so a web page can't make your browser call it).
 - A token is not a sign-in: it never counts as a recent sign-in, so it cannot be used to create more tokens.
-- Treat a token like a password. Anyone holding a token can do what it allows as you, until it expires or is revoked. Keep tokens out of shell history and shared configuration where you can.
+- Treat a token like a password. Anyone holding a token can do what it allows as you, until it expires or is revoked. JNotes doesn't terminate TLS, so put it behind HTTPS before using tokens over a network. Keep tokens out of shell history and shared configuration where you can.
 - Nothing a tool handles is written to JNotes's logs: not note titles, text or tags, not search text, and never the token. The logs carry only the tool name and the token and user ids.
 - There is no per-IP restriction and no audit log screen yet.
 

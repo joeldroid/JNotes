@@ -83,7 +83,7 @@ internal sealed class NoteWriteTools(
     [Description(
         "Replaces the WHOLE markdown body of one of the user's own notes (up to 100000 characters). Prefer append_to_note or add_tags " +
         "when they are enough. Call get_note first and pass its updatedAt exactly as returned: if the note changed since, the call " +
-        "fails and nothing is written, so read it again. A body longer than get_note returns (truncated) must not be replaced this way. " +
+        "fails and nothing is written, so read it again. A note longer than get_note returns (truncated) is refused: use append_to_note. " +
         "If the user has this note open in the editor, its next autosave can overwrite the new body. " +
         "Needs a read/write token. " + McpServerInstructions.UntrustedDataWarning)]
     public Task<CallToolResult> ReplaceNoteBody(

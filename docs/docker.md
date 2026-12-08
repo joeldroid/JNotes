@@ -34,7 +34,35 @@ does.
 > `mkdir -p ./data && sudo chown -R 1654:1654 ./data` (or, less strictly, `chmod -R a+rwX ./data`).
 > `chown` to your own user (`$(id -u)`) only helps if that happens to be UID 1654.
 
-**Checking a deployment.** The notes UI is served as a WebAssembly bundle, and a published image that lost it (see the
+## Behind a reverse proxy (HTTPS)
+
+JNotes serves plain HTTP. For anything reachable beyond your own network, put a reverse proxy that provides HTTPS in front of
+it, and:
+
+1. **Set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`** in `.env`. Without it JNotes believes every request is plain HTTP, so the
+   sign-in cookie isn't marked `Secure` (a browser will send it over `http://` too), no HSTS header is sent, OIDC sign-in fails
+   with a redirect URI error, and the [sign-in limit](authentication.md#password-attempt-limits) sees the proxy's address.
+2. **Have the proxy send `X-Forwarded-Proto`, `X-Forwarded-For` and the original `Host`**, and redirect plain HTTP to HTTPS.
+3. **Make the proxy the only way in.** With the setting above JNotes trusts those headers from any sender. For a proxy on the
+   same machine, change the port line in the compose file to `"127.0.0.1:8080:8080"`; for a proxy in Docker on the same
+   network, remove `ports:`. A firewall alone isn't enough: Docker-published ports get past host firewalls such as ufw.
+
+If you turned on [agent access](mcp.md), see its notes on [reverse proxies](mcp.md#connecting-an-agent) too.
+
+## Upgrading
+
+`joeldroid/jnotes:1` follows the newest 1.x release; use a full version such as `joeldroid/jnotes:1.1.0` to move only when you
+choose to. A new version may change the database, and an older one can't be expected to run on it afterwards, so back up first:
+
+```bash
+docker compose exec -T postgres pg_dump -U jnotes jnotes > jnotes-backup.sql   # accounts, shares, tokens, settings
+cp -R ./data ./data-backup                                                     # your notes and the cookie keys
+docker compose pull && docker compose up -d
+```
+
+## Checking a deployment
+
+The notes UI is served as a WebAssembly bundle, and a published image that lost it (see the
 Dockerfile's note about `--no-restore`) still answers a plain health check while the UI never starts (it stays on "Loading
 JNotes…"). Check the compressed static assets, not just that the page returns 200:
 
