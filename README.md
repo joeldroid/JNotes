@@ -84,11 +84,11 @@ human before it is merged.
 
 ## Quick start
 
-With Docker, using the prebuilt image and the minimal [`docker-compose.example.yml`](docker-compose.example.yml) (starts JNotes and PostgreSQL):
+With Docker, using the prebuilt image and the minimal [`setup/docker-compose.example.yml`](setup/docker-compose.example.yml) (starts JNotes and PostgreSQL):
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/joeldroid/JNotes/main/docker-compose.example.yml
-curl -fsSLO https://raw.githubusercontent.com/joeldroid/JNotes/main/.env.example
+curl -fsSLO https://raw.githubusercontent.com/joeldroid/JNotes/main/setup/docker-compose.example.yml
+curl -fsSLO https://raw.githubusercontent.com/joeldroid/JNotes/main/setup/.env.example
 mv docker-compose.example.yml docker-compose.yml
 cp .env.example .env
 ```
