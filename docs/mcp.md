@@ -61,6 +61,8 @@ Check the exact flags against Claude Code's current documentation (`claude mcp a
 - Header: `Accept: application/json, text/event-stream`. The server refuses a request without it (HTTP 406). Replies are Server-Sent Events frames (`event: message` then `data: {json-rpc}`).
 - Not supported: OAuth sign-in and dynamic client registration. Clients that only offer "connect with OAuth" (such as claude.ai's remote connectors) can't use this endpoint; a token works for clients that let you send a header, or through a local bridge.
 
+**Version.** The server identifies itself as `jnotes`, and the version it reports (`serverInfo.version`) is the JNotes release, or `0.0.0-dev` for a build you made yourself.
+
 **HTTPS.** Always connect over HTTPS when the address isn't on your own machine. The token travels in a header on every request, and JNotes doesn't terminate TLS itself: put it behind a reverse proxy that does.
 
 **Reverse proxies.** Replies are streamed as Server-Sent Events. A proxy that buffers responses can make some clients hang or time out. For nginx set `proxy_buffering off;` (or send `X-Accel-Buffering: no`) for `/mcp`, and keep the read timeout well above a few seconds; for other proxies look for "response buffering" or "streaming" settings.

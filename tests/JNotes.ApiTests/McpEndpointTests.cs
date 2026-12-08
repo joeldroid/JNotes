@@ -38,6 +38,18 @@ public class McpEndpointTests(ApiAppFixture app)
     // ---- handshake and tool list ----
 
     [Fact]
+    public async Task Initialize_reports_the_product_version()
+    {
+        var agent = await NewAgentAsync();
+
+        var server = (await agent.Mcp.InitializeAsync()).GetProperty("result").GetProperty("serverInfo");
+
+        Assert.Equal("jnotes", server.GetProperty("name").GetString());
+        Assert.Equal("JNotes", server.GetProperty("title").GetString());
+        Assert.Equal("0.0.0-dev", server.GetProperty("version").GetString()); // Directory.Build.props; no commit suffix
+    }
+
+    [Fact]
     public async Task Initialize_and_tools_list_show_the_four_read_only_tools_the_write_tools_and_the_instructions()
     {
         var agent = await NewAgentAsync();

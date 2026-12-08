@@ -984,7 +984,8 @@ With it off: the token routes **and `/mcp`** are unmapped (nothing answers: the 
   a token is not a sign-in, so it must never satisfy `RecentAuthentication.IsFresh` (otherwise a token could create tokens or set a password).
 - **The endpoint** (`Web/Mcp/`, wired in `Program.cs` only when `McpOptions.Enabled`): `ModelContextProtocol.AspNetCore` 2.4.1, **stateless** streamable HTTP
   (`AddMcpServer(...).WithHttpTransport(o => o.Stateless = true).WithTools<NoteTools>().WithTools<NoteWriteTools>()`, `app.MapMcp("/mcp")`): every POST stands alone, `GET /mcp` is
-  unavailable, a client must send `Accept: application/json, text/event-stream` (406 otherwise) and replies are SSE-framed. **Only Web references the SDK**
+  unavailable, a client must send `Accept: application/json, text/event-stream` (406 otherwise) and replies are SSE-framed. `serverInfo` is `jnotes` with `AppVersion.Current` (`Web/Hosting/`): the release tag in a released image (the Dockerfile's `JNOTES_VERSION` build argument,
+  passed to **both** build steps of `docker-publish.yml`), else `Directory.Build.props`' `0.0.0-dev`, with the SDK's `+<commit>` suffix dropped. **Only Web references the SDK**
   (`ArchitectureTests`: Client, Contracts, Markdown and Core reference no `ModelContextProtocol*` assembly). `/mcp` gets the same treatment as `/api` in `Program.cs`:
   the status-code-pages re-execute is disabled (a JSON-RPC reply or a 401 must never become the HTML `/not-found` page), the setup-redirect middleware lets it
   through, every response gets `Cache-Control: no-store` (`OnStarting`), and a bearer failure is 401 with `WWW-Authenticate: Bearer` and no redirect.
