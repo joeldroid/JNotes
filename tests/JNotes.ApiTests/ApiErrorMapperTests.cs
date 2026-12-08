@@ -16,6 +16,7 @@ public class ApiErrorMapperTests
         { new IncorrectPasswordException(), 400, ApiErrorCodes.IncorrectPassword },
         { new ReauthenticationRequiredException(), 403, ApiErrorCodes.ReauthRequired },
         { new PasswordPolicyException("too short"), 400, ApiErrorCodes.PasswordPolicy },
+        { new TooManyAttemptsException(TimeSpan.FromMinutes(15)), 429, ApiErrorCodes.TooManyAttempts },
     };
 
     [Theory]

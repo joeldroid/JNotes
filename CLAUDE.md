@@ -75,7 +75,7 @@ suppressed in place at the three deliberate point-in-time `GetAuthenticationStat
 **Web never touches the filesystem or EF Core/PostgreSQL directly** — only Core's interfaces
 (`INoteService`, `ISettingsService`, `INoteIndexReconciler`, `IUserRepository`,
 `IUserManagementService`, `IAccountService`, `IImageService`, `IImageCleanupService`, `INoteExportService`,
-`INoteSharingService`, `IApiTokenService`, `IApiTokenAuthenticator`, `IAgentNoteService`; the page-facing ones are declared in Contracts, the rest in Core).
+`INoteSharingService`, `IApiTokenService`, `IApiTokenAuthenticator`, `IAgentNoteService`, `IPasswordVerifier`; the page-facing ones are declared in Contracts, the rest in Core).
 Enforced at build time: `Microsoft.CodeAnalysis.BannedApiAnalyzers`
 (`src/JNotes.Web/BannedSymbols.txt`) bans `System.IO.File`/`Directory`, `DbContext`, and Npgsql's
 `NpgsqlConnection`/`NpgsqlDataSource` in Web. Client, Contracts and Markdown have their own `BannedSymbols.txt`
@@ -271,7 +271,7 @@ would, so every access check is unchanged and **the client is untrusted**.
 - **Errors:** `ApiExceptionFilter` (outermost, so it also covers the antiforgery filter) maps domain exceptions through
   `ApiErrorMapper` to an `ApiProblem` with a stable `code` (`ApiErrorCodes`: `note_not_found`, `note_access_denied`,
   `unsupported_image`, `image_too_large`, `duplicate_email`, `invalid_email`, `invalid_operation`, `incorrect_password`,
-  `password_policy`, `reauth_required`, `validation`, `save_conflict`, `antiforgery`, `account_not_found`, `server_error`); anything else is logged at
+  `password_policy`, `too_many_attempts`, `reauth_required`, `validation`, `save_conflict`, `antiforgery`, `account_not_found`, `server_error`); anything else is logged at
   Error and answered with a generic 500 (the exception message may carry internals). `JNotesApiClient` turns each code back
   into the same exception Core throws (`NoteNotFoundException`, `DuplicateEmailException`, …; `save_conflict` →
   `IOException`; the rest → `ApiException(status, code, detail)`), which is why page code didn't change. A 401 invokes
@@ -282,8 +282,10 @@ would, so every access check is unchanged and **the client is untrusted**.
 - **JSON** is System.Text.Json **source-generated** (`JNotesJsonContext`, `JsonSerializerDefaults.Web`, enums as strings) —
   for trim safety in the WASM publish — and the same context is inserted into the server's `ConfigureHttpJsonOptions`. A new
   DTO needs a `[JsonSerializable]` entry or it fails at runtime in the browser.
-- **Rate limiting:** none, on `POST /api/account/password` or `/login` (user-approved: parity with today). The password endpoint
-  is a current-password oracle for an already-signed-in user; tracked as follow-up, not part of this change.
+- **Rate limiting:** failed password attempts are limited in Core (see "Password-attempt limits" under "Authentication and users"),
+  so `POST /api/account/password` and `POST /api/account/tokens` answer 429 `too_many_attempts` with `Retry-After`
+  (`ApiExceptionFilter` sets the header); `JNotesApiClient` turns it back into `TooManyAttemptsException`. Nothing else under `/api` is
+  rate limited (`/mcp` has its own per-token limits).
 - **Dates and times** in the migrated pages format with the **browser's** culture (`DateTime.ToString("g")` in WASM), not the
   server's; the *time zone* is still `TZ`/`AppTimeZoneProvider` (sent in `/api/session` as an IANA id). User-approved.
 - **Redirect and sign-out safety.** `JNotes.Web/Auth/LocalUrl.OrHome` guards both post-sign-in redirects (`Login.razor`'s
@@ -343,7 +345,7 @@ would, so every access check is unchanged and **the client is untrusted**.
   state) calls `IAccountService.ChangeMyPasswordAsync(current, new)` (`POST /api/account/password`). **The rules live in Core's
   `AccountService`**, because they became HTTP-reachable: `PasswordRules.MinLength` (8; the page still checks it, and the
   mismatch, up front only for a quicker message → `PasswordPolicyException` otherwise), and, when the account has a password,
-  `IUserRepository.VerifyPasswordAsync(username, current)` (→ `IncorrectPasswordException`), then `SetPasswordAsync`, which rotates the
+  `IPasswordVerifier.VerifyAsync(username, current, null)` (→ `IncorrectPasswordException`, or `TooManyAttemptsException`), then `SetPasswordAsync`, which rotates the
   security stamp; the endpoint re-issues the caller's cookie, so other sessions end and this one stays.
   An OIDC-only account (no `PasswordHash` yet, `MyAccount.HasPassword` false) has nothing to verify, so it
   skips the current-password field — this is "set a password" rather than "change" one — but instead needs a **recent real sign-in**:
@@ -355,6 +357,25 @@ would, so every access check is unchanged and **the client is untrusted**.
   The admin reset goes through `IUserManagementService.ResetPasswordAsync(target, requester, new)` (admin-only, not your own account,
   `PasswordRules.MinLength`; signs the target out everywhere and deletes all of their access tokens), and the Reset button is disabled on the admin's own row — an admin
   changes their own password from My account. My account's "Change password" button is just a link to this page.
+- **Password-attempt limits.** **Every password check goes through `IPasswordVerifier`** (`Core/Users`; `/login`,
+  `ChangeMyPasswordAsync`, token creation); `IUserRepository.VerifyPasswordAsync` stays the one place that hashes and has no other
+  caller. `PasswordAttemptLimiter` (singleton; numbers in `PasswordAttemptLimitOptions`, no environment variable): 10 failures per
+  account in 15 minutes and 50 per client address (`/login` only, `ClientAddressKey`), fixed windows from the first counted attempt.
+  The slot is taken **before** the hash check (so parallel guesses can't exceed the limit) and stays taken on a failure, an exception
+  or a cancellation; success clears the account and refunds the address. While refused, the password isn't checked at all.
+  `PasswordAttemptLimiter.AccountKey` is the only derivation of the account key (stored username when the typed name resolves, so every
+  collation spelling shares it, else the trimmed lower-case text; hashed when over 256 characters), used by the verifier and by the
+  admin reset, which clears the target's count. Unknown names and passwordless accounts are counted and refused like any other;
+  the OIDC-only recent-sign-in paths never touch the limiter. A name's existence can still be inferred two ways, both accepted: unknown
+  names aren't hashed (timing), and alternative spellings the collation accepts share a real account's count but not an unknown name's. `TooManyAttemptsException` → `/login` answers 429
+  with `Retry-After` and renders the page itself (its content type keeps the status-code pages away). One Warning per account per window,
+  at the first refusal; never a password, and never the text of an unknown name. **In memory, per process** (a restart clears it: fine
+  for a single instance). **The address limit covers public addresses only**, because behind a proxy without forwarded headers every
+  request comes from the proxy's private address and one attacker could lock everyone out. **Existing accounts and unknown names are
+  in separate tables, so a flood of made-up names can never block a real account:** accounts are uncapped (at most one entry per user),
+  unknown names are capped at 50,000 and a full table drops its oldest entry (one Warning a minute), and a full address table skips
+  untracked addresses (the account limit still holds). Each table is a dictionary plus a list in start order, which is expiry order, so
+  purge and eviction only look at the front.
 - **Personal account settings and administration are separate pages, split by route, role and render mode.**
   `Account.razor` (`/account`, `[Authorize]`, "My account") holds your own name, email, save-profile,
   a link to change your password, a "Connected agents" link (only when `ClientSession.McpEnabled`) and the "Appearance" theme radios; it lives in `JNotes.Client/Pages/` and **runs in WebAssembly** like `ChangePassword.razor`;
@@ -1053,6 +1074,7 @@ nothing changed, each tool's effect visible through `search_notes`/`get_note`/`G
 refused byte-identical, caps, a locked file, no content in any log, the SDK's own client calling a write tool), `McpWriteRateLimitTests` (its own fixture, `ApiAppFixtureTinyMcpWriteRateLimit`: the write budget, per-token buckets, scope refusals and reads spending none, a batch and parallel calls bounded) and, with MCP off, `McpDisabledApiTests` (`/mcp` unmapped, no MCP service registered).
 In Core, `AgentNoteServiceTests` (real PostgreSQL: every operation against a real file and index, tag normalisation, idempotence with the file untouched, foreign/shared/trashed → not found, the canonical refusal byte-identical, stale conflict, a racing editor write retried through a store wrapper and `IOException` after 3 lost races, a locked file, the caps, the timestamp-precision cases with `TestTimeProvider.Freeze`) and `CanonicalNoteFormatTests` (pure). `ApiAppFixture` records the host's logs (`RecordingLoggerProvider`) for those checks.
 The access tokens are covered by `AgentTokenApiTests` (the endpoints, `McpEnabled` in the session, a token never authenticating `/api`, `JNotesBearer` built from a `DefaultHttpContext`) and `HttpApiTokenServiceTests`; in Core by `ApiTokenServiceTests`/`ApiTokenAuthenticatorTests` (real PostgreSQL, `CoreServicesFixture` exposes `ApiTokens`/`ApiTokenAuthenticator`).
+The password-attempt limits are covered by `SignInThrottleApiTests` (the 429 login page, the shared counter over `/api`, no password or unknown name in any log) and, in Core, `PasswordAttemptLimiterTests`/`ClientAddressKeyTests` (pure), `PasswordVerifierTests` (the real collation, parallel guesses, the address limit) plus cases in `AccountServiceTests`, `ApiTokenServiceTests` and `UserManagementServiceTests`. No fixture raises the limits: the counters are shared by a whole run, so a test that spends them uses its own user, and the shared `admin`/`alice`/`bob` must stay under 10 failures in a row. (`TestServer` has no remote address and the UI tests connect from loopback, so neither exercises the address limit.)
 Core's own `JsonContractTests` round-trips the DTOs through `JNotesJsonContext`.
 
 **Browser tests: `tests/JNotes.UiTests`, opt-in.** An xUnit + Playwright (Chromium) end-to-end suite against the
@@ -1093,7 +1115,7 @@ class). The first opt-in run downloads Chromium (~150 MB, to `~/Library/Caches/m
 - **Selectors:** the ribbon repeats the sidebar's link names, so scope a link to `Ui.Sidebar(page)` or `.jn-ribbon`; an
   open dialog is `dialog[open]`; menu items and suggestions are found by their `menuitem`/`option` roles, and a native
   `<select>` is driven with `SelectOptionAsync`.
-- **Covers** (see the classes): login, the single sidebar New note link, draft guards (Save without a title, the discard
+- **Covers** (see the classes): login, the sign-in throttle after ten wrong passwords (`SignInThrottleTests`), the single sidebar New note link, draft guards (Save without a title, the discard
   prompt), create/read/list/Recent (no type chip, read-only task lists, mermaid, image upload through the Image
   button), edit + autosave, the note page (`NotePageTests`: Ctrl/Cmd+E keeping unsaved typing and undo, a Read recipient
   held in Reading, a draft previewed before Save, switching notes, the outline, the sidebar toggles and overlays, every

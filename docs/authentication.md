@@ -45,8 +45,40 @@ back to the identity provider to sign in again (a sign-in within the last 10 min
 into a permanent password. This relies on the provider honouring the re-prompt JNotes requests (`prompt=login`, `max_age=0`) or sending an
 accurate `auth_time`; a provider that sends neither counts a silent single-sign-on round trip as fresh. After upgrading to the version that
 introduced this, every existing session is invalid once, so everyone signs in again.
-There is no rate limiting on password attempts at `/login` or on the current-password check when changing your own password;
-put a rate-limiting reverse proxy in front if the instance is reachable from the internet.
+
+## Password-attempt limits
+
+JNotes limits password guessing at the three places that check a password: signing in at `/login`, the current-password check when
+you change your own password, and the current-password check when you create an [agent access token](mcp.md).
+
+- **Per account: 10 failed attempts in 15 minutes.** The window starts at the first one. The three places share one count.
+  After the tenth failure the password is not checked at all until the window ends, so **even the correct one is refused**. A
+  correct password before that clears the count. Usernames that don't exist are counted and refused the same way.
+- **Per client address: 50 failed sign-ins in 15 minutes** at `/login`, across all usernames. IPv6 addresses are counted by their
+  `/64`. This limit applies to **public addresses only**: loopback, private (RFC 1918), carrier-grade NAT (`100.64.0.0/10`),
+  link-local and unique-local addresses are not limited by address (the per-account limit still applies to them).
+- A refused request gets **429 Too Many Requests** with a `Retry-After` header (seconds), and the page says "Too many failed
+  sign-in attempts. Try again in N minutes."
+- Signing in with OIDC is not limited, and neither is the first-run `/setup`. People who are already signed in stay signed in.
+
+**Behind a reverse proxy**, JNotes sees the proxy's address for everyone, which is normally private, so the address limit is off.
+Set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` and have the proxy send `X-Forwarded-For` (a hand-written nginx config needs
+`proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`) so the limit sees the real client. Then **don't also publish the
+app's port directly**: that setting trusts the header from any sender, so someone who can reach JNotes without going through the
+proxy can fake it, avoiding the address limit or using up another address's. The per-account limit can't be avoided that way.
+Only the last address in the header is read, so with two proxies in a row (a CDN in front of your reverse proxy, say) the inner one
+must pass on the real client's address, or everyone behind one CDN server shares a count. Docker's userland proxy and tunnels can
+also hide the real address, which leaves only the per-account limit.
+
+**The trade-off: someone who knows a username can keep it locked out** of password sign-in by sending 10 wrong guesses every 15
+minutes. OIDC sign-in still works for that person, and so do sessions that are already open. The block ends when the window does,
+and **an admin resetting the user's password** (Administration) clears it at once. That reset doesn't help **the only admin**:
+you can't reset your own password, and a locked-out admin can't sign in to do it. On an instance with one admin and no OIDC the
+ways out are to wait for the window to end (after stopping the guessing, for example at the proxy) or to **restart the app**.
+
+The counts are kept in memory, so a restart clears them. A flood of made-up usernames can't block anyone: existing accounts are
+counted separately from names that don't exist, and only the latter are capped (at 50,000, after which the oldest is forgotten).
+If the instance is reachable from the internet, a rate limit in your reverse proxy is still worthwhile.
 
 ### Redirect and sign-out safety
 

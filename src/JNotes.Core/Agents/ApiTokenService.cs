@@ -9,6 +9,7 @@ public sealed class ApiTokenService(
     ICurrentUserContext currentUser,
     IApiTokenRepository tokens,
     IUserRepository userRepository,
+    IPasswordVerifier passwordVerifier,
     TimeProvider timeProvider) : IApiTokenService
 {
     public async Task<IReadOnlyList<ApiTokenInfo>> ListAsync(CancellationToken cancellationToken = default) =>
@@ -54,7 +55,7 @@ public sealed class ApiTokenService(
                 throw new ReauthenticationRequiredException("Sign in again to create an access token.");
             }
         }
-        else if (await userRepository.VerifyPasswordAsync(user.Username, currentPassword ?? "", cancellationToken) is null)
+        else if (await passwordVerifier.VerifyAsync(user.Username, currentPassword ?? "", null, cancellationToken) is null)
         {
             throw new IncorrectPasswordException();
         }

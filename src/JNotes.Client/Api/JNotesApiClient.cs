@@ -167,6 +167,7 @@ public sealed class JNotesApiClient(HttpClient http, ClientSession session, IUna
             ApiErrorCodes.IncorrectPassword => new IncorrectPasswordException(),
             ApiErrorCodes.ReauthRequired => detail is null ? new ReauthenticationRequiredException() : new ReauthenticationRequiredException(detail),
             ApiErrorCodes.PasswordPolicy => new PasswordPolicyException(detail ?? "That password isn't allowed."),
+            ApiErrorCodes.TooManyAttempts => new TooManyAttemptsException(detail ?? "Too many attempts. Try again later."),
             ApiErrorCodes.SaveConflict => new IOException(detail),
             _ => new ApiException(status, problem?.Code, detail),
         };

@@ -10,12 +10,15 @@ public sealed class UserManagementService : IUserManagementService
     private readonly IUserRepository _userRepository;
     private readonly INoteFileStore _fileStore;
     private readonly IApiTokenRepository _apiTokens;
+    private readonly PasswordAttemptLimiter _passwordAttempts;
 
-    public UserManagementService(IUserRepository userRepository, INoteFileStore fileStore, IApiTokenRepository apiTokens)
+    public UserManagementService(
+        IUserRepository userRepository, INoteFileStore fileStore, IApiTokenRepository apiTokens, PasswordAttemptLimiter passwordAttempts)
     {
         _userRepository = userRepository;
         _fileStore = fileStore;
         _apiTokens = apiTokens;
+        _passwordAttempts = passwordAttempts;
     }
 
     public async Task DeleteUserAsync(Guid targetUserId, Guid requestingUserId, CancellationToken cancellationToken = default)
@@ -99,5 +102,11 @@ public sealed class UserManagementService : IUserManagementService
         // Rotates the target's security stamp, so every session they have is signed out. A target that is
         // already gone is a no-op.
         await _userRepository.SetPasswordAsync(targetUserId, newPassword, cancellationToken);
+
+        // The reset is how a locked-out user gets back in, so the failed attempts against the account are forgotten.
+        if (await _userRepository.GetUserByIdAsync(targetUserId, cancellationToken) is { } target)
+        {
+            _passwordAttempts.Reset(PasswordAttemptLimiter.AccountKey(target, target.Username));
+        }
     }
 }

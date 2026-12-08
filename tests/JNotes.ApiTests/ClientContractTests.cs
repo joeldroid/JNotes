@@ -228,6 +228,21 @@ public class ClientContractTests(ApiAppFixture app)
     }
 
     [Fact]
+    public async Task A_throttled_password_change_throws_TooManyAttemptsException_with_the_servers_message()
+    {
+        var client = await ClientForAsync(await app.CreateThrowawayUserAsync());
+        for (var i = 0; i < 10; i++)
+        {
+            await Assert.ThrowsAsync<IncorrectPasswordException>(() => client.Account.ChangeMyPasswordAsync("wrong", "a-long-new-password"));
+        }
+
+        var ex = await Assert.ThrowsAsync<TooManyAttemptsException>(() => client.Account.ChangeMyPasswordAsync("wrong", "a-long-new-password"));
+
+        Assert.Equal("Too many failed sign-in attempts. Try again in 15 minutes.", ex.Message);
+        Assert.Equal(0, client.Unauthorized.Calls);
+    }
+
+    [Fact]
     public async Task Setting_a_first_password_without_a_recent_sign_in_throws_ReauthenticationRequiredException()
     {
         var user = await app.CreateOidcOnlyUserAsync();
