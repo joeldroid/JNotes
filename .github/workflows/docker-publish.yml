@@ -82,6 +82,7 @@ jobs:
         with:
           context: .
           platforms: linux/amd64
+          build-args: JNOTES_VERSION=${{ steps.version.outputs.version }}
           load: true
           push: false
           provenance: false
@@ -114,6 +115,7 @@ jobs:
         with:
           context: .
           platforms: linux/amd64
+          build-args: JNOTES_VERSION=${{ steps.version.outputs.version }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

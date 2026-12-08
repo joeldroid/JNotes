@@ -121,7 +121,7 @@ if (mcpEnabled)
     builder.Services.AddSingleton<McpWriteRateLimiter>();
     builder.Services.AddMcpServer(options =>
         {
-            options.ServerInfo = new() { Name = "jnotes", Version = typeof(Program).Assembly.GetName().Version?.ToString() ?? "1.0.0" };
+            options.ServerInfo = new() { Name = "jnotes", Title = "JNotes", Version = AppVersion.Current };
             options.ServerInstructions = McpServerInstructions.Text;
         })
         .WithHttpTransport(options => options.Stateless = true)

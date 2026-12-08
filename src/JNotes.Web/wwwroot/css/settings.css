@@ -74,8 +74,10 @@
     font-size: 12px;
 }
 
-/* The user list stays a table; on a narrow screen it scrolls sideways. */
+/* A table (users, access tokens) stays a table; on a narrow screen it scrolls sideways. Positioned, so that an
+   absolutely positioned descendant (.jn-visually-hidden in a header cell) is clipped here instead of widening the page. */
 .jn-table-scroll {
+    position: relative;
     overflow-x: auto;
 }
 

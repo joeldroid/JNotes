@@ -7,6 +7,8 @@
     <LangVersion>latest</LangVersion>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- A released image overrides this with the release tag (-p:Version=, see the Dockerfile). -->
+    <Version>0.0.0-dev</Version>
   </PropertyGroup>
 
 </Project>
