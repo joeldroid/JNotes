@@ -38,4 +38,6 @@ public enum IconName
     Workflow,
     UserPlus,
     DoorOpen,
+    History,
+    Tags,
 }

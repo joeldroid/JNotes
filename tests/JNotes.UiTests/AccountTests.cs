@@ -32,13 +32,13 @@ public sealed class AccountTests(UiAppFixture app, ITestOutputHelper output)
 
             await SignInAsync(s.Page, user.Username, user.Password);
 
-            // --- My Account: edit the first name; the save forces a full reload so the ribbon picks it up.
+            // --- My Account: edit the first name; the save forces a full reload so the sidebar picks it up.
             await s.GotoInteractiveAsync("/account");
             await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "My Account", Level = 1 })).ToBeVisibleAsync();
             await Expect(s.Page.GetByLabel("Email")).ToBeDisabledAsync(); // a Member can't change their email
             await s.Page.GetByLabel("First name").FillAsync("Carol");
             await s.Page.GetByRole(AriaRole.Button, new() { Name = "Save profile" }).ClickAsync();
-            await Expect(s.Page.Locator(".jn-ribbon .jn-account-toggle")).ToHaveAttributeAsync("title", "Carol");
+            await Expect(Ui.AccountToggle(s.Page)).ToHaveAttributeAsync("title", "Carol");
             await Expect(s.Page.GetByLabel("First name")).ToHaveValueAsync("Carol");
 
             // --- Change Password: wrong current, too short, mismatch, then success.
@@ -81,7 +81,7 @@ public sealed class AccountTests(UiAppFixture app, ITestOutputHelper output)
             // --- A fresh browser context signs in with the new password.
             await SignInAsync(fresh.Page, user.Username, newPassword);
             await fresh.GotoInteractiveAsync("/account");
-            await Expect(fresh.Page.Locator(".jn-ribbon .jn-account-toggle")).ToHaveAttributeAsync("title", "Carol");
+            await Expect(Ui.AccountToggle(fresh.Page)).ToHaveAttributeAsync("title", "Carol");
         }, s, fresh);
     }
 
@@ -95,14 +95,14 @@ public sealed class AccountTests(UiAppFixture app, ITestOutputHelper output)
             await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "Administration", Level = 1 })).ToBeVisibleAsync();
 
             // Server circuit -> WebAssembly page: a full page load into the other mode.
-            await s.Page.Locator(".jn-ribbon .jn-account-toggle").ClickAsync();
+            await Ui.AccountToggle(s.Page).ClickAsync();
             await s.Page.GetByRole(AriaRole.Menuitem, new() { Name = "My account", Exact = true }).ClickAsync();
             await s.Page.WaitForURLAsync(new Regex("/account$"));
             await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "My Account", Level = 1 })).ToBeVisibleAsync();
             await Expect(s.Page.GetByLabel("Email")).ToBeEnabledAsync(); // the admin may edit their own email
 
             // WebAssembly -> Server circuit.
-            await s.Page.Locator(".jn-ribbon .jn-account-toggle").ClickAsync();
+            await Ui.AccountToggle(s.Page).ClickAsync();
             await s.Page.GetByRole(AriaRole.Menuitem, new() { Name = "Administration", Exact = true }).ClickAsync();
             await s.Page.WaitForURLAsync(new Regex("/settings$"));
             await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "Administration", Level = 1 })).ToBeVisibleAsync();

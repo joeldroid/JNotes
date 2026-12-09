@@ -4,8 +4,8 @@
     --font-ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
-    --ribbon-w: 44px;
-    --left-w: 264px;
+    --rail-w: 48px;
+    --left-w: 308px;
     --right-w: 260px;
     --header-h: 40px;
     --status-h: 24px;

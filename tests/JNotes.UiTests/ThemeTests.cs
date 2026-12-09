@@ -17,7 +17,7 @@ namespace JNotes.UiTests;
 public sealed class ThemeTests(UiAppFixture app, ITestOutputHelper output)
 {
     [UiFact]
-    public async Task System_follows_the_OS_then_the_ribbon_choice_persists()
+    public async Task System_follows_the_OS_then_the_sidebar_choice_persists()
     {
         var user = await CreateUserAsync(UserRole.Member);
 
@@ -36,7 +36,7 @@ public sealed class ThemeTests(UiAppFixture app, ITestOutputHelper output)
             await s.Page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
             await Expect(html).ToHaveAttributeAsync("data-theme", "light");
 
-            var toggle = s.Page.Locator(".jn-ribbon").GetByRole(AriaRole.Button, new() { Name = "Switch theme" });
+            var toggle = Ui.Sidebar(s.Page).GetByRole(AriaRole.Button, new() { Name = "Switch theme" });
             await Expect(toggle).ToHaveAttributeAsync("title", "Switch to dark theme");
             await s.Page.RunAndWaitForResponseAsync(
                 () => toggle.ClickAsync(),
@@ -55,7 +55,7 @@ public sealed class ThemeTests(UiAppFixture app, ITestOutputHelper output)
             await s.GotoInteractiveAsync("/account");
             await Expect(s.Page.GetByRole(AriaRole.Radio, new() { Name = "Dark" })).ToBeCheckedAsync();
 
-            // The ribbon button and the radios stay in step on the same page.
+            // The sidebar button and the radios stay in step on the same page.
             await s.Page.RunAndWaitForResponseAsync(
                 () => toggle.ClickAsync(),
                 r => r.Url.EndsWith("/api/account/theme", StringComparison.Ordinal));
@@ -113,7 +113,7 @@ public sealed class ThemeTests(UiAppFixture app, ITestOutputHelper output)
             await s.GotoInteractiveAsync("/settings");
             await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "Administration", Level = 1 })).ToBeVisibleAsync();
 
-            var toggle = s.Page.Locator(".jn-ribbon").GetByRole(AriaRole.Button, new() { Name = "Switch theme" });
+            var toggle = Ui.Sidebar(s.Page).GetByRole(AriaRole.Button, new() { Name = "Switch theme" });
             await Expect(toggle).ToHaveAttributeAsync("title", "Switch to light theme");
             await toggle.ClickAsync();
 

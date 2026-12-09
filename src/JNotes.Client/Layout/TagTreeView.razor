@@ -1,19 +1,18 @@
-@* The sidebar's tree: All notes, All tags, Shared with me, Recent, a folder per tag ("a/b" nests), Untagged and Trash. Injects
+@* The sidebar's tree: All notes, Shared with me, Recent, Tags (All tags, a folder per tag - "a/b" nests - and Untagged) and Trash. Injects
    nothing: MainLayout loads the data (see the ICurrentUserContext gotcha in CLAUDE.md), owns which folders are open and
    passes both through NavMenu. Plain buttons, links and aria-expanded rather than role="tree", which would promise
    arrow-key navigation. Only an open folder renders its content, which keeps a large tree cheap. *@
 
-<NavLink class="jn-row jn-leaf" href="" Match="NavLinkMatch.All">
+<NavLink class="jn-row" href="" Match="NavLinkMatch.All" title="@RailTitle("All notes")">
+    <SvgIcon Name="IconName.Files" />
     <span class="jn-row-name">All notes</span>
     @if (Tree is not null)
     {
         <span class="jn-count">@Tree.AllCount</span>
     }
 </NavLink>
-<NavLink class="jn-row jn-leaf" href="tags">
-    <span class="jn-row-name">All tags</span>
-</NavLink>
-<NavLink class="jn-row jn-leaf" href="shared">
+<NavLink class="jn-row" href="shared" title="@RailTitle("Shared with me")">
+    <SvgIcon Name="IconName.Users" />
     <span class="jn-row-name">Shared with me</span>
     @if (Tree is not null)
     {
@@ -26,15 +25,16 @@
 <AuthorizeView Context="auth">
     @if (Recent is { Count: > 0 })
     {
-        var open = Expanded.Contains(RecentKey);
-        <div class="jn-gap"></div>
+        @* In the rail a group is closed by definition: its icon asks the layout to expand the sidebar and open it. *@
+        var open = Expanded.Contains(RecentKey) && !Rail;
         <div class="jn-nav-recent">
             @* An h2 because FocusOnNavigate targets h1. *@
-            <h2 class="jn-nav-recent-heading" id="jn-nav-recent-heading">
+            <h2 class="jn-nav-group-heading jn-nav-recent-heading" id="jn-nav-recent-heading">
                 <button type="button" class="jn-row" aria-expanded="@(open ? "true" : "false")" aria-controls="jn-nav-recent-list"
-                        @onclick="() => OnToggle.InvokeAsync(RecentKey)">
-                    <SvgIcon Name="IconName.ChevronRight" Class="jn-row-chevron" />
+                        title="@RailTitle("Recent")" @onclick="() => OnToggle.InvokeAsync(RecentKey)">
+                    <SvgIcon Name="IconName.History" />
                     <span class="jn-row-name">Recent</span>
+                    <SvgIcon Name="IconName.ChevronRight" Class="jn-row-chevron" />
                 </button>
             </h2>
             <div id="jn-nav-recent-list" class="jn-nav-recent-list jn-kids" role="list" aria-labelledby="jn-nav-recent-heading" hidden="@(!open)">
@@ -54,22 +54,44 @@
         </div>
     }
 
-    @if (Tree is { } tree && (tree.Roots.Count > 0 || tree.Untagged.Count > 0))
-    {
-        <div class="jn-gap"></div>
-        @foreach (var node in tree.Roots)
-        {
-            @Folder("tag:" + node.Key, node.Label, node.Count, node.Children, node.Notes)
-        }
-        @if (tree.Untagged.Count > 0)
-        {
-            @Folder(UntaggedKey, "Untagged", tree.Untagged.Count, [], tree.Untagged)
-        }
+    @* Tags: one collapsible group (open by default, remembered by the layout) holding "All tags", the folders and Untagged.
+       Always there for a signed-in user, even with no tags. *@
+    @{
+        var tagsOpen = TagsOpen && !Rail;
     }
+    <div class="jn-nav-tags">
+        <h2 class="jn-nav-group-heading" id="jn-nav-tags-heading">
+            <button type="button" class="jn-row" aria-expanded="@(tagsOpen ? "true" : "false")" aria-controls="jn-nav-tags"
+                    title="@RailTitle("Tags")" @onclick="() => OnToggleTags.InvokeAsync()">
+                <SvgIcon Name="IconName.Tags" />
+                <span class="jn-row-name">Tags</span>
+                <SvgIcon Name="IconName.ChevronRight" Class="jn-row-chevron" />
+            </button>
+        </h2>
+        @if (tagsOpen)
+        {
+            <div id="jn-nav-tags" class="jn-kids" role="group" aria-label="Tags">
+                <NavLink class="jn-row jn-leaf" href="tags">
+                    <span class="jn-row-name">All tags</span>
+                </NavLink>
+                @if (Tree is { } tree)
+                {
+                    @foreach (var node in tree.Roots)
+                    {
+                        @Folder("tag:" + node.Key, node.Label, node.Count, node.Children, node.Notes)
+                    }
+                    @if (tree.Untagged.Count > 0)
+                    {
+                        @Folder(UntaggedKey, "Untagged", tree.Untagged.Count, [], tree.Untagged)
+                    }
+                }
+            </div>
+        }
+    </div>
 </AuthorizeView>
 
-<div class="jn-gap"></div>
-<NavLink class="jn-row jn-leaf" href="trash">
+<NavLink class="jn-row" href="trash" title="@RailTitle("Trash")">
+    <SvgIcon Name="IconName.Trash" />
     <span class="jn-row-name">Trash</span>
 </NavLink>
 
@@ -85,6 +107,17 @@
     [Parameter, EditorRequired] public HashSet<string> Expanded { get; set; } = [];
 
     [Parameter] public EventCallback<string> OnToggle { get; set; }
+
+    /// <summary>True while the sidebar is the icon rail: labels are visually hidden and no group shows its content.</summary>
+    [Parameter] public bool Rail { get; set; }
+
+    /// <summary>Whether the Tags group is open (owned by the layout).</summary>
+    [Parameter] public bool TagsOpen { get; set; } = true;
+
+    [Parameter] public EventCallback OnToggleTags { get; set; }
+
+    // A tooltip only while the label is hidden.
+    private string? RailTitle(string label) => Rail ? label : null;
 
     // DOM ids for aria-controls: a folder key holds the user's own text, so it can't be one.
     private readonly Dictionary<string, string> _ids = new(StringComparer.OrdinalIgnoreCase);

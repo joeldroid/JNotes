@@ -157,7 +157,7 @@
 
             // Forced full reload so the account widget's displayed name and initials (looked up once per
             // page load in MainLayout, a sibling of this page, from the freshly-saved first name) refresh in
-            // the ribbon and sidebar — a normal client-side re-render of this page alone wouldn't touch them.
+            // the sidebar — a normal client-side re-render of this page alone wouldn't touch them.
             NavigationManager.NavigateTo("/account", forceLoad: true);
         }
         catch (ApiException ex) when (ex.IsUnauthorized)

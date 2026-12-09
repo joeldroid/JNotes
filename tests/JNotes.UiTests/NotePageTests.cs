@@ -299,13 +299,13 @@ public sealed class NotePageTests(UiAppFixture app, ITestOutputHelper output)
     }
 
     [UiFact]
-    public async Task Every_ribbon_action_is_reachable_on_a_narrow_screen()
+    public async Task Every_sidebar_action_is_reachable_on_a_narrow_screen()
     {
         await using var s = await UiSession.StartAsync(app, app.Admin, output, viewport: new() { Width = 800, Height = 900 });
         await UiSession.RunAsync(async () =>
         {
             await s.GotoInteractiveAsync("/");
-            await Expect(s.Page.Locator(".jn-ribbon")).ToBeHiddenAsync();
+            await Expect(s.Page.Locator(".jn-ribbon")).ToHaveCountAsync(0);
             await s.Page.GetByRole(AriaRole.Button, new() { Name = "Open sidebar" }).ClickAsync();
 
             var sidebar = Ui.Sidebar(s.Page);
@@ -313,24 +313,34 @@ public sealed class NotePageTests(UiAppFixture app, ITestOutputHelper output)
             await Expect(sidebar.GetByRole(AriaRole.Link, new() { Name = "All notes" })).ToBeVisibleAsync();
             await Expect(sidebar.GetByRole(AriaRole.Link, new() { Name = "Shared with me" })).ToBeVisibleAsync();
             await Expect(sidebar.GetByRole(AriaRole.Link, new() { Name = "Trash", Exact = true })).ToBeVisibleAsync();
+            await Expect(sidebar.GetByRole(AriaRole.Button, new() { Name = "Tags", Exact = true })).ToBeVisibleAsync();
             await Expect(sidebar.GetByRole(AriaRole.Button, new() { Name = "Switch theme" })).ToBeVisibleAsync();
 
-            await sidebar.Locator(".jn-account-toggle").ClickAsync();
-            await Expect(sidebar.GetByRole(AriaRole.Link, new() { Name = "My account" })).ToBeVisibleAsync();
-            await Expect(sidebar.GetByRole(AriaRole.Link, new() { Name = "Administration" })).ToBeVisibleAsync();
-            await Expect(sidebar.GetByRole(AriaRole.Button, new() { Name = "Sign out" })).ToBeVisibleAsync();
-
-            // Touch targets: everything in the account section.
-            var targets = await sidebar.Locator(".jn-account").Locator("button, a").AllAsync();
-            Assert.Equal(5, targets.Count); // account, theme, My account, Administration, Sign out
+            // Touch targets: the footer's rows.
+            var targets = await sidebar.Locator(".jn-sidebar-foot > button").AllAsync();
+            Assert.Equal(2, targets.Count); // theme, account
             foreach (var target in targets)
             {
-                var box = await target.BoundingBoxAsync();
-                Assert.NotNull(box);
-                var name = await target.InnerTextAsync();
-                Assert.True(box.Height >= 40 && box.Width >= 40, $"'{name}' is {box.Width} x {box.Height}");
+                await AssertTouchTargetAsync(target);
+            }
+
+            await Ui.AccountToggle(s.Page).ClickAsync();
+            await Expect(Ui.MenuItem(s.Page, "My account")).ToBeVisibleAsync();
+            await Expect(Ui.MenuItem(s.Page, "Administration")).ToBeVisibleAsync();
+            await Expect(Ui.MenuItem(s.Page, "Sign out")).ToBeVisibleAsync();
+            foreach (var name in new[] { "My account", "Administration", "Sign out" })
+            {
+                await AssertTouchTargetAsync(Ui.MenuItem(s.Page, name));
             }
         }, s);
+    }
+
+    private static async Task AssertTouchTargetAsync(ILocator target)
+    {
+        var box = await target.BoundingBoxAsync();
+        Assert.NotNull(box);
+        var name = await target.InnerTextAsync();
+        Assert.True(box.Height >= 40 && box.Width >= 40, $"'{name}' is {box.Width} x {box.Height}");
     }
 
     // Sections whose paragraphs soft-wrap, so a line's number says little about where it is on screen.

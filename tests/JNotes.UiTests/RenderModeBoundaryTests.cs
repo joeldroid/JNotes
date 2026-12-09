@@ -33,7 +33,7 @@ public sealed class RenderModeBoundaryTests(UiAppFixture app, ITestOutputHelper 
             Assert.NotEmpty(wasmRequests); // the notes UI runs in the browser...
             Assert.DoesNotContain(sockets, url => url.Contains("/_blazor", StringComparison.Ordinal)); // ...with no circuit
 
-            await s.Page.Locator(".jn-ribbon .jn-account-toggle").ClickAsync();
+            await Ui.AccountToggle(s.Page).ClickAsync();
             await s.Page.GetByRole(AriaRole.Menuitem, new() { Name = "Administration", Exact = true }).ClickAsync();
             await s.Page.WaitForURLAsync(new Regex("/settings$"));
             await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "Administration", Level = 1 })).ToBeVisibleAsync();

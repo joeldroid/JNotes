@@ -23,6 +23,26 @@ public class WorkspaceStorageTests
         Assert.Equal(second, read.ActiveNoteId);
     }
 
+    [Fact]
+    public void A_collapsed_tags_group_survives_a_round_trip()
+    {
+        var snapshot = WorkspaceStorage.Empty with { TagsCollapsed = true };
+
+        var read = WorkspaceStorage.Parse(WorkspaceStorage.Serialize(snapshot));
+
+        Assert.True(read.TagsCollapsed);
+        Assert.False(WorkspaceStorage.Parse(WorkspaceStorage.Serialize(WorkspaceStorage.Empty)).TagsCollapsed);
+    }
+
+    [Fact]
+    public void Data_stored_before_the_tags_group_existed_still_reads_with_the_group_open()
+    {
+        var read = WorkspaceStorage.Parse("""{"version":1,"leftCollapsed":true,"expandedFolders":[],"tabs":[]}""");
+
+        Assert.True(read.LeftCollapsed);
+        Assert.False(read.TagsCollapsed);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
