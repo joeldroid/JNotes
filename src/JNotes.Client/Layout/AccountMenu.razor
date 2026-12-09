@@ -1,52 +1,26 @@
-@* The account widget (avatar + "My account" + admin-only "Administration" + "Sign out"). Rendered twice - in MainLayout's
-   ribbon (InRibbon, 900px and up: a popover menu) and at the bottom of NavMenu's sidebar (below that) - and shown/hidden
-   with CSS. Injects nothing: MainLayout looks the user up once per page load and passes the values in.
+@* The account widget in the sidebar's footer, at every width: a popover menu (avatar + name; "My account", admin-only
+   "Administration" and "Sign out"). In the icon rail the name is visually hidden and the avatar remains. Injects nothing:
+   MainLayout looks the user up once per page load and passes the values in.
    Sign out stays a plain form POST: SignOutAsync writes Set-Cookie, so it can't be an @onclick. *@
 <AuthorizeView Context="auth">
-    @if (InRibbon)
-    {
-        <PopoverMenu TriggerClass="jn-avatar jn-account-toggle" AriaLabel="Account menu" TriggerTitle="@DisplayName"
-                     Placement="right-end" MenuClass="jn-account-menu">
-            <TriggerContent>@Initials</TriggerContent>
-            <ChildContent>
-                <div class="jn-menu-header"><span class="jn-account-name">@DisplayName</span></div>
-                <a role="menuitem" class="jn-menu-item" href="/account"><SvgIcon Name="IconName.User" />My account</a>
-                <AuthorizeView Roles="Admin" Context="adminAuth">
-                    <a role="menuitem" class="jn-menu-item" href="/settings"><SvgIcon Name="IconName.Settings" />Administration</a>
-                </AuthorizeView>
-                <hr class="jn-menu-sep" />
-                <form method="post" action="/logout">
-                    <button type="submit" role="menuitem" class="jn-menu-item"><SvgIcon Name="IconName.LogOut" />Sign out</button>
-                </form>
-            </ChildContent>
-        </PopoverMenu>
-    }
-    else
-    {
-        <div class="jn-account jn-mobile-only">
-            @* The ribbon's theme button isn't there below 900px, so it is repeated beside the account row. *@
-            <div class="jn-account-row">
-                <button type="button" class="jn-account-toggle" aria-expanded="@(_open ? "true" : "false")" @onclick="() => _open = !_open">
-                    <span class="jn-avatar">@Initials</span>
-                    <span class="jn-account-name">@DisplayName</span>
-                    <SvgIcon Name="IconName.ChevronDown" Class="@(_open ? "jn-chevron jn-chevron-open" : "jn-chevron")" />
-                </button>
-                <button type="button" class="jn-icon-btn" aria-label="Switch theme" title="@ThemeTitle" @onclick="() => OnToggleTheme.InvokeAsync()">
-                    <SvgIcon Name="@ThemeIcon" />
-                </button>
-            </div>
-            @if (_open)
-            {
-                <a class="jn-row jn-account-link" href="/account"><SvgIcon Name="IconName.User" />My account</a>
-                <AuthorizeView Roles="Admin" Context="adminAuth">
-                    <a class="jn-row jn-account-link" href="/settings"><SvgIcon Name="IconName.Settings" />Administration</a>
-                </AuthorizeView>
-                <form method="post" action="/logout" class="jn-signout">
-                    <button type="submit" class="jn-btn">Sign out</button>
-                </form>
-            }
-        </div>
-    }
+    <PopoverMenu TriggerClass="jn-row jn-account-toggle" AriaLabel="Account menu" TriggerTitle="@DisplayName"
+                 Placement="right-end" MenuClass="jn-account-menu">
+        <TriggerContent>
+            <span class="jn-avatar">@Initials</span>
+            <span class="jn-row-name jn-account-name">@DisplayName</span>
+        </TriggerContent>
+        <ChildContent>
+            <div class="jn-menu-header"><span class="jn-account-name">@DisplayName</span></div>
+            <a role="menuitem" class="jn-menu-item" href="/account"><SvgIcon Name="IconName.User" />My account</a>
+            <AuthorizeView Roles="Admin" Context="adminAuth">
+                <a role="menuitem" class="jn-menu-item" href="/settings"><SvgIcon Name="IconName.Settings" />Administration</a>
+            </AuthorizeView>
+            <hr class="jn-menu-sep" />
+            <form method="post" action="/logout">
+                <button type="submit" role="menuitem" class="jn-menu-item"><SvgIcon Name="IconName.LogOut" />Sign out</button>
+            </form>
+        </ChildContent>
+    </PopoverMenu>
 </AuthorizeView>
 
 @code {
@@ -55,19 +29,4 @@
 
     [Parameter, EditorRequired]
     public string Initials { get; set; } = "";
-
-    [Parameter]
-    public bool InRibbon { get; set; }
-
-    /// <summary>The sidebar variant's theme button (the ribbon has its own, in MainLayout).</summary>
-    [Parameter]
-    public IconName ThemeIcon { get; set; }
-
-    [Parameter]
-    public string ThemeTitle { get; set; } = "";
-
-    [Parameter]
-    public EventCallback OnToggleTheme { get; set; }
-
-    private bool _open;
 }

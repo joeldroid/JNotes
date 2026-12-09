@@ -6,14 +6,19 @@ namespace JNotes.Client.Layout;
 /// <summary>An open note tab as stored. No title: nothing a note says is written to the browser's storage.</summary>
 public sealed record WorkspaceTab(Guid NoteId, bool Edit);
 
-/// <summary>What <c>MainLayout</c> remembers across reloads, per user, in this browser.</summary>
+/// <summary>
+/// What <c>MainLayout</c> remembers across reloads, per user, in this browser. <paramref name="LeftCollapsed"/> true means
+/// the sidebar is the icon rail. <paramref name="TagsCollapsed"/> is optional in the stored JSON (absent = the Tags group is open),
+/// so data written before it existed stays valid at <see cref="WorkspaceStorage.CurrentVersion"/>.
+/// </summary>
 public sealed record WorkspaceSnapshot(
     int Version,
     bool LeftCollapsed,
     bool RightCollapsed,
     IReadOnlyList<string> ExpandedFolders,
     IReadOnlyList<WorkspaceTab> Tabs,
-    Guid? ActiveNoteId);
+    Guid? ActiveNoteId,
+    bool TagsCollapsed = false);
 
 // Client-local rather than in Contracts' JNotesJsonContext: this never crosses /api. Source-generated for trim safety.
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
@@ -28,7 +33,7 @@ public static class WorkspaceStorage
     private const int MaxFolders = 500;
     private const int MaxFolderKeyLength = 1024;
 
-    /// <summary>The default layout: both sidebars open, every folder closed, no tabs.</summary>
+    /// <summary>The default layout: both sidebars open, every folder closed, the Tags group open, no tabs.</summary>
     public static WorkspaceSnapshot Empty { get; } = new(CurrentVersion, false, false, [], [], null);
 
     /// <summary>Anything unreadable gives <see cref="Empty"/>; out-of-range data is dropped or clamped.</summary>

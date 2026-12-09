@@ -3,40 +3,76 @@
 
 <div class="jn-nav">
     <div class="jn-vault">
-        <img src="@Assets["img/jnotes-logo.png"]" alt="" />
-        <span>JNotes</span>
-        <span class="jn-grow"></span>
-        @* "New note": a plain link to the /notes/new draft (nothing is created until Save - NotePage holds an
-           in-memory draft). Signed-in only, because NavMenu also renders for anonymous NotFound/Error. *@
+        @* The whole sidebar's toggle, between the full sidebar and the icon rail. Not below 900px, where the sidebar is an
+           overlay opened from the view header. *@
         <AuthorizeView Context="auth">
-            <a class="jn-icon-btn jn-nav-new" href="/notes/new" aria-label="New note" title="New note"><SvgIcon Name="IconName.SquarePen" /></a>
-            <button type="button" class="jn-icon-btn" aria-label="Collapse all" title="Collapse all" @onclick="() => OnCollapseAll.InvokeAsync()">
-                <SvgIcon Name="IconName.ChevronsDownUp" />
+            <button type="button" class="jn-icon-btn jn-desktop-only jn-sidebar-toggle" aria-label="Toggle left sidebar"
+                    aria-expanded="@(Rail ? "false" : "true")" aria-controls="jn-sidebar"
+                    title="@(Rail ? "Expand sidebar" : "Collapse sidebar")" @onclick="() => OnToggleSidebar.InvokeAsync()">
+                <SvgIcon Name="IconName.PanelLeft" />
             </button>
         </AuthorizeView>
+        <img src="@Assets["img/jnotes-logo.png"]" alt="" />
+        <span class="jn-vault-name">JNotes</span>
+        <span class="jn-grow"></span>
+        @if (!Rail)
+        {
+            <AuthorizeView Context="auth">
+                <button type="button" class="jn-icon-btn" aria-label="Collapse all" title="Collapse all" @onclick="() => OnCollapseAll.InvokeAsync()">
+                    <SvgIcon Name="IconName.ChevronsDownUp" />
+                </button>
+            </AuthorizeView>
+        }
     </div>
 
     <AuthorizeView Context="auth">
-        @* Clicking the field starts a fresh search (see ClearSearch). *@
-        <label class="jn-search">
-            <SvgIcon Name="IconName.Search" />
-            <input placeholder="Search notes" aria-label="Search notes" @bind="_searchText" @bind:event="oninput"
-                   @onkeydown="OnSearchKeyDown" @onclick="ClearSearch" />
-        </label>
+        @* "New note": a plain link to the /notes/new draft (nothing is created until Save - NotePage holds an
+           in-memory draft). Signed-in only, because NavMenu also renders for anonymous NotFound/Error. *@
+        <div class="jn-nav-top">
+            <a class="jn-row jn-nav-new" href="/notes/new" title="@RailTitle("New note")">
+                <SvgIcon Name="IconName.SquarePen" />
+                <span class="jn-row-name">New note</span>
+            </a>
+            @if (Rail)
+            {
+                @* The rail has no room for the field: the icon opens the sidebar and focuses it (OnAfterRenderAsync). *@
+                <button type="button" class="jn-row jn-nav-search" aria-label="Search notes" title="Search notes"
+                        @onclick="ExpandForSearchAsync">
+                    <SvgIcon Name="IconName.Search" />
+                </button>
+            }
+            else
+            {
+                @* Clicking the field starts a fresh search (see ClearSearch). *@
+                <label class="jn-search">
+                    <SvgIcon Name="IconName.Search" />
+                    <input @ref="_searchInput" placeholder="Search notes" aria-label="Search notes" @bind="_searchText" @bind:event="oninput"
+                           @onkeydown="OnSearchKeyDown" @onclick="ClearSearch" />
+                </label>
+            }
+        </div>
     </AuthorizeView>
 
     <nav class="jn-tree" aria-label="Main navigation">
-        <TagTreeView Tree="Tree" Recent="RecentNotes" Expanded="Expanded" OnToggle="OnToggle" />
+        <TagTreeView Tree="Tree" Recent="RecentNotes" Expanded="Expanded" OnToggle="OnToggle"
+                     Rail="Rail" TagsOpen="TagsOpen" OnToggleTags="OnToggleTags" />
     </nav>
 
-    @* Signed-in only, so an anonymous NotFound/Error page doesn't say which release is running. *@
     <AuthorizeView Context="auth">
-        <div class="jn-version">version: @AppVersion.Current</div>
+        <div class="jn-sidebar-foot">
+            <button type="button" class="jn-row" aria-label="Switch theme" title="@ThemeTitle" @onclick="() => OnToggleTheme.InvokeAsync()">
+                <SvgIcon Name="@ThemeIcon" />
+                <span class="jn-row-name">Switch theme</span>
+            </button>
+            <AccountMenu DisplayName="@DisplayName" Initials="@Initials" />
+        </div>
     </AuthorizeView>
 
-    @* Must stay the last child of div.jn-nav (shown below 900px only - above that the same widget lives in the ribbon). *@
-    <AccountMenu InRibbon="false" DisplayName="@DisplayName" Initials="@Initials"
-                 ThemeIcon="ThemeIcon" ThemeTitle="@ThemeTitle" OnToggleTheme="OnToggleTheme" />
+    @* The bottom strip, level with the page's status bar. Signed-in only, so an anonymous NotFound/Error page doesn't say
+       which release is running. The rail keeps the strip and hides the text. *@
+    <AuthorizeView Context="auth">
+        <div class="jn-version"><span>version: @AppVersion.Current</span></div>
+    </AuthorizeView>
 </div>
 
 @code {
@@ -58,6 +94,22 @@
     [Parameter]
     public EventCallback<string> OnToggle { get; set; }
 
+    /// <summary>True while the sidebar is the icon rail (labels visually hidden, groups closed).</summary>
+    [Parameter]
+    public bool Rail { get; set; }
+
+    [Parameter]
+    public bool TagsOpen { get; set; } = true;
+
+    [Parameter]
+    public EventCallback OnToggleSidebar { get; set; }
+
+    [Parameter]
+    public EventCallback OnExpandSidebar { get; set; }
+
+    [Parameter]
+    public EventCallback OnToggleTags { get; set; }
+
     [Parameter]
     public EventCallback OnCollapseAll { get; set; }
 
@@ -71,6 +123,37 @@
     public EventCallback OnToggleTheme { get; set; }
 
     private string _searchText = "";
+    private ElementReference _searchInput;
+    // Set by the rail's search icon; the next render that has the field focuses it.
+    private bool _focusSearch;
+
+    // A tooltip only while the label is hidden; the theme button keeps its own title because that one says what a click does.
+    private string? RailTitle(string label) => Rail ? label : null;
+
+    private async Task ExpandForSearchAsync()
+    {
+        _focusSearch = true;
+        await OnExpandSidebar.InvokeAsync();
+    }
+
+    // NavMenu runs in /settings' circuit as well, so the interop is guarded (BL0016 is off in this project).
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusSearch && !Rail)
+        {
+            _focusSearch = false;
+            try
+            {
+                await _searchInput.FocusAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+            catch (JSException)
+            {
+            }
+        }
+    }
 
     private void ClearSearch()
     {

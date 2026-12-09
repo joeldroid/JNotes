@@ -39,7 +39,7 @@ public sealed class ShellTests(UiAppFixture app, ITestOutputHelper output)
         await UiSession.RunAsync(async () =>
         {
             await s.GotoInteractiveAsync("/");
-            var avatar = s.Page.Locator(".jn-ribbon .jn-account-toggle");
+            var avatar = Ui.AccountToggle(s.Page);
             await avatar.FocusAsync();
             await s.Page.Keyboard.PressAsync("Enter");
 
@@ -147,8 +147,8 @@ public sealed class ShellTests(UiAppFixture app, ITestOutputHelper output)
             Assert.Equal(before, Volatile.Read(ref dispatched));
 
             // The count does see events.
-            await s.Page.GetByRole(AriaRole.Button, new() { Name = "Toggle left sidebar" }).ClickAsync();
-            await Expect(s.Page.Locator(".jn-sidebar")).ToBeHiddenAsync();
+            await Ui.SidebarToggle(s.Page).ClickAsync();
+            await Ui.ExpectRailAsync(s.Page, true);
             Assert.True(Volatile.Read(ref dispatched) > before, "No dispatched event was seen for a click.");
 
             await s.Page.SetViewportSizeAsync(800, 900);

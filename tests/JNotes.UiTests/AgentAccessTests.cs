@@ -208,7 +208,7 @@ public sealed class AgentAccessTests(UiAppFixture app, ITestOutputHelper output)
         Assert.True(report.Length == 0, $"Sideways scroll with {state}: {report}");
     }
 
-    // Below 900px the ribbon is hidden, so the usual "signed in" sign (its New note link) isn't there.
+    // Below 900px the sidebar is closed, so the usual "signed in" sign (its New note link) isn't there.
     private static async Task SignInOnPhoneAsync(IPage page, string username, string password)
     {
         await page.GotoAsync("/login");

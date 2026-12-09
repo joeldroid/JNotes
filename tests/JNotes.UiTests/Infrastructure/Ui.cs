@@ -64,8 +64,45 @@ public static partial class Ui
     public static Task<string> ListStyleAsync(ILocator element) =>
         element.EvaluateAsync<string>("e => getComputedStyle(e).listStyleType");
 
-    /// <summary>The left sidebar. The ribbon has links with the same names, so a sidebar link is looked up in here.</summary>
+    /// <summary>The one left sidebar (icon + label rows, a footer with theme and the account; an icon rail when collapsed).</summary>
     public static ILocator Sidebar(IPage page) => page.Locator(".jn-sidebar");
+
+    /// <summary>The sidebar's collapse/expand toggle.</summary>
+    public static ILocator SidebarToggle(IPage page) =>
+        page.GetByRole(AriaRole.Button, new() { Name = "Toggle left sidebar", Exact = true });
+
+    /// <summary>The account widget's trigger in the sidebar footer.</summary>
+    public static ILocator AccountToggle(IPage page) => page.Locator(".jn-sidebar .jn-account-toggle");
+
+    /// <summary>Waits for the sidebar to be the icon rail (<c>rail</c>) or the full sidebar, by class, toggle state and width.</summary>
+    public static async Task ExpectRailAsync(IPage page, bool rail)
+    {
+        var shell = page.Locator(".jn-shell");
+        if (rail)
+        {
+            await Expect(shell).ToHaveClassAsync(new Regex(@"\bjn-rail\b"));
+        }
+        else
+        {
+            await Expect(shell).Not.ToHaveClassAsync(new Regex(@"\bjn-rail\b"));
+        }
+
+        await Expect(SidebarToggle(page)).ToHaveAttributeAsync("aria-expanded", rail ? "false" : "true");
+        // Playwright for .NET has no polling assertion for a computed value, so poll for up to the expect timeout.
+        double width = 0;
+        for (var attempt = 0; attempt < 150; attempt++)
+        {
+            width = await Sidebar(page).EvaluateAsync<double>("e => e.getBoundingClientRect().width");
+            if (rail ? width <= 52 : width >= 250)
+            {
+                return;
+            }
+
+            await Task.Delay(100);
+        }
+
+        Assert.Fail($"Sidebar width {width} for rail={rail}.");
+    }
 
     /// <summary>The note tab strip above the view header.</summary>
     public static ILocator Tabs(IPage page) => page.Locator(".jn-tabs");

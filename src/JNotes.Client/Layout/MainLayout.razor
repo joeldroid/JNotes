@@ -11,43 +11,27 @@
 @* .jn-shell is the "interactive" marker: only this layout renders it, and with prerender off this layout exists only once
    a renderer has started (boot.css and the UI tests rely on that). AuthLayout must never use the class.
 
-   The ribbon duplicates the sidebar's links. All of them are plain hrefs, so the router force-loads across render modes.
+   The sidebar's links are plain hrefs, so the router force-loads across render modes.
 
    Escape closes the narrow-screen overlays through ui.js, which clicks the scrim: no key handler here, since it would run
    (and re-render the layout) on every key typed anywhere.
 
-   The shell renders only once the workspace is known (LoadWorkspaceAsync), so a collapsed sidebar never flashes open. *@
+   The shell renders only once the workspace is known (LoadWorkspaceAsync), so a collapsed sidebar (the icon rail) never
+   flashes open. *@
 @if (_workspaceReady)
 {
-    <div class="jn-shell @(_leftCollapsed ? "jn-no-left" : null) @(_rightCollapsed ? "jn-no-right" : null) @(_mobileNavOpen ? "jn-m-left" : null) @(_mobileRightOpen ? "jn-m-right" : null)">
-        @* First in the tab order, so a keyboard user can pass the ribbon, the sidebar and up to 20 note tabs (two stops each).
+    <div class="jn-shell @(Rail ? "jn-rail" : null) @(_rightCollapsed ? "jn-no-right" : null) @(_mobileNavOpen ? "jn-m-left" : null) @(_mobileRightOpen ? "jn-m-right" : null)">
+        @* First in the tab order, so a keyboard user can pass the sidebar and up to 20 note tabs (two stops each).
            ui.js focuses the page: a plain "#" link would be a navigation to the router. *@
         <a class="jn-skip" href="#jn-page">Skip to content</a>
-        <nav class="jn-ribbon" aria-label="Ribbon">
-            <AuthorizeView Context="auth">
-                <button type="button" class="jn-icon-btn" aria-label="Toggle left sidebar" title="Toggle left sidebar"
-                        aria-pressed="@(_leftCollapsed ? "false" : "true")" @onclick="ToggleLeft">
-                    <SvgIcon Name="IconName.PanelLeft" />
-                </button>
-                <a class="jn-icon-btn" href="/notes/new" aria-label="New note" title="New note"><SvgIcon Name="IconName.SquarePen" /></a>
-                <a class="jn-icon-btn" href="/" aria-label="All notes" title="All notes"><SvgIcon Name="IconName.Files" /></a>
-                <a class="jn-icon-btn" href="/shared" aria-label="Shared with me" title="Shared with me"><SvgIcon Name="IconName.Users" /></a>
-                <a class="jn-icon-btn" href="/trash" aria-label="Trash" title="Trash"><SvgIcon Name="IconName.Trash" /></a>
-                <span class="jn-grow"></span>
-                <button type="button" class="jn-icon-btn" aria-label="Switch theme" title="@ThemeTitle" @onclick="ToggleThemeAsync">
-                    <SvgIcon Name="@ThemeIcon" />
-                </button>
-                <AuthorizeView Roles="Admin" Context="adminAuth">
-                    <a class="jn-icon-btn" href="/settings" aria-label="Administration" title="Administration"><SvgIcon Name="IconName.Settings" /></a>
-                </AuthorizeView>
-                <AccountMenu InRibbon="true" DisplayName="@DisplayName" Initials="@Initials" />
-            </AuthorizeView>
-        </nav>
 
-        @* One sidebar for both widths (an overlay below 900px), so NavMenu and its search box exist once. *@
-        <aside class="jn-sidebar" aria-label="Notes">
+        @* One sidebar for both widths (an overlay below 900px), so NavMenu and its search box exist once. Collapsed it is an
+           icon rail (jn-rail), not hidden. *@
+        <aside class="jn-sidebar" id="jn-sidebar" aria-label="Notes">
             <NavMenu DisplayName="@DisplayName" Initials="@Initials" RecentNotes="_recentNotes"
                      Tree="_tree" Expanded="_expanded" OnToggle="ToggleFolder" OnCollapseAll="CollapseAll"
+                     Rail="Rail" TagsOpen="!_tagsCollapsed" OnToggleSidebar="ToggleLeft" OnExpandSidebar="ExpandSidebar"
+                     OnToggleTags="ToggleTags"
                      ThemeIcon="ThemeIcon" ThemeTitle="@ThemeTitle" OnToggleTheme="ToggleThemeAsync" />
         </aside>
 
@@ -101,10 +85,16 @@
 
 @code {
     // The sidebars' toggles (900px and up, part of the stored workspace) and their overlays below that (never stored).
+    // _leftCollapsed means the icon rail. The rail exists only while the narrow overlay isn't open, so C# and CSS agree
+    // without viewport detection: the overlay always shows the labelled sidebar.
     private bool _leftCollapsed;
     private bool _rightCollapsed;
     private bool _mobileNavOpen;
     private bool _mobileRightOpen;
+    // The Tags group in the sidebar (open by default; part of the stored workspace).
+    private bool _tagsCollapsed;
+
+    private bool Rail => _leftCollapsed && !_mobileNavOpen;
 
     private MyAccount? _me;
 
@@ -257,6 +247,7 @@
             var snapshot = WorkspaceStorage.Parse(json);
             _leftCollapsed = snapshot.LeftCollapsed;
             _rightCollapsed = snapshot.RightCollapsed;
+            _tagsCollapsed = snapshot.TagsCollapsed;
             _expanded.UnionWith(snapshot.ExpandedFolders);
             _tabs.Restore(snapshot.Tabs, snapshot.ActiveNoteId);
             _lastSavedWorkspace = WorkspaceStorage.Serialize(snapshot);
@@ -286,7 +277,7 @@
 
         var (tabs, active) = _tabs.ToStorage();
         var json = WorkspaceStorage.Serialize(new WorkspaceSnapshot(
-            WorkspaceStorage.CurrentVersion, _leftCollapsed, _rightCollapsed, [.. _expanded], tabs, active));
+            WorkspaceStorage.CurrentVersion, _leftCollapsed, _rightCollapsed, [.. _expanded], tabs, active, _tagsCollapsed));
         if (json == _lastSavedWorkspace)
         {
             return;
@@ -624,14 +615,45 @@
         PersistWorkspace();
     }
 
+    // In the rail a group icon only opens: the rail never showed the group as open, so there is nothing to close.
     private void ToggleFolder(string key)
     {
-        if (!_expanded.Remove(key))
+        if (Rail)
+        {
+            _leftCollapsed = false;
+            _expanded.Add(key);
+        }
+        else if (!_expanded.Remove(key))
         {
             _expanded.Add(key);
         }
 
         PersistWorkspace();
+    }
+
+    private void ToggleTags()
+    {
+        if (Rail)
+        {
+            _leftCollapsed = false;
+            _tagsCollapsed = false;
+        }
+        else
+        {
+            _tagsCollapsed = !_tagsCollapsed;
+        }
+
+        PersistWorkspace();
+    }
+
+    // The rail's search icon: the sidebar opens and NavMenu focuses the input.
+    private void ExpandSidebar()
+    {
+        if (_leftCollapsed)
+        {
+            _leftCollapsed = false;
+            PersistWorkspace();
+        }
     }
 
     private void CollapseAll()

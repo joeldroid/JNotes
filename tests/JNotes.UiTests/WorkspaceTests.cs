@@ -39,13 +39,16 @@ public sealed class WorkspaceTests(UiAppFixture app, ITestOutputHelper output)
             await Expect(s.Page.Locator(".jn-right")).ToBeVisibleAsync();
             await ToggleAsync(s.Page, "Toggle right sidebar");
             await ToggleAsync(s.Page, "Toggle left sidebar");
-            await Expect(s.Page.Locator(".jn-sidebar")).ToBeHiddenAsync();
+            await Ui.ExpectRailAsync(s.Page, true);
 
             await s.GotoInteractiveAsync($"/notes/{idB}");
 
             await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = titleB, Level = 1 })).ToBeVisibleAsync();
-            await Expect(s.Page.Locator(".jn-sidebar")).ToBeHiddenAsync();
+            await Ui.ExpectRailAsync(s.Page, true);
             await Expect(s.Page.Locator(".jn-right")).ToBeHiddenAsync();
+            // The rail shows no folder: expanding the sidebar shows the remembered one still open.
+            await ToggleAsync(s.Page, "Toggle left sidebar");
+            await Ui.ExpectRailAsync(s.Page, false);
             await Expect(folder).ToHaveAttributeAsync("aria-expanded", "true");
             await Expect(Ui.Tabs(s.Page).Locator(".jn-tab-label")).ToHaveTextAsync([titleA, titleB]);
             await Ui.Tab(s.Page, titleA).ClickAsync();
@@ -61,12 +64,12 @@ public sealed class WorkspaceTests(UiAppFixture app, ITestOutputHelper output)
         {
             await s.GotoInteractiveAsync("/");
             await ToggleAsync(s.Page, "Toggle left sidebar");
-            await Expect(s.Page.Locator(".jn-sidebar")).ToBeHiddenAsync();
+            await Ui.ExpectRailAsync(s.Page, true);
             await s.Page.AddInitScriptAsync(
                 """
                 window.__sawLeft = false;
                 new MutationObserver(() => {
-                    if (document.querySelector('.jn-shell:not(.jn-no-left) .jn-sidebar')) {
+                    if (document.querySelector('.jn-shell:not(.jn-rail) .jn-sidebar')) {
                         window.__sawLeft = true;
                     }
                 }).observe(document, { childList: true, subtree: true, attributes: true });
@@ -74,11 +77,11 @@ public sealed class WorkspaceTests(UiAppFixture app, ITestOutputHelper output)
 
             await s.GotoInteractiveAsync("/");
 
-            await Expect(s.Page.Locator(".jn-sidebar")).ToBeHiddenAsync();
+            await Ui.ExpectRailAsync(s.Page, true);
             Assert.False(await s.Page.EvaluateAsync<bool>("() => window.__sawLeft"));
-            // The watch does see an open sidebar.
+            // The watch does see an expanded sidebar.
             await ToggleAsync(s.Page, "Toggle left sidebar");
-            await Expect(s.Page.Locator(".jn-sidebar")).ToBeVisibleAsync();
+            await Ui.ExpectRailAsync(s.Page, false);
             Assert.True(await s.Page.EvaluateAsync<bool>("() => window.__sawLeft"));
         }, s);
     }
@@ -219,28 +222,28 @@ public sealed class WorkspaceTests(UiAppFixture app, ITestOutputHelper output)
             await s.GotoInteractiveAsync($"/notes/{id}");
             await Expect(Ui.Tab(s.Page, title)).ToBeVisibleAsync();
             await ToggleAsync(s.Page, "Toggle left sidebar");
-            await Expect(s.Page.Locator(".jn-sidebar")).ToBeHiddenAsync();
+            await Ui.ExpectRailAsync(s.Page, true);
             Assert.NotNull(await StoredAsync(s.Page, user));
 
-            // The ribbon's account menu.
-            await s.Page.Locator(".jn-ribbon .jn-account-toggle").ClickAsync();
+            // The sidebar's account menu (here the rail's avatar).
+            await Ui.AccountToggle(s.Page).ClickAsync();
             await Ui.MenuItem(s.Page, "Sign out").ClickAsync();
             await s.Page.WaitForURLAsync(new Regex("/login$"));
             Assert.Null(await StoredAsync(s.Page, user));
 
             await SignInAsync(s.Page, user);
             await s.Page.WaitForLoadStateAsync(LoadState.NetworkIdle);
-            await Expect(s.Page.Locator(".jn-sidebar")).ToBeVisibleAsync();
+            await Ui.ExpectRailAsync(s.Page, false);
             await Expect(Ui.Tabs(s.Page)).ToHaveCountAsync(0);
 
-            // The sidebar's own Sign out, below 900px.
+            // The same menu with the sidebar open as an overlay, below 900px.
             await s.GotoInteractiveAsync($"/notes/{id}");
             await Expect(Ui.Tab(s.Page, title)).ToBeVisibleAsync();
             Assert.NotNull(await StoredAsync(s.Page, user));
             await s.Page.SetViewportSizeAsync(800, 900);
             await s.Page.GetByRole(AriaRole.Button, new() { Name = "Open sidebar" }).ClickAsync();
-            await Ui.Sidebar(s.Page).Locator(".jn-account-toggle").ClickAsync();
-            await Ui.Sidebar(s.Page).GetByRole(AriaRole.Button, new() { Name = "Sign out" }).ClickAsync();
+            await Ui.AccountToggle(s.Page).ClickAsync();
+            await Ui.MenuItem(s.Page, "Sign out").ClickAsync();
             await s.Page.WaitForURLAsync(new Regex("/login$"));
             Assert.Null(await StoredAsync(s.Page, user));
         }, s);
@@ -259,7 +262,7 @@ public sealed class WorkspaceTests(UiAppFixture app, ITestOutputHelper output)
             await s.Page.EvaluateAsync("k => localStorage.setItem(k, '{not json')", Key(app.Admin));
 
             await s.GotoInteractiveAsync("/");
-            await Expect(s.Page.Locator(".jn-sidebar")).ToBeVisibleAsync();
+            await Ui.ExpectRailAsync(s.Page, false);
             await Expect(Ui.Tabs(s.Page)).ToHaveCountAsync(0);
 
             // Only JNotes' own keys: blazor.web.js writes to localStorage too, without catching anything.
@@ -276,9 +279,9 @@ public sealed class WorkspaceTests(UiAppFixture app, ITestOutputHelper output)
             await s.GotoInteractiveAsync($"/notes/{id}");
             await Expect(Ui.Tab(s.Page, title)).ToBeVisibleAsync();
             await ToggleAsync(s.Page, "Toggle left sidebar");
-            await Expect(s.Page.Locator(".jn-sidebar")).ToBeHiddenAsync();
+            await Ui.ExpectRailAsync(s.Page, true);
             await ToggleAsync(s.Page, "Toggle left sidebar");
-            await Expect(s.Page.Locator(".jn-sidebar")).ToBeVisibleAsync();
+            await Ui.ExpectRailAsync(s.Page, false);
             Assert.Equal("{not json", await StoredAsync(s.Page, app.Admin)); // nothing could be written
         }, s);
     }
@@ -320,9 +323,9 @@ public sealed class WorkspaceTests(UiAppFixture app, ITestOutputHelper output)
 
             // ... and what the user does next doesn't replace what was stored.
             await ToggleAsync(s.Page, "Toggle left sidebar");
-            await Expect(s.Page.Locator(".jn-sidebar")).ToBeHiddenAsync();
+            await Ui.ExpectRailAsync(s.Page, true);
             await ToggleAsync(s.Page, "Toggle left sidebar");
-            await Expect(s.Page.Locator(".jn-sidebar")).ToBeVisibleAsync();
+            await Ui.ExpectRailAsync(s.Page, false);
             Assert.Equal(stored, await StoredAsync(s.Page, app.Admin));
         }, s);
     }
@@ -383,7 +386,7 @@ public sealed class WorkspaceTests(UiAppFixture app, ITestOutputHelper output)
             var search = s.Page.GetByLabel("Search notes");
             await search.FocusAsync();
             await s.Page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark });
-            await Expect(s.Page.Locator(".jn-ribbon").GetByRole(AriaRole.Button, new() { Name = "Switch theme" }))
+            await Expect(Ui.Sidebar(s.Page).GetByRole(AriaRole.Button, new() { Name = "Switch theme" }))
                 .ToHaveAttributeAsync("title", "Switch to light theme");
             await Expect(search).ToBeFocusedAsync();
 
@@ -415,7 +418,7 @@ public sealed class WorkspaceTests(UiAppFixture app, ITestOutputHelper output)
 
     private static Task CtrlClickAsync(ILocator link) => link.ClickAsync(new() { Modifiers = [KeyboardModifier.ControlOrMeta] });
 
-    // The ribbon's or view header's toggle (the narrow-screen one is hidden at this width).
+    // The sidebar's or view header's toggle (the narrow-screen one is hidden at this width).
     private static Task ToggleAsync(IPage page, string name) =>
         page.GetByRole(AriaRole.Button, new() { Name = name, Exact = true }).ClickAsync();
 

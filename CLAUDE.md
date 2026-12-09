@@ -192,7 +192,7 @@ the server." with a Retry (reload) button.
   the browser and the `/settings` circuit, so they may inject **only services registered on both sides**: `INoteService`,
   `IAccountService`, `AuthenticationStateProvider`, `NavigationManager`, `IJSRuntime`, `ILogger<>`, `RouteAssemblies`. A
   WASM-only service (`ClientSession`, `IImageUploadService`) injected there breaks `/settings` with an activation error —
-  the build and ApiTests don't catch it; the Administration UI tests do. `MainLayout` (the theme) and
+  the build and ApiTests don't catch it; the Administration UI tests do. `MainLayout` (the theme and the workspace), `NavMenu` (focusing the search field after the rail's Search icon) and
   `Components/Dialog.razor` are the dual-mode components that use JS interop, and they keep their
   `JSDisconnectedException` guards; any other such use needs one too.
 
@@ -208,8 +208,7 @@ i.e. follow the operating system. `wwwroot/js/theme.js` is a classic script **fi
 resolved before anything is painted (no flash): `jnotesTheme.apply(pref)` sets both attributes, keeps My account's
 `input[name=theme]` radios in step and tells watchers (`MainLayout` registers itself with `watch`/`unwatch`, under a key it
 generates, so its button shows the theme in use); under `System` it follows `prefers-color-scheme` live, and a `MutationObserver` re-resolves after
-Blazor's enhanced navigation patches `<html>` on the static pages back to the server's guess. The "Switch theme" button (in
-the ribbon, repeated in the sidebar's account section below 900px) and My account's "Appearance" radios both apply first and
+Blazor's enhanced navigation patches `<html>` on the static pages back to the server's guess. The "Switch theme" button (a row in the sidebar's footer, at every width) and My account's "Appearance" radios both apply first and
 then save. `mermaid-preview.js` follows `data-theme`. PDF export is always light, via its own `note-pdf.css`.
 
 **UI is our own components** (no UI framework or component library, and no external requests). Things that aren't obvious:
@@ -385,7 +384,7 @@ would, so every access check is unchanged and **the client is untrusted**.
   rule). `Settings.razor` (`/settings`, page title "Administration", `[Authorize(Roles = "Admin")]`, **the only page left on a
   Blazor Server circuit**)
   holds Security, Storage, Index, Images, the user table and add/edit/delete user; its
-  "Administration" item in the account widget (and the ribbon's gear; there is no sidebar link) sits inside
+  "Administration" item in the account widget (there is no sidebar row for it) sits inside
   `<AuthorizeView Roles="Admin" Context="adminAuth">`, but that is cosmetic — the
   route attribute is what stops a Member (they get `Routes.razor`'s "not authorized" message). The links between the two
   pages cross render modes and rely on the router's force-load (see "Render-mode split"). The inner
@@ -405,40 +404,54 @@ would, so every access check is unchanged and **the client is untrusted**.
   components — the same code runs in the browser and inside `/settings`' circuit — so they inject only the services
   registered on both sides (see "Render-mode split"); `TagTreeView` and `AccountMenu` inject nothing. `NavMenu`'s search
   `NavigateTo` passes `forceLoad: RendererInfo.Name != "WebAssembly"` so a search from Administration lands on the WASM list.
-- **Shell:** `MainLayout` renders `div.jn-shell` (`shell.css`): a ribbon (`nav.jn-ribbon`: toggle left sidebar, New note,
-  All notes, Shared with me, Trash, and at the bottom Switch theme, Administration for admins and the account avatar), the
-  sidebar (`aside.jn-sidebar`, a single `NavMenu`), a view header over the page (`main.jn-page`, which is what scrolls), a
+- **Shell:** `MainLayout` renders `div.jn-shell` (`shell.css`; the grid is sidebar | main | right sidebar, there is no ribbon): the
+  sidebar (`aside.jn-sidebar#jn-sidebar`, a single `NavMenu`), a view header over the page (`main.jn-page`, which is what scrolls), a
   right sidebar (`aside.jn-right`) and a status bar (`footer.jn-status`). A page fills the header, right sidebar and status
   bar through the `SectionOutlet`s named in `Layout/ShellSections.cs` (`Crumb`, `ViewActions`, `RightSidebar`, `Status`)
   with `SectionContent`; the content stays the page's, so its handlers run there and it goes when the page does. **The right
   column exists only while the page provides `div.jn-right-panels`** (a `:has()` rule in `shell.css`, which also hides the
-  "Toggle right sidebar" button elsewhere). The ribbon's and header's toggles collapse the sidebars (part of the
-  remembered workspace, see "Tabs and workspace"). Below
-  900px the ribbon is hidden, the view header gains an "Open sidebar" button and both sidebars are overlays with a scrim
+  "Toggle right sidebar" button elsewhere). **The left sidebar's toggle sits in the sidebar header** ("Toggle left sidebar",
+  `aria-expanded`/`aria-controls="jn-sidebar"`, hidden below 900px by `jn-desktop-only`) and the right one in the view header; both
+  are part of the remembered workspace (see "Tabs and workspace"). **Collapsed, the left sidebar is an icon-only rail, not
+  hidden:** `MainLayout.Rail` (`_leftCollapsed && !_mobileNavOpen`, so the narrow overlay always shows the labelled sidebar and
+  C# and CSS agree with no viewport detection) puts `jn-rail` on the shell and `--jn-left-column` becomes `--rail-w` (48px,
+  `tokens.css`); expanded it is `--left-w` (308px, what the old ribbon + sidebar took, so the tab-capacity numbers below
+  stay). The rail rules live in the 900px-and-up media query of `shell.css`, so they never touch the overlay. Below
+  900px the view header gains an "Open sidebar" button and both sidebars are overlays with a scrim
   (so the menu, and its search box state, exists once); the scrim, Escape, any navigation or picking an outline entry closes them — plain flags, with
   no viewport detection. Escape is a delegated listener in `ui.js` that clicks the scrim while an overlay is open; the
   layout has no key handler, which would run (a round trip on `/settings`) for every key typed. The right toggle is two buttons switched by CSS, because that column starts open on a wide
-  screen and the overlay starts closed. The ribbon repeats the sidebar's link names. **Skip link:** the first element in the shell is `a.jn-skip` ("Skip to content", `shell.css`: off-screen until focused, fixed so it takes no grid cell), so the ribbon, sidebar and up to 20 tabs (two stops each) can be passed in one keypress. Its `href="#jn-page"` is never followed: a capture-phase `click` listener in `ui.js` stops the event before the router sees it and focuses `main.jn-page` (`id="jn-page"`, `tabindex="-1"`, no focus ring).
-- **Account widget:** `AccountMenu.razor` (injects nothing) is rendered twice — in the ribbon (`InRibbon`, a `PopoverMenu`
-  opening to the right; its trigger shows the initials and has the display name as its title; items "My account", for admins
-  only "Administration", and "Sign out") and at the bottom of `NavMenu` (`.jn-mobile-only`, shown below 900px: a toggle
-  with `aria-expanded` over the same two links, class `jn-account-link`, and the same form, with a copy of the "Switch theme"
-  button beside it). The admin item is wrapped in a nested `<AuthorizeView Roles="Admin" Context="adminAuth">`; the context
-  is renamed so it can't collide with the outer `auth` one. CSS shows one of the two (no JS, no flash). The display name and
+  screen and the overlay starts closed. **Skip link:** the first element in the shell is `a.jn-skip` ("Skip to content", `shell.css`: off-screen until focused, fixed so it takes no grid cell), so the sidebar and up to 20 tabs (two stops each) can be passed in one keypress. Its `href="#jn-page"` is never followed: a capture-phase `click` listener in `ui.js` stops the event before the router sees it and focuses `main.jn-page` (`id="jn-page"`, `tabindex="-1"`, no focus ring).
+- **Account widget:** `AccountMenu.razor` (injects nothing) is rendered once, in the sidebar's footer (`div.jn-sidebar-foot`) at every width: a
+  single `PopoverMenu` opening to the right (`Placement="right-end"`), whose trigger is a `jn-row jn-account-toggle` showing the
+  avatar and the display name (the name is visually hidden in the rail, and is the title; items "My account", for admins
+  only "Administration", and "Sign out"). There is no disclosure variant and no `InRibbon`. The admin item is wrapped in a nested `<AuthorizeView Roles="Admin" Context="adminAuth">`; the context
+  is renamed so it can't collide with the outer `auth` one. The display name and
   avatar initials (`UserInitials.Compute`, pure static: `FirstName[0]` + `LastName[0]` if both, else first two letters of
   first name, then username; max 2 chars) come from `IAccountService.GetMyAccountAsync` (`MyAccount.DisplayName`/`Initials`,
   computed in Core) once per page load in `MainLayout.OnInitializedAsync` and are passed down as parameters. Sign-out is
   still a plain `<form method="post" action="/logout">` with a submit button, never an `@onclick` (it must write
   `Set-Cookie`); "My account" is plain navigation, so a link is fine. Profile editing (`/account`) is reached only from this
-  widget; Administration (`/settings`) from this widget and the ribbon's gear. Neither has a sidebar entry.
-- **Order:** the vault header (logo, "JNotes" and, signed in, the New note icon link and "Collapse all"), Search, then
-  `TagTreeView`: All notes (with a count), All tags (a link to `/tags`), Shared with me (with a count), the Recent folder, a folder per tag, Untagged and Trash; then,
-  signed in only, the running version (`version: X.Y.Z`, `AppVersion.Current` from `JNotes.Contracts`: the release tag in a released image, else `0.0.0-dev`; a publish's
-  `-p:Version` reaches every project, so the browser needs no API call or service for it); below
-  900px the account section, which stays the last child of `div.jn-nav`. Search and the header's buttons are inside
-  `<AuthorizeView Context="auth">`, and so are Recent and the tag folders. Icons are `SvgIcon` (Lucide). The vendored
+  widget, and so is Administration (`/settings`). Neither has a sidebar row.
+- **Order:** every entry is a **row with an icon and a label** (`jn-row`: Lucide icon, `span.jn-row-name`, then a count or a trailing chevron).
+  The vault header (the sidebar toggle, logo, "JNotes" and, signed in, "Collapse all"), then, signed in, the **New note** row (a link to
+  `/notes/new`) and Search, then `TagTreeView`: All notes (with a count), Shared with me (with a count), the **Recent** group (History icon), the **Tags**
+  group (Tags icon) and Trash; then, signed in only, the footer (the Switch theme row and the account widget) and, at the very bottom and always the last child
+  of `div.jn-nav`, the running version (`version: X.Y.Z`, `AppVersion.Current` from `JNotes.Contracts`: the release tag in a released image, else `0.0.0-dev`; a publish's
+  `-p:Version` reaches every project, so the browser needs no API call or service for it). The version is a strip `--status-h` tall with
+  the status bar's top border, so the two line up; the rail keeps the strip and hides its text. Everything but All notes, Shared with me and Trash (which also render
+  for the anonymous `NotFound`/`Error`) is inside `<AuthorizeView Context="auth">`. **Tags is a collapsible group**, open by default and remembered as
+  `TagsCollapsed` (`MainLayout._tagsCollapsed`, `WorkspaceSnapshot`); it always renders for a signed-in user, even with no tags, and holds the "All tags" link
+  (`/tags`), then the tag folders and Untagged (an h2 with the button, like Recent). Icons are `SvgIcon` (Lucide). The vendored
   dependencies under `wwwroot/lib/` are mermaid, and Roboto for the PDF export only. The search field has a leading search
   icon and clears itself on every click. Labels are sentence case throughout.
+- **The rail.** Collapsed (`jn-rail`, 900px and up), the labels, counts and chevrons are **visually hidden, not removed** (`jn-row-name` is clipped to 1px, never
+  `display: none`), so a link keeps the name its text gives it and `title` is set **only in the rail** (`RailTitle`, where the label is hidden; the theme
+  button keeps its own title). A link icon still navigates and the sidebar stays a rail. A **group icon** (Recent, Tags) asks the layout to expand the sidebar and open the group
+  (`ToggleFolder`/`ToggleTags`: in the rail they only ever open, because the rail never showed the group as open); the group's button is the same element, so it keeps the focus. The Search icon
+  (a button, in the rail only) expands the sidebar and `NavMenu` focuses the input (`ExpandForSearchAsync` → `OnAfterRenderAsync` → `FocusAsync`, guarded for
+  `JSDisconnectedException`/`JSException` because `NavMenu` runs in `/settings`' circuit too, which makes it a dual-mode component that uses JS). "Collapse all" is hidden in the rail
+  and clears the folders and Recent but leaves the Tags group alone. Rail rows are 36px wide centred buttons; the logo and the version's text are hidden.
 - **Tag tree.** `TagTree.Build` (`JNotes.Contracts/Notes/`, pure static) turns the note list into folders: `/` in a tag
   nests (`PathSegments` trims segments and drops empty ones); segments **merge case-insensitively** although tags are
   case-sensitive in storage, labelled with the spelling most notes use (ties: ordinal first); a note appears under every
@@ -458,26 +471,28 @@ would, so every access check is unchanged and **the client is untrusted**.
   alone is an index of the top-level folders (the status bar counts only those) with a separate "N notes without a tag" link below, which is not a tag chip, and `/tags?untagged=true` (heading "Notes without a tag") lists those notes. The
   URLs come from `TagLinks` (`JNotes.Client/Notes/`; the path is one `Uri.EscapeDataString` value so any tag character
   survives and a `.`/`..` segment is never normalised away). The folder rows in the sidebar stay toggles, not links.
-- **"New note" lives in the sidebar header and the ribbon, not in `NoteList.razor`, so it works from any page.** Both are
-  plain links to `/notes/new`. They only navigate — **nothing is created until Save** (see the draft rules under
+- **"New note" is one row in the sidebar (above Search), not in `NoteList.razor`, so it works from any page.** It is a
+  plain link to `/notes/new`, in the rail too (exactly one link named "New note"; `UiAppFixture` waits on it). It only navigates — **nothing is created until Save** (see the draft rules under
   "Notes UI"). New notes start with an **empty title, tags, and body**. Navigating closes the mobile overlay for free. The
-  header link is inside an unqualified `<AuthorizeView Context="auth">` (not a manual `IsAuthenticated` check) because
+  row is inside an unqualified `<AuthorizeView Context="auth">` (not a manual `IsAuthenticated` check) because
   `NavMenu` also renders for `NotFound`/`Error` (`[AllowAnonymous]`, same `MainLayout`), and an anonymous session never gets
   a handler id for markup `AuthorizeView` didn't render.
   **No active-route indication on New note, deliberately:** it doesn't reflect an open `/notes/new`
   draft (the page itself makes that obvious), so `NavMenu` needs no `LocationChanged` subscription
   (`MainLayout` owns the one that refreshes Recent).
 - **Tabs and workspace.** Open notes have tabs above the view header (`NoteTabStrip`, which injects nothing; hidden below
-  900px), and each user's workspace (both sidebar flags, open folders, tabs with each tab's mode) is remembered in this
+  900px), and each user's workspace (both sidebar flags, open folders, the Tags group's state, tabs with each tab's mode) is remembered in this
   browser's `localStorage` under `jnotes.workspace.v1.{userId}`; there is nothing server-side. The rules are pure and
   unit-tested in `JNotes.Client/Layout/`: `NoteTabs`, `NoteRoute`, and `WorkspaceStorage` (versioned JSON with its own
   source-generated context, not `JNotesJsonContext`; unreadable data is the default layout, oversized data is clamped).
+  The left flag now means "the sidebar is the icon rail" (it used to mean hidden, so stored values stay valid); `TagsCollapsed` is an **optional**
+  trailing JSON property (absent = the group is open), so `CurrentVersion` is still 1 and the key unchanged.
   - **One tab per note**, at most one draft ("New note"), at most 20. **A new tab always goes at the right end and no tab
     ever moves** (replacing the note in a tab is not a new tab), so the leftmost tab that isn't active, the draft or the
     one behind it is also the one opened longest ago, before and after a reload; don't insert or reorder tabs without
     revisiting that. **A new tab that doesn't fit closes those leftmost tabs** (`NoteTabs.Evict`): "fits" is the tabs at
     their CSS `min-width` (120px, read from the DOM by `tabCapacity` in `workspace.js`, not repeated in code) in the strip
-    as it is when the tab is created: 5 at 1280px on a note page, 8 on a list page; the 20 limit stays as the upper bound.
+    as it is when the tab is created: 5 at 1280px on a note page, 8 on a list page with the sidebar expanded (the rail is 48px, which leaves the strip 260px wider than expanded); the 20 limit stays as the upper bound.
     Only *creating* a tab closes any: a background Ctrl/middle-click sends the capacity measured at the click with
     `OpenNoteInNewTab`; the draft or an appended note uses the one `workspace.js` captured at the last link click
     (`navigationCapacity`, read by `MainLayout.FitNewTabAsync` → `NoteTabs.FitNewTab`), because after the render the note
@@ -1121,14 +1136,16 @@ class). The first opt-in run downloads Chromium (~150 MB, to `~/Library/Caches/m
 - **Needs** the standing `jnotes-debug-db` PostgreSQL (the same connection string as the other tests); the PDF test
   also needs `jnotes-debug-pdf` (`GET /health` is probed at discovery) and otherwise reports Skipped. Other switches:
   `JNOTES_UI_HEADED=1`, `JNOTES_UI_SLOWMO=<ms>`, `JNOTES_UI_GOTENBERG_URL`. These are test-only; the app never reads them.
-- **Selectors:** the ribbon repeats the sidebar's link names, so scope a link to `Ui.Sidebar(page)` or `.jn-ribbon`; an
-  open dialog is `dialog[open]`; menu items and suggestions are found by their `menuitem`/`option` roles, and a native
+- **Selectors:** there is one sidebar, so scope a link to `Ui.Sidebar(page)`; `Ui.SidebarToggle`, `Ui.AccountToggle` and
+  `Ui.ExpectRailAsync(page, rail)` (shell class, toggle state and width) are the sidebar's helpers, and a link's name can carry
+  its count ("All notes 4") unless the sidebar is a rail. An open dialog is `dialog[open]`; menu items and suggestions are found by their `menuitem`/`option` roles, and a native
   `<select>` is driven with `SelectOptionAsync`.
 - **Covers** (see the classes): login, the sign-in throttle after ten wrong passwords (`SignInThrottleTests`), the single sidebar New note link, draft guards (Save without a title, the discard
   prompt), create/read/list/Recent (no type chip, read-only task lists, mermaid, image upload through the Image
   button), edit + autosave, the note page (`NotePageTests`: Ctrl/Cmd+E keeping unsaved typing and undo, a Read recipient
   held in Reading, a draft previewed before Save, switching notes, the outline, the sidebar toggles and overlays, every
-  ribbon action on a narrow screen), the tag tree (`TagTreeTests`), the tag page and the breadcrumb/tag-chip links to it (`TagPageTests`), light/dark/system theme including no flash and the
+  sidebar action on a narrow screen), the sidebar and its icon rail (`SidebarTests`: no ribbon, an icon and label on every row, the rail's tooltips and
+  navigation, a group icon expanding the sidebar, the Search icon, the Tags group remembered, the rail in the `/settings` circuit, the narrow overlay ignoring the rail), the tag tree (`TagTreeTests`), the tag page and the breadcrumb/tag-chip links to it (`TagPageTests`), light/dark/system theme including no flash and the
   `/settings` circuit (`ThemeTests`), the New-note-right-after-an-edit race, search by body and tag, sharing (Edit then View
   only), trash/restore/purge, a legacy `type: checklist` file, PDF export as an HTTP response, the sidebar overlay on a
   narrow viewport, keyboard and focus behaviour of the dialog, account menu and tag combobox plus an Administration dialog in
@@ -1168,10 +1185,10 @@ recipient search) build on them.
 ## CSS
 
 Plain hand-authored CSS directly under `wwwroot/css/` — no Sass, no build step, no UI framework. `variables.css` holds
-app-specific custom properties (`:root { --note-view-max-width: var(--measure); ... }`); `tokens.css`, `base.css` and `controls.css` are
+app-specific custom properties (`:root { --note-view-max-width: var(--measure); ... }`); `tokens.css` (also the shell's `--rail-w` 48px and `--left-w` 308px), `base.css` and `controls.css` are
 the design tokens, element defaults and shared controls (see "UI is our own components"); `blazor-template.css` has the
 validation and error-boundary styles and hides `#blazor-error-ui` (for `AuthLayout` that is its only rule); `shell.css` is the
-ribbon, sidebars, tag tree, view header, status bar and account widget; `tabs.css` the note tab strip; `note-editor.css`, `note-list.css`,
+sidebar (and its icon rail), tag tree, view header, status bar and account widget; `tabs.css` the note tab strip; `note-editor.css`, `note-list.css`,
 `note-view.css`, `note-share.css`, `shell.css` and `settings.css` use native nesting (`&`); `markdown-preview.css` styles the class-less HTML Markdig emits (16px text with a
 700px measure) and `mermaid.css` its diagrams; `auth.css` is the static-SSR login/setup look; `autofill.css` keeps autofilled
 fields in the theme's colours; `boot.css` is the "Loading JNotes…" placeholder `App.razor` shows until `.jn-shell` exists (prerender is off).

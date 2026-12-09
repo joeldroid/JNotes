@@ -25,7 +25,7 @@
             watcher.invokeMethodAsync('OnThemeChanged', root.dataset.theme).catch(() => { });
         }
 
-        // My account's radios follow a change made elsewhere (the ribbon button).
+        // My account's radios follow a change made elsewhere (the sidebar's button).
         for (const radio of document.querySelectorAll('input[type=radio][name=theme]')) {
             radio.checked = radio.value === pref;
         }
