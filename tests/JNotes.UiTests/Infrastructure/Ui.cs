@@ -104,12 +104,18 @@ public static partial class Ui
         Assert.Fail($"Sidebar width {width} for rail={rail}.");
     }
 
-    /// <summary>The note tab strip above the view header.</summary>
+    /// <summary>The tab strip (the page tab and the note tabs) above the view header.</summary>
     public static ILocator Tabs(IPage page) => page.Locator(".jn-tabs");
 
     /// <summary>A tab's link, by its label.</summary>
     public static ILocator Tab(IPage page, string name) =>
         Tabs(page).GetByRole(AriaRole.Link, new() { Name = name, Exact = true });
+
+    /// <summary>The tab every page that isn't a note shares (its box, not its link).</summary>
+    public static ILocator PageTab(IPage page) => Tabs(page).Locator(".jn-tab-page");
+
+    /// <summary>The labels of all the tabs, in order.</summary>
+    public static ILocator TabLabels(IPage page) => Tabs(page).Locator(".jn-tab-label");
 
     /// <summary>The sidebar's New note button (a link to <c>/notes/new</c>).</summary>
     public static ILocator NewNoteButton(IPage page) =>

@@ -60,9 +60,10 @@ public sealed class TagPageTests(UiAppFixture app, ITestOutputHelper output)
             await Expect(FolderLink(s.Page, "beds", 1)).ToBeVisibleAsync();
             await Expect(s.Page.Locator(".jn-status")).ToContainTextAsync("2 notes");
 
-            // A page that isn't a note only remembers the tab.
+            // A page that isn't a note shows the page tab and remembers the note's. The tab's label is the URL's spelling,
+            // which differs from the heading's merged one by design.
             await Expect(s.Page.Locator(".jn-tab-remembered .jn-tab-label")).ToHaveTextAsync(titleA);
-            await Expect(s.Page.Locator(".jn-tab-selected")).ToHaveCountAsync(0);
+            await Expect(s.Page.Locator(".jn-tab-selected .jn-tab-label")).ToHaveTextAsync($"Home{t} / garden");
         }, s);
     }
 

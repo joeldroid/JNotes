@@ -1,5 +1,6 @@
-/* The open notes' tabs (NoteTabStrip), above the view header; hidden below 900px (jn-desktop-only). One row, which
-   scrolls sideways once the tabs reach their narrowest. */
+/* The tabs (NoteTabStrip: the page tab, then the open notes), above the view header; hidden below 900px
+   (jn-desktop-only). One row, which scrolls sideways once the tabs reach their narrowest. The page tab is sized like any
+   other: workspace.js reads the first tab's min-width to tell how many fit. */
 .jn-tabs {
     flex: none;
     height: var(--tabs-h);
@@ -33,7 +34,7 @@
         color: var(--text);
     }
 
-    /* The tab a plain click will replace, while a page that isn't a note is shown. */
+    /* The note tab a plain click on a note will replace, while the page tab is shown. */
     &.jn-tab-remembered {
         box-shadow: inset 0 2px 0 var(--faint);
     }

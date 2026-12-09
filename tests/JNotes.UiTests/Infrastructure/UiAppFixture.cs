@@ -156,6 +156,9 @@ public sealed class UiAppFixture : IAsyncLifetime
         await page.GetByRole(AriaRole.Button, new() { Name = "Sign in" }).ClickAsync();
         await page.WaitForURLAsync(url => !url.Contains("/login", StringComparison.Ordinal));
         await Assertions.Expect(Ui.NewNoteButton(page)).ToBeVisibleAsync();
+        // Landing on "/" has stored a workspace (the page tab); every test's context starts without one.
+        await page.EvaluateAsync(
+            "() => Object.keys(localStorage).filter(k => k.startsWith('jnotes.workspace.')).forEach(k => localStorage.removeItem(k))");
         return await context.StorageStateAsync();
     }
 

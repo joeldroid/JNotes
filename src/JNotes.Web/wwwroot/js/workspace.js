@@ -1,7 +1,8 @@
 // Classic script (not a module): App.razor loads it for both interactive modes. Keeps MainLayout's workspace (sidebars,
-// open folders, note tabs) in this browser's localStorage, one key per user, turns Ctrl/Cmd+click and middle-click on a
-// note link into a tab, and measures and scrolls the tab strip. Storage may be unavailable or full: that only means
-// "not saved". Nothing is ever logged.
+// open folders, tabs) in this browser's localStorage, one key per user, turns Ctrl/Cmd+click and middle-click on a
+// note link into a tab, and measures and scrolls the tab strip. The page tab (every page that isn't a note) is a tab like
+// the others here: it counts as one, and a middle-click closes it like any tab, if it has a close button. Storage may be
+// unavailable or full: that only means "not saved". Nothing is ever logged.
 (function () {
     const keyPrefix = 'jnotes.workspace.v1.';
     const userIdPattern = /^[0-9a-f-]{36}$/i;
@@ -15,6 +16,7 @@
     // MainLayout's .NET reference, by a key it chooses (as in theme.js). One layout at a time.
     let watcher = null;
 
+    // The page tab is first in the DOM, so on a page that isn't a note it wins over the remembered note tab.
     function scrollToActiveTab() {
         document.querySelector('.jn-tabs .jn-tab-selected, .jn-tabs .jn-tab-remembered')
             ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -99,7 +101,8 @@
             return capacity;
         },
 
-        // After a tab was closed from the keyboard: the close button now at this position, else (no tabs) the page heading.
+        // After a tab was closed from the keyboard: the close button now at this position, else (no close button there,
+        // e.g. only the page tab is left) the page heading.
         focusCloseButton(index) {
             const button = document.querySelectorAll('.jn-tabs .jn-tab-close')[index];
             if (button) {

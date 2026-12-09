@@ -21,7 +21,7 @@
 @if (_workspaceReady)
 {
     <div class="jn-shell @(Rail ? "jn-rail" : null) @(_rightCollapsed ? "jn-no-right" : null) @(_mobileNavOpen ? "jn-m-left" : null) @(_mobileRightOpen ? "jn-m-right" : null)">
-        @* First in the tab order, so a keyboard user can pass the sidebar and up to 20 note tabs (two stops each).
+        @* First in the tab order, so a keyboard user can pass the sidebar, the page tab and up to 20 note tabs (two stops each).
            ui.js focuses the page: a plain "#" link would be a navigation to the router. *@
         <a class="jn-skip" href="#jn-page">Skip to content</a>
 
@@ -37,7 +37,7 @@
 
         @* The outlets (ShellSections) are filled by the page. *@
         <div class="jn-main">
-            @if (_userId is not null && _tabs.Count > 0)
+            @if (_userId is not null && !_tabs.IsEmpty)
             {
                 <NoteTabStrip @ref="_tabStrip" Tabs="_tabs" OnClose="CloseTab" />
             }
@@ -125,7 +125,7 @@
     private CancellationTokenSource? _treeCts;
     private readonly HashSet<string> _expanded = new(StringComparer.OrdinalIgnoreCase);
 
-    // The workspace: the sidebar flags, _expanded and the note tabs, remembered per user in this browser (workspace.js).
+    // The workspace: the sidebar flags, _expanded and the tabs, remembered per user in this browser (workspace.js).
     private Guid? _userId;
     private bool _workspaceReady;
     // False when storage couldn't be asked (failed or timed-out interop call): the defaults on screen are then a guess, not
@@ -133,6 +133,7 @@
     private bool _workspaceLoaded;
     // What storage holds, as far as this layout knows: only a change is written.
     private string? _lastSavedWorkspace;
+    // The note tabs plus the page tab.
     private readonly NoteTabs _tabs = new();
     private readonly OpenNoteTabs _tabsHandle = new();
     private NoteTabStrip? _tabStrip;
@@ -142,7 +143,8 @@
     // What the next render scrolls the tab strip to.
     private bool _revealActiveTab;
     private bool _revealNewTab;
-    // The close button to focus once a tab closed with the keyboard is gone (-1: no tabs left), else focus would drop to <body>.
+    // The close button to focus once a tab closed with the keyboard is gone (-1 or no button left: the heading), else focus
+    // would drop to <body>.
     private int? _focusCloseButton;
     // Set by the first render that has the shell; the heading is only ever focused then.
     private bool _shellRendered;
@@ -249,10 +251,11 @@
             _rightCollapsed = snapshot.RightCollapsed;
             _tagsCollapsed = snapshot.TagsCollapsed;
             _expanded.UnionWith(snapshot.ExpandedFolders);
-            _tabs.Restore(snapshot.Tabs, snapshot.ActiveNoteId);
+            _tabs.Restore(snapshot.Tabs, snapshot.ActiveNoteId, snapshot.PageTabPath);
             _lastSavedWorkspace = WorkspaceStorage.Serialize(snapshot);
 
-            if (_tabs.NavigatedTo(NoteRoute.Parse(Navigation.ToBaseRelativePath(Navigation.Uri))))
+            var relative = Navigation.ToBaseRelativePath(Navigation.Uri);
+            if (_tabs.NavigatedTo(NoteRoute.Parse(relative), PageTabRoute.Normalize(relative)))
             {
                 PersistWorkspace();
             }
@@ -277,7 +280,8 @@
 
         var (tabs, active) = _tabs.ToStorage();
         var json = WorkspaceStorage.Serialize(new WorkspaceSnapshot(
-            WorkspaceStorage.CurrentVersion, _leftCollapsed, _rightCollapsed, [.. _expanded], tabs, active, _tagsCollapsed));
+            WorkspaceStorage.CurrentVersion, _leftCollapsed, _rightCollapsed, [.. _expanded], tabs, active, _tagsCollapsed,
+            _tabs.StoredPagePath));
         if (json == _lastSavedWorkspace)
         {
             return;
@@ -446,8 +450,8 @@
 
         if (result.NavigateTo is { } target)
         {
-            // Note pages are WASM-mode pages (CLAUDE.md, render modes).
-            Navigation.NavigateTo(target, forceLoad: RendererInfo.Name != "WebAssembly");
+            // Note pages are WASM pages; the page tab may hold /settings, which is the Server circuit (CLAUDE.md, render modes).
+            Navigation.NavigateTo(target, forceLoad: RendererInfo.Name != "WebAssembly" || PageTabRoute.IsServerPage(target));
         }
     }
 
@@ -580,7 +584,8 @@
         // Not before the stored workspace has loaded, which would overwrite it: LoadWorkspaceAsync applies the URL itself.
         if (_workspaceReady)
         {
-            if (_tabs.NavigatedTo(NoteRoute.Parse(Navigation.ToBaseRelativePath(e.Location))))
+            var relative = Navigation.ToBaseRelativePath(e.Location);
+            if (_tabs.NavigatedTo(NoteRoute.Parse(relative), PageTabRoute.Normalize(relative)))
             {
                 PersistWorkspace();
             }

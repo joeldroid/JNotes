@@ -185,8 +185,9 @@ the server." with a Retry (reload) button.
   `AddAdditionalAssemblies`, so the server can serve either host page.)
 - **A programmatic `NavigateTo` across modes doesn't get that for free** — an unknown route renders NotFound instead of
   force-loading. Rule: pass `forceLoad: RendererInfo.Name != "WebAssembly"` when the target may live in the other mode.
-  Today that is only `NavMenu`'s search (a search from `/settings` must land on the WASM list). Grep `NavigateTo(` after
-  adding a cross-mode target.
+  Today that is `NavMenu`'s search (a search from `/settings` must land on the WASM list) and `MainLayout.CloseTab`
+  (closing a tab can lead from a WASM page to `/settings` through the page tab, `PageTabRoute.IsServerPage`). Grep
+  `NavigateTo(` after adding a cross-mode target.
 - **Shared layout = dual-mode components.** `Routes`, `MainLayout`, `NavMenu`, `TagTreeView`, `AccountMenu` and
   `RedirectToLogin` (plus the components in `Components/` that they and Administration use) live in Client and run in both
   the browser and the `/settings` circuit, so they may inject **only services registered on both sides**: `INoteService`,
@@ -421,7 +422,7 @@ would, so every access check is unchanged and **the client is untrusted**.
   (so the menu, and its search box state, exists once); the scrim, Escape, any navigation or picking an outline entry closes them — plain flags, with
   no viewport detection. Escape is a delegated listener in `ui.js` that clicks the scrim while an overlay is open; the
   layout has no key handler, which would run (a round trip on `/settings`) for every key typed. The right toggle is two buttons switched by CSS, because that column starts open on a wide
-  screen and the overlay starts closed. **Skip link:** the first element in the shell is `a.jn-skip` ("Skip to content", `shell.css`: off-screen until focused, fixed so it takes no grid cell), so the sidebar and up to 20 tabs (two stops each) can be passed in one keypress. Its `href="#jn-page"` is never followed: a capture-phase `click` listener in `ui.js` stops the event before the router sees it and focuses `main.jn-page` (`id="jn-page"`, `tabindex="-1"`, no focus ring).
+  screen and the overlay starts closed. **Skip link:** the first element in the shell is `a.jn-skip` ("Skip to content", `shell.css`: off-screen until focused, fixed so it takes no grid cell), so the sidebar, the page tab and up to 20 note tabs (two stops each) can be passed in one keypress. Its `href="#jn-page"` is never followed: a capture-phase `click` listener in `ui.js` stops the event before the router sees it and focuses `main.jn-page` (`id="jn-page"`, `tabindex="-1"`, no focus ring).
 - **Account widget:** `AccountMenu.razor` (injects nothing) is rendered once, in the sidebar's footer (`div.jn-sidebar-foot`) at every width: a
   single `PopoverMenu` opening to the right (`Placement="right-end"`), whose trigger is a `jn-row jn-account-toggle` showing the
   avatar and the display name (the name is visually hidden in the rail, and is the title; items "My account", for admins
@@ -481,18 +482,27 @@ would, so every access check is unchanged and **the client is untrusted**.
   draft (the page itself makes that obvious), so `NavMenu` needs no `LocationChanged` subscription
   (`MainLayout` owns the one that refreshes Recent).
 - **Tabs and workspace.** Open notes have tabs above the view header (`NoteTabStrip`, which injects nothing; hidden below
-  900px), and each user's workspace (both sidebar flags, open folders, the Tags group's state, tabs with each tab's mode) is remembered in this
+  900px), after **one page tab** that every page which isn't a note shares (lists, search, Trash, the tag pages, My account
+  and its sub-pages, Administration, not-found). The page tab is always first and is outside `NoteTabs._tabs`; its label and
+  icon come from the URL alone (`PageTabRoute`: the page's `h1` text, a tag page's segments as spelled in the URL, so it can
+  differ in case from the heading, and "Search" without the query). It is never evicted, takes one slot of a measured
+  capacity but none of the 20, and has no close button while it is the only tab (wherever that led would reopen it). Closing
+  it while it is shown goes to the remembered note tab, else the first note tab. Each user's workspace (both sidebar flags, open folders, the Tags group's state, tabs with each tab's mode) is remembered in this
   browser's `localStorage` under `jnotes.workspace.v1.{userId}`; there is nothing server-side. The rules are pure and
-  unit-tested in `JNotes.Client/Layout/`: `NoteTabs`, `NoteRoute`, and `WorkspaceStorage` (versioned JSON with its own
+  unit-tested in `JNotes.Client/Layout/`: `NoteTabs`, `NoteRoute`, `PageTabRoute`, and `WorkspaceStorage` (versioned JSON with its own
   source-generated context, not `JNotesJsonContext`; unreadable data is the default layout, oversized data is clamped).
   The left flag now means "the sidebar is the icon rail" (it used to mean hidden, so stored values stay valid); `TagsCollapsed` is an **optional**
-  trailing JSON property (absent = the group is open), so `CurrentVersion` is still 1 and the key unchanged.
+  trailing JSON property (absent = the group is open), so `CurrentVersion` is still 1 and the key unchanged. So is
+  `PageTabPath` (absent = the page tab is closed): only an allowlisted path, never a query or fragment
+  (`PageTabRoute.StorablePath`, checked again on reading by `CanonicalStoredPath`), so search text and tag names are never
+  stored. Within a page load the tab keeps its full URL.
   - **One tab per note**, at most one draft ("New note"), at most 20. **A new tab always goes at the right end and no tab
     ever moves** (replacing the note in a tab is not a new tab), so the leftmost tab that isn't active, the draft or the
     one behind it is also the one opened longest ago, before and after a reload; don't insert or reorder tabs without
     revisiting that. **A new tab that doesn't fit closes those leftmost tabs** (`NoteTabs.Evict`): "fits" is the tabs at
     their CSS `min-width` (120px, read from the DOM by `tabCapacity` in `workspace.js`, not repeated in code) in the strip
-    as it is when the tab is created: 5 at 1280px on a note page, 8 on a list page with the sidebar expanded (the rail is 48px, which leaves the strip 260px wider than expanded); the 20 limit stays as the upper bound.
+    as it is when the tab is created: 5 at 1280px on a note page, 8 on a list page *including the page tab*, with the sidebar expanded (the rail is 48px, which leaves the strip 260px wider than expanded); the 20 note-tab limit stays as the upper bound.
+    Opening the page tab is not opening a new tab: it never closes a note tab (the strip may then overflow).
     Only *creating* a tab closes any: a background Ctrl/middle-click sends the capacity measured at the click with
     `OpenNoteInNewTab`; the draft or an appended note uses the one `workspace.js` captured at the last link click
     (`navigationCapacity`, read by `MainLayout.FitNewTabAsync` → `NoteTabs.FitNewTab`), because after the render the note
@@ -502,10 +512,12 @@ would, so every access check is unchanged and **the client is untrusted**.
     (strip hidden below 900px, no strip, JS failing) means only the 20 limit; if only protected tabs are left the strip
     overflows. After a background open the new tab is scrolled into view (`revealNewTab`). **The URL is the source of truth** (`NoteTabs.NavigatedTo`, on the first load and
     every `LocationChanged`): an open note is activated, any other note replaces the active tab (which is how Save turns the
-    draft into the note), a non-note page only *remembers* the active tab, and the draft exists only while on `/notes/new`
+    draft into the note), a non-note page shows the page tab (opening it at the start if closed) and keeps the active note
+    tab remembered (`jn-tab-remembered`): a plain note click replaces it. The draft exists only while on `/notes/new`
     and is never stored. Each tab keeps its mode from the URL. Switching tabs is an ordinary navigation: scroll, caret and
     undo are not preserved.
-  - **Closing** the shown tab navigates to the neighbour (right, else left) or `/`; the shown *draft* only navigates, so the
+  - **Closing** the shown note tab navigates to the neighbour (right, else left), with the page tab as the last neighbour on
+    the left (its URL), else `/`; the shown *draft* only navigates, so the
     "Discard this new note?" lock decides (its own Discard button goes to `/`). Move to Trash and Leave close their own tab. A tab that isn't shown closes with
     no navigation, so when it was closed from the keyboard (`TabCloseRequest.ViaKeyboard`: the click's `Detail` is 0) the
     layout moves focus to the right neighbour's close button, else the left one, else the heading
@@ -517,7 +529,8 @@ would, so every access check is unchanged and **the client is untrusted**.
     nothing logged), keeps the active tab scrolled into view (again whenever the strip resizes), and turns
     **Ctrl/Cmd+click and middle-click** on an in-app note link into a background tab (`[JSInvokable]
     MainLayout.OpenNoteInNewTab`) and a middle-click on a tab into its close button; only above 900px. Shift+click, the
-    context menu and modified clicks on a tab stay the browser's. **Sign out clears the key** (a delegated `submit` listener
+    context menu and modified clicks on a tab stay the browser's (a middle-click does nothing on a page tab that has no
+    close button). **Sign out clears the key** (a delegated `submit` listener
     on the `/logout` form); a lost session keeps it. Two browser tabs share the key, last write wins (and one still open at
     sign-out can write it again).
   - **No flash:** `MainLayout` renders nothing until the workspace has loaded (`_workspaceReady`: auth state, then
@@ -525,7 +538,7 @@ would, so every access check is unchanged and **the client is untrusted**.
     *and* workspace loaded". The router's `FocusOnNavigate` has then already run on a full load, so after the first render
     with the shell the layout focuses the page's `h1` itself (`jnotesUi.focusHeading`), once; as before, only a heading the
     page renders at once (a note's waits for the note and isn't focused). `NoteTabStrip` and every JS call here
-    are dual-mode: they work on `/settings`, where no tab is selected and clicking one force-loads the note.
+    are dual-mode: they work on `/settings`, where the page tab is "Administration" and clicking a note tab force-loads the note.
 - **Recent notes** (up to 10) are a folder of their own above the tags, closed until opened. `MainLayout` loads
   `INoteService.ListAsync(new NoteSearchQuery(Limit: 10))` (an HTTP `GET /api/notes?limit=10` in the browser) — scope All (own + shared with me), index
   `UpdatedAt` order (a body-only `ContentOnly` save bumps the row's `UpdatedAt`, so an edited note rises on the
@@ -1088,6 +1101,7 @@ role → 401 on the next call), the notes, trash, sharing (the permission matrix
 client's `Http*` services over the TestServer `HttpClient` (typed exceptions, 401 → handler, antiforgery retry, no retry after an identity switch),
 an enumeration of every `/api` route from the endpoint data source (authorization metadata, anonymous 401, antiforgery on every non-GET, no admin routes),
 `ApiErrorMapper`, `LoginUrl`, the Client's pure tab, workspace and tag-link rules (`NoteRouteTests`, `NoteTabsTests`,
+`PageTabRouteTests`,
 `WorkspaceStorageTests`, `TagLinksTests`), and `ArchitectureTests` (Client/Contracts/Markdown reference no Core, EF Core, Npgsql or YamlDotNet;
 neither Client nor Web references MudBlazor, and Client/Contracts/Markdown/Core reference no `ModelContextProtocol*` assembly).
 The MCP endpoint is covered by `McpEndpointTests` (a hand-rolled JSON-RPC client over the TestServer `HttpClient`, `McpTestClient`: tool list (all ten tools) and the read tools' read-only annotations, 401/`WWW-Authenticate` for no/bad/expired/revoked
@@ -1152,7 +1166,8 @@ class). The first opt-in run downloads Chromium (~150 MB, to `~/Library/Caches/m
   the circuit (`ShellTests`), the render-mode boundary (Administration ↔ the notes UI, a Member refused `/settings`) and My account / Change
   Password end to end (`AccountTests`, on a throwaway `carol<token>` user so the shared accounts keep their passwords), Connected agents (`AgentAccessTests`: create, one-time secret, revoke, wrong password), the note tabs
   (`NoteTabsTests`: plain and modified clicks, closing, typing kept across a switch and during an in-flight autosave, mode
-  per tab, the draft tab, trash and leave, rename, narrow screens), the remembered workspace (`WorkspaceTests`: reload, no
+  per tab, the draft tab, trash and leave, rename, narrow screens), the page tab (`PageTabTests`: shared by non-note pages,
+  closing it and the last note tab, Administration in and out of the circuit, stored without its query), the remembered workspace (`WorkspaceTests`: reload, no
   flash, stale and missing tabs, per user, sign out, corrupt or failing storage, `/settings`) and a failing
   session load on boot (`BootFailureTests`: Retry message, then Retry loads the app). **Does not cover** (still checked manually): clipboard image paste, how the PDF looks or what is
   in it (including mermaid in the PDF), legibility in either theme, OIDC, the tab-close prompt, first-load size, typing latency on a very large note.

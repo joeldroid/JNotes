@@ -1,19 +1,23 @@
-@* The open notes' tabs, above the view header (900px and up). Injects nothing: MainLayout owns the NoteTabs. Plain links
-   and buttons rather than role="tab", which would promise arrow-key navigation (as with the tag tree). A middle-click on
-   a tab clicks its close button, through workspace.js. *@
-<nav class="jn-tabs jn-desktop-only" aria-label="Open notes">
+@* The tabs above the view header (900px and up): the page tab, which every page that isn't a note shares, comes first,
+   then the open notes. Injects nothing: MainLayout owns the NoteTabs. Plain links and buttons rather than role="tab",
+   which would promise arrow-key navigation (as with the tag tree). A middle-click on a tab clicks its close button,
+   through workspace.js. *@
+<nav class="jn-tabs jn-desktop-only" aria-label="Open tabs">
     <div role="list" class="jn-tab-list">
         @foreach (var view in Tabs.Views())
         {
             <div role="listitem" @key="view.Key" class="@TabClass(view)">
                 <a class="jn-tab-link" href="@view.Href" title="@(view.Missing ? "No longer available" : view.Label)"
                    aria-current="@(view.Selected ? "page" : null)">
-                    <SvgIcon Name="IconName.FileText" />
+                    <SvgIcon Name="@(view.IsPage ? PageTabRoute.Icon(view.Href) : IconName.FileText)" />
                     <span class="jn-tab-label">@view.Label</span>
                 </a>
-                <button type="button" class="jn-tab-close" aria-label="Close @view.Label" title="Close" @onclick="e => OnClose.InvokeAsync(new TabCloseRequest(view.Key, e.Detail == 0))">
-                    <SvgIcon Name="IconName.X" />
-                </button>
+                @if (view.Closable)
+                {
+                    <button type="button" class="jn-tab-close" aria-label="Close @view.Label" title="Close" @onclick="e => OnClose.InvokeAsync(new TabCloseRequest(view.Key, e.Detail == 0))">
+                        <SvgIcon Name="IconName.X" />
+                    </button>
+                }
             </div>
         }
     </div>
@@ -30,6 +34,7 @@
 
     private static string TabClass(NoteTabView view) =>
         "jn-tab"
+        + (view.IsPage ? " jn-tab-page" : "")
         + (view.Selected ? " jn-tab-selected" : "")
         + (view.Remembered ? " jn-tab-remembered" : "")
         + (view.Missing ? " jn-tab-missing" : "");

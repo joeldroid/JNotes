@@ -43,15 +43,17 @@ public sealed class NoteTabsTests(UiAppFixture app, ITestOutputHelper output)
 
             await Ui.Sidebar(s.Page).GetByRole(AriaRole.Link, new() { Name = "All notes" }).ClickAsync();
             await s.Page.WaitForURLAsync(new Regex(@"^[^?#]*/$"));
+            await ExpectTabsAsync(s.Page, "All notes", titleB, titleA);
+            await Expect(Ui.Tab(s.Page, "All notes")).ToHaveAttributeAsync("aria-current", "page");
             await s.Page.Locator("a.jn-note-link").Filter(new() { HasText = titleC }).ClickAsync(new() { Button = MouseButton.Middle });
-            await ExpectTabsAsync(s.Page, titleB, titleA, titleC);
+            await ExpectTabsAsync(s.Page, "All notes", titleB, titleA, titleC);
             await Expect(s.Page).ToHaveURLAsync(new Regex(@"^[^?#]*/$"));
             Assert.Single(s.Context.Pages);
 
             await Ui.Tab(s.Page, titleA).ClickAsync();
             await s.Page.WaitForURLAsync(new Regex($"/notes/{idA}$"));
             await Expect(s.Page.Locator(".note-view .markdown-preview")).ToContainTextAsync("body of A");
-            await ExpectTabsAsync(s.Page, titleB, titleA, titleC);
+            await ExpectTabsAsync(s.Page, "All notes", titleB, titleA, titleC);
         }, s);
     }
 
@@ -90,7 +92,8 @@ public sealed class NoteTabsTests(UiAppFixture app, ITestOutputHelper output)
 
             await CloseButton(s.Page, titleC).ClickAsync();
             await s.Page.WaitForURLAsync(new Regex(@"^[^?#]*/$"));
-            await Expect(Ui.Tabs(s.Page)).ToHaveCountAsync(0);
+            await ExpectTabsAsync(s.Page, "All notes");
+            await Expect(CloseButton(s.Page, "All notes")).ToHaveCountAsync(0);
         }, s);
     }
 
@@ -279,7 +282,7 @@ public sealed class NoteTabsTests(UiAppFixture app, ITestOutputHelper output)
             await s.Page.GetByRole(AriaRole.Link, new() { Name = "Discard", Exact = true }).ClickAsync();
             await Ui.ConfirmDialogAsync(s.Page, "Discard");
             await s.Page.WaitForURLAsync(new Regex(@"^[^?#]*/$"));
-            await ExpectTabsAsync(s.Page, titleA, titleC, titleNew);
+            await ExpectTabsAsync(s.Page, "All notes", titleA, titleC, titleNew);
             await Expect(s.Page.Locator(".jn-tab-remembered .jn-tab-label")).ToHaveTextAsync(titleA);
         }, s);
     }
@@ -313,7 +316,7 @@ public sealed class NoteTabsTests(UiAppFixture app, ITestOutputHelper output)
             await Ui.MenuItem(s.Page, "Move to Trash").ClickAsync();
             await Ui.ConfirmDialogAsync(s.Page, "Move to Trash");
             await s.Page.WaitForURLAsync(new Regex(@"^[^?#]*/$"));
-            await ExpectTabsAsync(s.Page, titleB);
+            await ExpectTabsAsync(s.Page, "All notes", titleB);
 
             await bob.GotoInteractiveAsync($"/notes/{idShared}");
             await ExpectTabsAsync(bob.Page, titleShared);
@@ -321,7 +324,7 @@ public sealed class NoteTabsTests(UiAppFixture app, ITestOutputHelper output)
             await Ui.MenuItem(bob.Page, "Leave").ClickAsync();
             await Ui.ConfirmDialogAsync(bob.Page, "Leave");
             await bob.Page.WaitForURLAsync(new Regex("/shared$"));
-            await Expect(Ui.Tabs(bob.Page)).ToHaveCountAsync(0);
+            await ExpectTabsAsync(bob.Page, "Shared with me");
         }, s, bob);
     }
 
@@ -433,44 +436,44 @@ public sealed class NoteTabsTests(UiAppFixture app, ITestOutputHelper output)
     }
 
     // The strip's width counts as it is when New note is clicked. On a list that is wide, and the note page's right
-    // sidebar, which narrows it a moment later, closes nothing.
+    // sidebar, which narrows it a moment later, closes nothing. There are eight slots at 972px, one of them the page tab's.
     [UiFact]
     public async Task A_new_note_from_a_list_is_measured_before_the_right_sidebar()
     {
-        var (tag, titles, _) = await SeedManyAsync(9);
+        var (tag, titles, _) = await SeedManyAsync(8);
 
         await using var s = await UiSession.StartAsync(app, app.Admin, output, viewport: Wide);
         await UiSession.RunAsync(async () =>
         {
             await s.GotoInteractiveAsync("/");
             await OpenFolderAsync(s.Page, tag);
-            foreach (var title in titles[..7])
+            foreach (var title in titles[..6])
             {
                 await CtrlClickAsync(SidebarNote(s.Page, title));
             }
 
-            await ExpectTabsAsync(s.Page, titles[..7]);
+            await ExpectTabsAsync(s.Page, ["All notes", .. titles[..6]]);
             await ExpectNoOverflowAsync(s.Page); // 972px holds eight
 
-            // Seven and a draft: eight fit, nothing closes, though the strip then overflows beside the right sidebar.
+            // The page tab, six and a draft: eight fit, nothing closes, though the strip then overflows beside the right sidebar.
             await Ui.NewNoteButton(s.Page).ClickAsync();
             await Expect(s.Page.Locator(".jn-right")).ToBeVisibleAsync();
-            await ExpectTabsAsync(s.Page, [.. titles[..7], "New note"]);
+            await ExpectTabsAsync(s.Page, ["All notes", .. titles[..6], "New note"]);
             await ExpectOverflowAsync(s.Page);
             await Expect(Ui.Tab(s.Page, "New note")).ToHaveAttributeAsync("aria-current", "page");
             await Expect(Ui.Tab(s.Page, "New note")).ToBeInViewportAsync(new() { Ratio = 1 });
 
-            // Without a draft the list has room for an eighth, which then fills it.
+            // Without a draft the list has room for a seventh note, which then fills it.
             await s.Page.GetByRole(AriaRole.Link, new() { Name = "Discard", Exact = true }).ClickAsync();
             await Expect(s.Page.Locator(".jn-right")).ToBeHiddenAsync();
-            await CtrlClickAsync(SidebarNote(s.Page, titles[7]));
-            await ExpectTabsAsync(s.Page, titles[..8]);
+            await CtrlClickAsync(SidebarNote(s.Page, titles[6]));
+            await ExpectTabsAsync(s.Page, ["All notes", .. titles[..7]]);
             await ExpectNoOverflowAsync(s.Page);
 
             // A full list closes one for the draft, and no more once the right sidebar has narrowed the strip.
             await Ui.NewNoteButton(s.Page).ClickAsync();
             await Expect(s.Page.Locator(".jn-right")).ToBeVisibleAsync();
-            await ExpectTabsAsync(s.Page, [.. titles[1..8], "New note"]);
+            await ExpectTabsAsync(s.Page, ["All notes", .. titles[1..7], "New note"]);
             await Expect(Ui.Tab(s.Page, "New note")).ToBeInViewportAsync(new() { Ratio = 1 });
         }, s);
     }
@@ -502,19 +505,19 @@ public sealed class NoteTabsTests(UiAppFixture app, ITestOutputHelper output)
     [UiFact]
     public async Task A_narrow_screen_and_Administration_close_nothing_for_room()
     {
-        var (tag, titles, _) = await SeedManyAsync(10);
+        var (tag, titles, _) = await SeedManyAsync(9);
 
         await using var s = await UiSession.StartAsync(app, app.Admin, output, viewport: Wide);
         await UiSession.RunAsync(async () =>
         {
             await s.GotoInteractiveAsync("/");
             await OpenFolderAsync(s.Page, tag);
-            foreach (var title in titles[..8])
+            foreach (var title in titles[..7])
             {
                 await CtrlClickAsync(SidebarNote(s.Page, title));
             }
 
-            await ExpectTabsAsync(s.Page, titles[..8]);
+            await ExpectTabsAsync(s.Page, ["All notes", .. titles[..7]]);
 
             // Below 900px the strip is hidden, so there is nothing to measure.
             await s.Page.SetViewportSizeAsync(800, 900);
@@ -522,16 +525,16 @@ public sealed class NoteTabsTests(UiAppFixture app, ITestOutputHelper output)
             await Ui.NewNoteButton(s.Page).ClickAsync();
             await Expect(s.Page.GetByPlaceholder("Untitled note")).ToBeVisibleAsync();
             await s.Page.SetViewportSizeAsync(1280, 800);
-            await ExpectTabsAsync(s.Page, [.. titles[..8], "New note"]);
+            await ExpectTabsAsync(s.Page, ["All notes", .. titles[..7], "New note"]);
 
             // Administration (the Server circuit) closes nothing either; the new tab is still scrolled into view.
             await s.GotoInteractiveAsync("/settings");
-            await ExpectTabsAsync(s.Page, titles[..8]);
+            await ExpectTabsAsync(s.Page, ["Administration", .. titles[..7]]);
+            await CtrlClickAsync(SidebarNote(s.Page, titles[7]));
             await CtrlClickAsync(SidebarNote(s.Page, titles[8]));
-            await CtrlClickAsync(SidebarNote(s.Page, titles[9]));
-            await ExpectTabsAsync(s.Page, titles);
+            await ExpectTabsAsync(s.Page, ["Administration", .. titles]);
             await ExpectOverflowAsync(s.Page);
-            await Expect(Ui.Tab(s.Page, titles[9])).ToBeInViewportAsync(new() { Ratio = 1 });
+            await Expect(Ui.Tab(s.Page, titles[8])).ToBeInViewportAsync(new() { Ratio = 1 });
         }, s);
     }
 

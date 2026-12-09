@@ -9,7 +9,9 @@ public sealed record WorkspaceTab(Guid NoteId, bool Edit);
 /// <summary>
 /// What <c>MainLayout</c> remembers across reloads, per user, in this browser. <paramref name="LeftCollapsed"/> true means
 /// the sidebar is the icon rail. <paramref name="TagsCollapsed"/> is optional in the stored JSON (absent = the Tags group is open),
-/// so data written before it existed stays valid at <see cref="WorkspaceStorage.CurrentVersion"/>.
+/// so data written before it existed stays valid at <see cref="WorkspaceStorage.CurrentVersion"/>. So is
+/// <paramref name="PageTabPath"/>: absent or null means the page tab is closed, and it is only ever an allowlisted path
+/// without a query (<see cref="PageTabRoute"/>).
 /// </summary>
 public sealed record WorkspaceSnapshot(
     int Version,
@@ -18,7 +20,8 @@ public sealed record WorkspaceSnapshot(
     IReadOnlyList<string> ExpandedFolders,
     IReadOnlyList<WorkspaceTab> Tabs,
     Guid? ActiveNoteId,
-    bool TagsCollapsed = false);
+    bool TagsCollapsed = false,
+    string? PageTabPath = null);
 
 // Client-local rather than in Contracts' JNotesJsonContext: this never crosses /api. Source-generated for trim safety.
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
@@ -71,7 +74,13 @@ public static class WorkspaceStorage
             .ToList();
         var active = tabs.Any(tab => tab.NoteId == stored.ActiveNoteId) ? stored.ActiveNoteId : null;
 
-        return stored with { ExpandedFolders = folders, Tabs = tabs, ActiveNoteId = active };
+        return stored with
+        {
+            ExpandedFolders = folders,
+            Tabs = tabs,
+            ActiveNoteId = active,
+            PageTabPath = PageTabRoute.CanonicalStoredPath(stored.PageTabPath),
+        };
     }
 
     public static string Serialize(WorkspaceSnapshot snapshot) =>

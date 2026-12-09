@@ -77,15 +77,18 @@ public class NoteTabsTests
     }
 
     [Fact]
-    public void A_page_that_is_not_a_note_selects_nothing_but_remembers_the_active_tab()
+    public void A_page_that_is_not_a_note_opens_the_page_tab_first_and_remembers_the_active_tab()
     {
         var tabs = Three(B);
 
-        Assert.False(tabs.NavigatedTo(null));
+        Assert.True(tabs.NavigatedTo(null, "/trash"));
 
-        Assert.DoesNotContain(tabs.Views(), view => view.Selected);
+        Assert.True(tabs.Views()[0] is { Key: "page", Href: "/trash", Label: "Trash", Selected: true, IsPage: true, Closable: true });
+        Assert.Equal("page", Assert.Single(tabs.Views(), view => view.Selected).Key);
         Assert.Equal(Key(B), Assert.Single(tabs.Views(), view => view.Remembered).Key);
         Assert.Equal(B, tabs.ToStorage().Active);
+        Assert.Equal("/trash", tabs.StoredPagePath);
+        Assert.Equal(3, tabs.Count);
     }
 
     [Fact]
@@ -590,5 +593,215 @@ public class NoteTabsTests
         tabs.MarkMissing(C);
         Assert.True(tabs.OpenInBackground(C, false, null));
         Assert.False(View(tabs, C).Missing);
+    }
+
+    private static IEnumerable<string> Keys(NoteTabs tabs) => tabs.Views().Select(view => view.Key);
+
+    private static NoteTabView Page(NoteTabs tabs) => Assert.Single(tabs.Views(), view => view.IsPage);
+
+    [Fact]
+    public void Navigating_between_pages_reuses_the_page_tab()
+    {
+        var tabs = Three(A);
+
+        foreach (var (url, label) in new[] { ("/", "All notes"), ("/shared", "Shared with me"), ("/tags?path=a%2Fb", "a / b") })
+        {
+            tabs.NavigatedTo(null, url);
+
+            Assert.Equal(url, Page(tabs).Href);
+            Assert.Equal(label, Page(tabs).Label);
+        }
+
+        tabs.NavigatedTo(null, "/?q=x");
+
+        Assert.Equal("Search", Page(tabs).Label);
+        Assert.Equal("/", tabs.StoredPagePath);
+    }
+
+    [Fact]
+    public void Going_to_a_note_keeps_the_page_tab_open_but_not_selected()
+    {
+        var tabs = Three(A);
+        tabs.NavigatedTo(null, "/trash");
+
+        tabs.NavigatedTo(Read(B));
+
+        Assert.True(tabs.PageTabOpen);
+        Assert.Equal("/trash", Page(tabs).Href);
+        Assert.False(Page(tabs).Selected);
+        Assert.True(View(tabs, B).Selected);
+    }
+
+    [Fact]
+    public void A_closed_page_tab_reopens_first()
+    {
+        var tabs = Three(A);
+        tabs.OpenInBackground(D, false, null);
+        tabs.NavigatedTo(null, "/");
+        tabs.NavigatedTo(Read(A));
+        Assert.Equal(new TabCloseResult(true, null), tabs.Close(NoteTabs.PageTabKey));
+
+        tabs.NavigatedTo(null, "/");
+
+        Assert.Equal(["page", Key(A), Key(B), Key(C), Key(D)], Keys(tabs));
+    }
+
+    [Fact]
+    public void Closing_the_shown_page_tab_goes_to_the_remembered_note_tab()
+    {
+        var tabs = Three(B);
+        tabs.NavigatedTo(null, "/trash");
+
+        Assert.Equal(new TabCloseResult(true, $"/notes/{B}"), tabs.Close(NoteTabs.PageTabKey));
+
+        Assert.False(tabs.PageTabOpen);
+        Assert.DoesNotContain(tabs.Views(), view => view.IsPage);
+        Assert.Null(tabs.StoredPagePath);
+    }
+
+    [Fact]
+    public void Closing_the_shown_page_tab_with_nothing_remembered_goes_to_the_first_note_tab()
+    {
+        var tabs = new NoteTabs();
+        tabs.Restore([new(A, false), new(B, false)], null);
+        tabs.NavigatedTo(null, "/");
+
+        Assert.Equal(new TabCloseResult(true, $"/notes/{A}"), tabs.Close(NoteTabs.PageTabKey));
+    }
+
+    [Fact]
+    public void Closing_the_page_tab_while_a_note_is_shown_does_not_navigate()
+    {
+        var tabs = Three(A);
+        tabs.NavigatedTo(null, "/");
+        tabs.NavigatedTo(Read(B));
+
+        Assert.Equal(new TabCloseResult(true, null), tabs.Close(NoteTabs.PageTabKey));
+        Assert.True(View(tabs, B).Selected);
+    }
+
+    [Fact]
+    public void The_page_tab_alone_cannot_be_closed()
+    {
+        var tabs = new NoteTabs();
+        Assert.True(tabs.IsEmpty);
+        tabs.NavigatedTo(null, "/");
+
+        Assert.False(tabs.IsEmpty);
+        Assert.False(Page(tabs).Closable);
+        Assert.Equal(new TabCloseResult(false, null), tabs.Close(NoteTabs.PageTabKey));
+        Assert.True(tabs.PageTabOpen);
+    }
+
+    [Theory]
+    [InlineData("/trash")]
+    [InlineData("/?q=x")]
+    public void Closing_the_last_shown_note_tab_goes_to_the_page_tab(string page)
+    {
+        var tabs = new NoteTabs();
+        tabs.NavigatedTo(null, page);
+        tabs.NavigatedTo(Read(A));
+
+        Assert.Equal(new TabCloseResult(true, page), tabs.Close(Key(A)));
+        Assert.Equal(0, tabs.Count);
+    }
+
+    [Fact]
+    public void Closing_the_shown_draft_with_only_the_page_tab_left_goes_to_it()
+    {
+        var tabs = new NoteTabs();
+        tabs.NavigatedTo(null, "/shared");
+        tabs.NavigatedTo(Draft);
+
+        Assert.Equal(new TabCloseResult(false, "/shared"), tabs.Close("new"));
+    }
+
+    [Fact]
+    public void The_page_tab_takes_a_slot_of_the_capacity_but_is_never_evicted()
+    {
+        var ids = Enumerable.Range(0, 6).Select(_ => Guid.NewGuid()).ToList();
+        var tabs = new NoteTabs();
+        tabs.NavigatedTo(null, "/");
+        foreach (var id in ids.Take(5))
+        {
+            tabs.OpenInBackground(id, false, null, capacity: 6);
+        }
+
+        Assert.Equal(6, tabs.Views().Count);
+
+        tabs.OpenInBackground(ids[5], false, null, capacity: 6);
+
+        Assert.Equal(["page", .. ids.Skip(1).Select(Key)], Keys(tabs));
+    }
+
+    [Fact]
+    public void The_page_tab_is_not_counted_against_the_twenty_tab_limit()
+    {
+        var ids = Enumerable.Range(0, NoteTabs.MaxTabs).Select(_ => Guid.NewGuid()).ToList();
+        var tabs = new NoteTabs();
+        tabs.Restore(ids.Select(id => new WorkspaceTab(id, false)).ToList(), ids[0], "/");
+        tabs.NavigatedTo(Read(ids[0]));
+
+        tabs.OpenInBackground(A, false, null);
+
+        Assert.Equal(NoteTabs.MaxTabs, tabs.Count);
+        Assert.Equal(NoteTabs.MaxTabs + 1, tabs.Views().Count);
+    }
+
+    [Fact]
+    public void Opening_the_page_tab_is_not_a_new_tab_and_closes_nothing()
+    {
+        var (tabs, _) = Strip(5);
+        tabs.FitNewTab(null); // the first note's tab has been seen, as in the layout
+
+        tabs.NavigatedTo(null, "/");
+
+        Assert.False(tabs.HasNewTab);
+        Assert.False(tabs.FitNewTab(1));
+        Assert.Equal(5, tabs.Count);
+    }
+
+    [Fact]
+    public void A_draft_opened_from_the_page_tab_makes_room_counting_the_page_tab()
+    {
+        var ids = Enumerable.Range(0, 4).Select(_ => Guid.NewGuid()).ToList();
+        var tabs = new NoteTabs();
+        tabs.NavigatedTo(null, "/");
+        foreach (var id in ids)
+        {
+            tabs.OpenInBackground(id, false, null);
+        }
+
+        tabs.NavigatedTo(Draft);
+
+        Assert.True(tabs.FitNewTab(5));
+        Assert.Equal(["page", Key(ids[1]), Key(ids[2]), Key(ids[3]), "new"], Keys(tabs));
+    }
+
+    [Fact]
+    public void Restore_brings_back_the_page_tab()
+    {
+        var tabs = new NoteTabs();
+        tabs.Restore([new(A, false)], A, "/trash");
+        tabs.NavigatedTo(Read(A));
+
+        Assert.Equal("/trash", Page(tabs).Href);
+        Assert.False(Page(tabs).Selected);
+
+        tabs.Restore([new(A, false)], A, null);
+        tabs.NavigatedTo(Read(A));
+
+        Assert.DoesNotContain(tabs.Views(), view => view.IsPage);
+    }
+
+    [Fact]
+    public void Only_a_stored_page_change_is_a_change()
+    {
+        var tabs = new NoteTabs();
+
+        Assert.True(tabs.NavigatedTo(null, "/"));
+        Assert.False(tabs.NavigatedTo(null, "/"));
+        Assert.False(tabs.NavigatedTo(null, "/?q=x"));
+        Assert.True(tabs.NavigatedTo(null, "/trash"));
     }
 }

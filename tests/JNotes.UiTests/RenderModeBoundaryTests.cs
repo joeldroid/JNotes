@@ -98,7 +98,9 @@ public sealed class RenderModeBoundaryTests(UiAppFixture app, ITestOutputHelper 
         await UiSession.RunAsync(async () =>
         {
             await s.Page.GotoAsync("/settings");
-            await Expect(s.Page.GetByText("Access denied").Or(s.Page.GetByText("You are not authorized to view this page."))).ToBeVisibleAsync();
+            // Scoped to the page: the page tab is labelled "Access denied" too.
+            var content = s.Page.Locator("main.jn-page");
+            await Expect(content.GetByText("Access denied").Or(content.GetByText("You are not authorized to view this page."))).ToBeVisibleAsync();
             await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "Administration" })).ToHaveCountAsync(0);
         }, s);
     }
