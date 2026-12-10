@@ -17,6 +17,7 @@ public interface IAdministrationService
 
     /// <summary>Rescans the caller's own notes folder into the index.</summary>
     /// <exception cref="AdminRequiredException">The caller isn't an Admin.</exception>
+    /// <exception cref="NotesRescanFailedException">The notes folder couldn't be read.</exception>
     Task<AdminRescanResult> RescanMyNotesAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Stores how often unused images are cleaned up (0 turns it off).</summary>

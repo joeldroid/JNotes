@@ -214,7 +214,7 @@
                                     @(user.HasPassword && user.HasOidc ? " + " : "")
                                     @(user.HasOidc ? "OIDC" : "")
                                 </td>
-                                <td>@user.CreatedAt.LocalDateTime.ToString("d")</td>
+                                <td>@TimeZoneProvider.ToAppTimeZone(user.CreatedAt).ToString("d")</td>
                                 <td>
                                     <div class="jn-row-actions">
                                         <button type="button" class="jn-btn" @onclick="() => BeginEditProfile(user)">Edit profile</button>
@@ -420,10 +420,10 @@
                 _lastResult = await Admin.RescanMyNotesAsync();
                 _noteCount = _lastResult.IndexedNoteCount;
             },
-            _ =>
+            ex =>
             {
                 _lastResult = null;
-                _rescanError = "Couldn't rescan the notes folder.";
+                _rescanError = ex is NotesRescanFailedException ? ex.Message : "Couldn't rescan the notes folder.";
             });
         _isRescanning = false;
     }

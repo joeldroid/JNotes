@@ -26,6 +26,7 @@ public class ApiErrorMapperTests
         { new AdminValidationException("check the form"), 400, ApiErrorCodes.Validation },
         { new ImageCleanupFailedException(), 500, ApiErrorCodes.ImageCleanupFailed },
         { new UserDeleteFailedException(), 500, ApiErrorCodes.UserDeleteFailed },
+        { new NotesRescanFailedException(), 500, ApiErrorCodes.RescanFailed },
     };
 
     [Theory]

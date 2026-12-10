@@ -213,7 +213,8 @@
         const tab = event.target.closest?.('.jn-shell .jn-tab');
         if (tab) {
             event.preventDefault();
-            tab.querySelector('.jn-tab-close')?.click();
+            // Not .click(), whose detail of 0 reads as a keyboard close and would move the focus into the strip.
+            tab.querySelector('.jn-tab-close')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
             return;
         }
 

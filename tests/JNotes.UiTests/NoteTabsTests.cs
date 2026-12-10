@@ -85,8 +85,12 @@ public sealed class NoteTabsTests(UiAppFixture app, ITestOutputHelper output)
             await s.Page.WaitForURLAsync(new Regex($"/notes/{idC}$"));
             await ExpectTabsAsync(s.Page, titleA, titleC);
 
+            // A middle-click is a mouse close, so the focus stays where it was rather than moving into the strip.
+            await Ui.SidebarToggle(s.Page).FocusAsync();
             await Ui.Tab(s.Page, titleA).ClickAsync(new() { Button = MouseButton.Middle });
             await ExpectTabsAsync(s.Page, titleC);
+            await s.Page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+            await Expect(Ui.SidebarToggle(s.Page)).ToBeFocusedAsync();
             await Expect(s.Page).ToHaveURLAsync(new Regex($"/notes/{idC}$"));
             Assert.Single(s.Context.Pages);
 

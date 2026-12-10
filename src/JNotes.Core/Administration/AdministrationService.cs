@@ -81,7 +81,18 @@ public sealed class AdministrationService : IAdministrationService
     {
         var me = await RequireAdminAsync(cancellationToken);
 
-        var result = await _reconciler.RescanAsync(me.Id, cancellationToken);
+        ReconciliationResult result;
+        try
+        {
+            result = await _reconciler.RescanAsync(me.Id, cancellationToken);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The type only: the message may hold paths.
+            _logger.LogWarning("Admin {AdminId} couldn't rescan their notes folder ({ExceptionType}).", me.Id, ex.GetType().Name);
+            throw new NotesRescanFailedException();
+        }
+
         _logger.LogInformation("Admin {AdminId} rescanned their notes folder.", me.Id);
         return new AdminRescanResult(result.Added, result.Updated, result.Removed, result.Errors, await CountNotesAsync(cancellationToken));
     }
@@ -213,8 +224,9 @@ public sealed class AdministrationService : IAdministrationService
         }
     }
 
+    // Own notes only: Storage and Index act on the admin's folder, which holds no note shared with them.
     private async Task<int> CountNotesAsync(CancellationToken cancellationToken) =>
-        (await _notes.ListAsync(new NoteSearchQuery(), cancellationToken)).Count;
+        (await _notes.ListAsync(new NoteSearchQuery(Scope: NoteListScope.Own), cancellationToken)).Count;
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
