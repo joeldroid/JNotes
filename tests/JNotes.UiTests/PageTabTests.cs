@@ -125,9 +125,9 @@ public sealed class PageTabTests(UiAppFixture app, ITestOutputHelper output)
         }, s);
     }
 
-    // Administration is the one page in the other render mode, so every way into and out of it loads the document.
+    // Administration is a page like the others, so every way into and out of it stays in the app.
     [UiFact]
-    public async Task Administration_is_the_page_tab_in_the_circuit()
+    public async Task Administration_is_an_ordinary_page_tab()
     {
         var title = Ui.Unique("Alpha");
         var id = await app.SeedNoteAsync(app.Admin, title, "body of A");
@@ -141,6 +141,7 @@ public sealed class PageTabTests(UiAppFixture app, ITestOutputHelper output)
             await s.GotoInteractiveAsync($"/notes/{id}");
             await Expect(noteHeading).ToBeVisibleAsync();
             await s.GotoInteractiveAsync("/settings");
+            var mark = await Ui.MarkDocumentAsync(s.Page);
             await ExpectTabsAsync(s.Page, "Administration", title);
             await Expect(Ui.Tab(s.Page, "Administration")).ToHaveAttributeAsync("aria-current", "page");
 
@@ -158,8 +159,11 @@ public sealed class PageTabTests(UiAppFixture app, ITestOutputHelper output)
             await Expect(noteHeading).ToBeVisibleAsync();
             await ExpectTabsAsync(s.Page, title);
 
-            // Closing the last note tab from WebAssembly onto Administration has to load it: that router doesn't know it.
-            await s.GotoInteractiveAsync("/settings");
+            // Closing the last note tab lands on Administration in the app. Its tab was closed above, so it comes back through
+            // the account menu.
+            await Ui.AccountToggle(s.Page).ClickAsync();
+            await s.Page.GetByRole(AriaRole.Menuitem, new() { Name = "Administration", Exact = true }).ClickAsync();
+            await s.Page.WaitForURLAsync(new Regex("/settings$"));
             await Ui.Tab(s.Page, title).ClickAsync();
             await s.Page.WaitForURLAsync(new Regex($"/notes/{id}$"));
             await Expect(noteHeading).ToBeVisibleAsync();
@@ -167,6 +171,7 @@ public sealed class PageTabTests(UiAppFixture app, ITestOutputHelper output)
             await s.Page.WaitForURLAsync(new Regex("/settings$"));
             await Expect(adminHeading).ToBeVisibleAsync();
             await ExpectTabsAsync(s.Page, "Administration");
+            await Ui.ExpectSameDocumentAsync(s.Page, mark);
         }, s);
     }
 

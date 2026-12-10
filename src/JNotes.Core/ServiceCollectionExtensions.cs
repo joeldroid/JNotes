@@ -1,3 +1,4 @@
+using JNotes.Core.Administration;
 using JNotes.Core.Agents;
 using JNotes.Core.Data;
 using JNotes.Core.Export;
@@ -156,6 +157,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IUserManagementService, UserManagementService>();
         // The signed-in user's own profile/password (implicit current user, like NoteService).
         services.AddScoped<IAccountService, AccountService>();
+        // Administration over /api/admin (implicit current user; re-checks the live Admin role on every call).
+        services.AddScoped<IAdministrationService, AdministrationService>();
         // Every password check goes through IPasswordVerifier; the singleton limiter holds the failed-attempt counts in memory.
         services.AddOptions<PasswordAttemptLimitOptions>();
         services.AddSingleton<PasswordAttemptLimiter>();

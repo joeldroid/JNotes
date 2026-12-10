@@ -201,9 +201,9 @@ public sealed class SidebarTests(UiAppFixture app, ITestOutputHelper output)
     }
 
     [UiFact]
-    public async Task The_rail_works_in_the_Administration_circuit()
+    public async Task The_rail_works_on_Administration()
     {
-        var title = Ui.Unique("Circuit");
+        var title = Ui.Unique("Admin rail");
         await app.SeedNoteAsync(app.Admin, title, "body");
 
         await using var s = await UiSession.StartAsync(app, app.Admin, output, viewport: Wide);

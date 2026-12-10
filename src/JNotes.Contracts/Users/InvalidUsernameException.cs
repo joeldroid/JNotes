@@ -1,6 +1,6 @@
-namespace JNotes.Core.Users;
+namespace JNotes.Contracts.Users;
 
-/// <summary>Thrown by <see cref="IUserRepository.CreateUserAsync"/> when the username isn't all lowercase.</summary>
+/// <summary>Thrown by <c>IUserRepository.CreateUserAsync</c> when the username isn't all lowercase.</summary>
 public sealed class InvalidUsernameException : Exception
 {
     public string Username { get; }

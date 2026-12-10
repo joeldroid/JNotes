@@ -9,22 +9,22 @@ src/
   JNotes.Markdown/   Markdown rendering (Markdig): runs in the browser for the preview and on the server for PDF export
   JNotes.Client/     Blazor WebAssembly UI: pages, layout, components, and the HttpClient-based services that call /api
   JNotes.Core/       Domain models, front-matter serialization, file storage, note indexing, EF Core/PostgreSQL
-  JNotes.Web/        Composition root (Program.cs): the /api endpoints, login/setup, the Administration (Blazor Server) page
+  JNotes.Web/        Composition root (Program.cs): the /api endpoints, login/setup and the host of the WebAssembly app
 tests/
   JNotes.Tests/      xUnit tests for JNotes.Core
   JNotes.ApiTests/   xUnit tests of the /api endpoints and the client services (run by default; need PostgreSQL)
   JNotes.UiTests/    Opt-in Playwright browser tests (drive the real app in-process)
 ```
 
-The notes UI runs **in the browser**, so `JNotes.Client` can't reach PostgreSQL or the notes folder: it talks to a private
+The UI runs **in the browser**, so `JNotes.Client` can't reach PostgreSQL or the notes folder: it talks to a private
 same-origin REST API under `/api` (in `JNotes.Web/Api/`) through `Http*` implementations of the interfaces declared in
 `JNotes.Contracts`, and Core implements those same interfaces on the server. Core still makes every access check; the client is
-untrusted. `JNotes.Client` never references `JNotes.Core` (a test pins this). Administration (`/settings`) stays a Blazor Server page,
-so it can use Core's services directly.
+untrusted. `JNotes.Client` never references `JNotes.Core` (a test pins this). Administration (`/settings`) is a WebAssembly page
+like the others, over `/api/admin`: those endpoints require the Admin role, and Core checks the caller's live account again.
 
 `JNotes.Web` never touches the filesystem or EF Core/PostgreSQL directly — it only consumes
 `INoteService`, `ISettingsService`, `INoteIndexReconciler`, `IUserRepository`,
-`IUserManagementService`, `IAccountService`, `IImageService`, `IImageCleanupService`, `INoteExportService`, and `INoteSharingService` (declared in `JNotes.Contracts` or `JNotes.Core`). This is enforced at build time via
+`IUserManagementService`, `IAccountService`, `IAdministrationService`, `IImageService`, `IImageCleanupService`, `INoteExportService`, and `INoteSharingService` (declared in `JNotes.Contracts` or `JNotes.Core`). This is enforced at build time via
 `Microsoft.CodeAnalysis.BannedApiAnalyzers` (`src/JNotes.Web/BannedSymbols.txt`; the Client, Contracts and Markdown projects have their own).
 
 ### Styling

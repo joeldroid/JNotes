@@ -28,6 +28,14 @@ internal static class ApiErrorMapper
         ApiTokenValidationException => (StatusCodes.Status400BadRequest, ApiErrorCodes.Validation),
         PasswordPolicyException => (StatusCodes.Status400BadRequest, ApiErrorCodes.PasswordPolicy),
         TooManyAttemptsException => (StatusCodes.Status429TooManyRequests, ApiErrorCodes.TooManyAttempts),
+        AdminRequiredException => (StatusCodes.Status403Forbidden, ApiErrorCodes.AdminRequired),
+        UserNotFoundException => (StatusCodes.Status404NotFound, ApiErrorCodes.UserNotFound),
+        DuplicateUsernameException => (StatusCodes.Status409Conflict, ApiErrorCodes.DuplicateUsername),
+        InvalidUsernameException => (StatusCodes.Status400BadRequest, ApiErrorCodes.InvalidUsername),
+        CannotDeleteSelfException => (StatusCodes.Status400BadRequest, ApiErrorCodes.CannotDeleteSelf),
+        CannotDeleteLastAdminException => (StatusCodes.Status409Conflict, ApiErrorCodes.CannotDeleteLastAdmin),
+        AdminValidationException => (StatusCodes.Status400BadRequest, ApiErrorCodes.Validation),
+        ImageCleanupFailedException => (StatusCodes.Status500InternalServerError, ApiErrorCodes.ImageCleanupFailed),
         _ => null,
     };
 }

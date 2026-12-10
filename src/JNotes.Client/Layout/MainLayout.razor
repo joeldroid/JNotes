@@ -11,8 +11,6 @@
 @* .jn-shell is the "interactive" marker: only this layout renders it, and with prerender off this layout exists only once
    a renderer has started (boot.css and the UI tests rely on that). AuthLayout must never use the class.
 
-   The sidebar's links are plain hrefs, so the router force-loads across render modes.
-
    Escape closes the narrow-screen overlays through ui.js, which clicks the scrim: no key handler here, since it would run
    (and re-render the layout) on every key typed anywhere.
 
@@ -62,7 +60,9 @@
                 <CascadingValue Value="_treeRefresher" IsFixed="true">
                     <CascadingValue Value="_overlays" IsFixed="true">
                         <CascadingValue Value="_tabsHandle" IsFixed="true">
-                            @Body
+                            <CascadingValue Value="_accountRefresher" IsFixed="true">
+                                @Body
+                            </CascadingValue>
                         </CascadingValue>
                     </CascadingValue>
                 </CascadingValue>
@@ -120,6 +120,7 @@
     private static readonly TimeSpan TreeMaxAge = TimeSpan.FromSeconds(60);
     private readonly NoteTreeRefresher _treeRefresher = new();
     private readonly ShellOverlays _overlays = new();
+    private readonly AccountRefresher _accountRefresher = new();
     private TagTreeResult? _tree;
     private DateTimeOffset _treeLoadedAt;
     private CancellationTokenSource? _treeCts;
@@ -152,6 +153,7 @@
     protected override async Task OnInitializedAsync()
     {
         _treeRefresher.Refresh = () => InvokeAsync(RefreshTreeAsync);
+        _accountRefresher.Refresh = () => InvokeAsync(RefreshAccountAsync);
         _overlays.CloseRequested = () =>
         {
             CloseMobileOverlays();
@@ -182,10 +184,7 @@
         };
         Navigation.LocationChanged += OnLocationChanged;
 
-        // Dual-mode: this layout runs in the browser AND inside /settings' Server circuit, so it injects only services
-        // registered on both sides (INoteService, IAccountService, ...). In the circuit those are the Core services,
-        // whose ICurrentUserContext is built while HttpContext still exists (see the CLAUDE.md gotcha); in the browser
-        // they call /api.
+        // This layout runs only in the browser, so INoteService, IAccountService and the rest call /api.
         // Guarded on IsAuthenticated (not just wrapped in <AuthorizeView> in the markup) —
         // MainLayout is also used by NotFound ([AllowAnonymous]), so this can run for a signed-out
         // visitor too, and the services must only be *called* after an auth check.
@@ -342,7 +341,7 @@
         }
         catch (Exception ex) when (ex is JSDisconnectedException or JSException or OperationCanceledException)
         {
-            // No script, no circuit: the focus stays where it is.
+            // No script: the focus stays where it is.
         }
     }
 
@@ -407,7 +406,7 @@
         }
         catch (Exception ex) when (ex is JSDisconnectedException or JSException or OperationCanceledException)
         {
-            // No script, no circuit: tabs still work through plain navigation.
+            // No script: tabs still work through plain navigation.
         }
     }
 
@@ -421,8 +420,7 @@
         }
 
         var isNew = !_tabs.IsOpen(noteId);
-        // On /settings' circuit nothing closes for room.
-        if (_tabs.OpenInBackground(noteId, edit, titleHint, RendererInfo.Name == "WebAssembly" ? capacity : null))
+        if (_tabs.OpenInBackground(noteId, edit, titleHint, capacity))
         {
             PersistWorkspace();
             // The new tab is shown, without being activated.
@@ -450,8 +448,7 @@
 
         if (result.NavigateTo is { } target)
         {
-            // Note pages are WASM pages; the page tab may hold /settings, which is the Server circuit (CLAUDE.md, render modes).
-            Navigation.NavigateTo(target, forceLoad: RendererInfo.Name != "WebAssembly" || PageTabRoute.IsServerPage(target));
+            Navigation.NavigateTo(target);
         }
     }
 
@@ -486,7 +483,7 @@
         }
     }
 
-    // Re-checks auth every time: a deleted/demoted user's open circuit flips via the revalidating provider,
+    // Re-checks auth every time: a deleted or demoted user's session ends with the next /api call,
     // and a deleted user's index rows survive (CLAUDE.md, Note sharing), so never trust a cached flag.
     private async Task RefreshRecentAsync()
     {
@@ -517,7 +514,7 @@
         }
         catch (Exception ex)
         {
-            // Keep the previous list; a failed sidebar query must never kill the circuit.
+            // Keep the previous list; a failed sidebar query must never end the session.
             Logger.LogWarning(ex, "Could not load recent notes for the sidebar.");
         }
     }
@@ -562,6 +559,28 @@
         }
 
         // A page can ask for this outside the layout's own events, so render here.
+        if (!_disposed)
+        {
+            StateHasChanged();
+        }
+    }
+
+    // A page changed the profile (NoteTreeRefresher's pattern): the account widget's name and initials follow without a reload.
+    private async Task RefreshAccountAsync()
+    {
+        try
+        {
+            _me = await AccountService.GetMyAccountAsync();
+        }
+        catch (ApiException ex) when (ex.IsUnauthorized)
+        {
+            // Session lost: the unauthorized handler is already sending the browser to /login.
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not reload the account for the sidebar.");
+        }
+
         if (!_disposed)
         {
             StateHasChanged();
@@ -680,6 +699,7 @@
         _recentCts?.Cancel();
         _recentCts?.Dispose();
         _treeRefresher.Refresh = null;
+        _accountRefresher.Refresh = null;
         _overlays.CloseRequested = null;
         _tabsHandle.TitleReported = null;
         _tabsHandle.MissingReported = null;

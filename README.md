@@ -25,7 +25,7 @@
 
 ---
 
-JNotes is built with Blazor (.NET 11): the notes UI runs in the browser (WebAssembly) over a private same-origin API, and Administration runs on Blazor Server. Notes are stored
+JNotes is built with Blazor (.NET 11): the whole UI runs in the browser (WebAssembly) over a private same-origin API. Notes are stored
 as portable markdown files on disk — copy the folder and every note is a readable `.md` file in
 any editor. A single PostgreSQL database holds user accounts and settings, and the note index that
 makes notes fast to search/list; the index tables are a derived cache, never the source of truth —

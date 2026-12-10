@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 namespace JNotes.UiTests.Infrastructure;
 
 /// <summary>
-/// Error-and-above log entries written by the in-process app, so an unhandled circuit exception fails the
+/// Error-and-above log entries written by the in-process app, so an unhandled server exception fails the
 /// test that caused it even when the page happens to look fine.
 /// </summary>
 public sealed class ServerErrorLog

@@ -30,6 +30,18 @@ public static partial class Ui
         return Guid.Parse(match.Groups[1].Value);
     }
 
+    /// <summary>Tags the loaded document, so a later <see cref="ExpectSameDocumentAsync"/> can tell that nothing reloaded it.</summary>
+    public static async Task<string> MarkDocumentAsync(IPage page)
+    {
+        var mark = Guid.NewGuid().ToString("N");
+        await page.EvaluateAsync("mark => { window.__jnDoc = mark; }", mark);
+        return mark;
+    }
+
+    /// <summary>Asserts that the document <see cref="MarkDocumentAsync"/> tagged is still the one on screen.</summary>
+    public static async Task ExpectSameDocumentAsync(IPage page, string mark) =>
+        Assert.Equal(mark, await page.EvaluateAsync<string?>("() => window.__jnDoc ?? null"));
+
     /// <summary>Clicks a button of the open modal dialog (a confirmation or any other <c>&lt;dialog&gt;</c>).</summary>
     public static Task ConfirmDialogAsync(IPage page, string buttonName) =>
         page.Locator("dialog[open]").GetByRole(AriaRole.Button, new() { Name = buttonName, Exact = true }).ClickAsync();

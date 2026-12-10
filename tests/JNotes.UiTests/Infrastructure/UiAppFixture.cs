@@ -162,7 +162,7 @@ public sealed class UiAppFixture : IAsyncLifetime
         return await context.StorageStateAsync();
     }
 
-    /// <summary>Writes a note file and indexes it through the host's own Core services (explicit user id; no HTTP, no circuit).</summary>
+    /// <summary>Writes a note file and indexes it through the host's own Core services (explicit user id; no HTTP).</summary>
     public async Task<Guid> SeedNoteAsync(UiUser owner, string title, string body, params string[] tags)
     {
         var now = DateTimeOffset.UtcNow;

@@ -56,9 +56,6 @@ public static class PageTabRoute
     public static string? CanonicalStoredPath(string? stored) =>
         stored is { Length: <= MaxStoredPathLength } ? Allowlisted(stored) : null;
 
-    /// <summary>Administration, the one page that isn't in the WebAssembly render mode.</summary>
-    public static bool IsServerPage(string pageUrl) => Path(pageUrl) == "/settings";
-
     private static string? Allowlisted(string path) =>
         Array.Find(StorablePaths, known => string.Equals(known, path, StringComparison.OrdinalIgnoreCase));
 

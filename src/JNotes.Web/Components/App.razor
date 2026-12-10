@@ -31,11 +31,7 @@
         <div class="jn-boot" role="status">Loading JNotes…</div>
     }
     <Routes @rendermode="RenderModeForPage" />
-    @if (RenderModeForPage == PageRenderModes.Server)
-    {
-        <ReconnectModal />
-    }
-    @if (RenderModeForPage == PageRenderModes.WebAssembly)
+    @if (RenderModeForPage is not null)
     {
         <script src="@Assets["js/boot-failure.js"]"></script>
     }
@@ -52,9 +48,9 @@
 @code {
     // /login and /setup handle a plain form POST that must call HttpContext.SignInAsync — that
     // only works while the response is still being built, which is true for a statically-rendered
-    // page but not from inside an already-connected InteractiveServer circuit (headers long sent).
-    // HttpContext is available here as a cascading parameter because App.razor renders as part of
-    // the initial HTTP response, before any circuit exists. See PageRenderModes for the whole table.
+    // page but not from an interactive component, which runs in the browser. HttpContext is available
+    // here as a cascading parameter because App.razor renders as part of the HTTP response.
+    // See PageRenderModes for the whole table.
     [CascadingParameter]
     private HttpContext HttpContext { get; set; } = default!;
 

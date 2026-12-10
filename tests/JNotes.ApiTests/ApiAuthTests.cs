@@ -209,6 +209,16 @@ public class ApiAuthTests(ApiAppFixture app)
             "PUT /api/notes/{id}/shares/{userId}",
             "POST /api/images",
             "GET /api/session",
+            "GET /api/admin/overview",
+            "PUT /api/admin/security/password-auth",
+            "POST /api/admin/index/rescan",
+            "PUT /api/admin/images/cleanup-interval",
+            "POST /api/admin/images/cleanup",
+            "GET /api/admin/users",
+            "POST /api/admin/users",
+            "PUT /api/admin/users/{id}/profile",
+            "POST /api/admin/users/{id}/password",
+            "DELETE /api/admin/users/{id}",
         ];
         foreach (var route in expected)
         {
@@ -256,10 +266,13 @@ public class ApiAuthTests(ApiAppFixture app)
     public async Task Every_non_GET_api_endpoint_requires_the_antiforgery_header()
     {
         var alice = await ApiTestClient.SignInAsync(app, app.Alice);
+        var admin = await ApiTestClient.SignInAsync(app, app.Admin);
 
         foreach (var route in ApiRoutes(app.Services).Where(r => r.Method is not ("GET" or "HEAD" or "OPTIONS")))
         {
-            var response = await alice.SendAsync(new HttpMethod(route.Method), route.Path, EmptyJson(), csrf: false);
+            // A Member is refused an admin route before the antiforgery filter runs, so those need an Admin.
+            var client = IsAdminRoute(route) ? admin : alice;
+            var response = await client.SendAsync(new HttpMethod(route.Method), route.Path, EmptyJson(), csrf: false);
 
             var body = await response.Content.ReadAsStringAsync();
             Assert.True(response.StatusCode == HttpStatusCode.BadRequest, $"{route.Display} answered {(int)response.StatusCode}: {body}");
@@ -267,21 +280,61 @@ public class ApiAuthTests(ApiAppFixture app)
         }
     }
 
-    [Fact]
-    public void No_api_route_exposes_admin_users_settings_reconcile_rescan_or_cleanup()
-    {
-        string[] forbidden = ["admin", "users", "settings", "reconcile", "rescan", "cleanup"];
+    private static bool IsAdminRoute(ApiRoute route) => route.Template.StartsWith("/api/admin/", StringComparison.OrdinalIgnoreCase);
 
-        foreach (var route in ApiRoutes(app.Services))
+    private static bool RequiresAdminOnly(ApiRoute route) =>
+        route.Endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Any(data => data.Policy == "AdminOnly");
+
+    [Fact]
+    public void Admin_operations_live_only_under_api_admin_behind_the_admin_policy()
+    {
+        string[] adminWords = ["admin", "users", "settings", "reconcile", "rescan", "cleanup"];
+        var routes = ApiRoutes(app.Services);
+
+        foreach (var route in routes)
         {
             // Literal segments only, so a parameter such as {userId} doesn't trip it.
-            var literals = route.Endpoint.RoutePattern.PathSegments
+            var looksAdministrative = route.Endpoint.RoutePattern.PathSegments
                 .SelectMany(segment => segment.Parts.OfType<RoutePatternLiteralPart>())
-                .Select(part => part.Content);
-            foreach (var literal in literals)
+                .Any(part => adminWords.Any(word => part.Content.Contains(word, StringComparison.OrdinalIgnoreCase)));
+            if (looksAdministrative || IsAdminRoute(route))
             {
-                Assert.DoesNotContain(forbidden, word => literal.Contains(word, StringComparison.OrdinalIgnoreCase));
+                Assert.True(IsAdminRoute(route), $"{route.Display} is administrative but not under /api/admin.");
+                Assert.True(RequiresAdminOnly(route), $"{route.Display} doesn't require the AdminOnly policy.");
             }
         }
+
+        Assert.Contains(routes, IsAdminRoute);
+    }
+
+    [Fact]
+    public async Task Every_admin_endpoint_answers_403_to_a_member()
+    {
+        var alice = await ApiTestClient.SignInAsync(app, app.Alice);
+        var routes = ApiRoutes(app.Services).Where(IsAdminRoute).ToList();
+        Assert.NotEmpty(routes);
+
+        foreach (var route in routes)
+        {
+            var response = await alice.SendAsync(new HttpMethod(route.Method), route.Path, route.Method == "GET" ? null : EmptyJson());
+
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.True(response.StatusCode == HttpStatusCode.Forbidden, $"{route.Display} answered {(int)response.StatusCode}: {body}");
+            Assert.Null(response.Headers.Location);
+            Assert.DoesNotContain(app.NotesPath, body, StringComparison.Ordinal);
+            Assert.DoesNotContain("username", body, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public void No_blazor_server_endpoint_is_mapped()
+    {
+        var patterns = app.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .OfType<RouteEndpoint>()
+            .Select(endpoint => (endpoint.RoutePattern.RawText ?? "").TrimStart('/'))
+            .ToList();
+
+        Assert.NotEmpty(patterns);
+        Assert.DoesNotContain(patterns, pattern => pattern.StartsWith("_blazor", StringComparison.OrdinalIgnoreCase));
     }
 }

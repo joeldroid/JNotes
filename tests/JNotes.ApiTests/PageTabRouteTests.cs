@@ -87,13 +87,4 @@ public class PageTabRouteTests
 
     [Fact]
     public void A_long_stored_path_is_refused() => Assert.Null(PageTabRoute.CanonicalStoredPath("/" + new string('a', 99)));
-
-    [Theory]
-    [InlineData("/settings", true)]
-    [InlineData("/settings?x=1", true)]
-    [InlineData("/", false)]
-    [InlineData("/account", false)]
-    [InlineData("/settingsx", false)]
-    public void Only_Administration_is_a_server_page(string url, bool expected) =>
-        Assert.Equal(expected, PageTabRoute.IsServerPage(url));
 }

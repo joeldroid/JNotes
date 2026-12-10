@@ -1,8 +1,7 @@
 @implements IDisposable
 
-@* A yes/no question over Dialog. Page-local (held with @ref) rather than a layout-level service: the layout is shared
-   with the /settings circuit, where a browser-only service wouldn't exist. Cancel has the initial focus, so a stray
-   Enter never confirms. *@
+@* A yes/no question over Dialog. Page-local (held with @ref) rather than a layout-level service. Cancel has the initial
+   focus, so a stray Enter never confirms. *@
 <Dialog @ref="_dialog" Open="_open" OpenChanged="open => _open = open" Title="@_title" Width="min(26rem, 92vw)">
     <ChildContent>
         <p class="jn-confirm-message">@_message</p>

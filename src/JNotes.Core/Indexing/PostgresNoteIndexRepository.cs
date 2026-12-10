@@ -338,7 +338,7 @@ public sealed class PostgresNoteIndexRepository : INoteIndexRepository
     /// <summary>
     /// Recomputes <paramref name="userId"/>'s NoteIndexUserTags rows for just <paramref name="tags"/> from
     /// NoteIndexTags/NoteIndexEntries, on <paramref name="db"/>'s current transaction. Upserts with
-    /// ON CONFLICT rather than delete-then-insert so two circuits saving notes that share a tag can't hit a
+    /// ON CONFLICT rather than delete-then-insert so two requests saving notes that share a tag can't hit a
     /// primary-key violation.
     /// </summary>
     private static async Task RecomputeUserTagsAsync(JNotesDbContext db, Guid userId, string[] tags, CancellationToken cancellationToken)

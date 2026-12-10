@@ -1,7 +1,7 @@
 @inject RouteAssemblies Assemblies
 
-@* The router only knows the pages of its own render mode (RouteAssemblies, registered per mode): a link to a page the
-   other mode owns is unknown here, so the router forces a full browser load into the right host. *@
+@* The router only knows the pages of its own side (RouteAssemblies): in the browser the Client pages, on the server the
+   static SSR ones. A link to a page the browser doesn't know (/login) forces a full load. *@
 <Router AppAssembly="Assemblies.AppAssembly" AdditionalAssemblies="Assemblies.AdditionalAssemblies" NotFoundPage="typeof(Pages.NotFound)">
     <Found Context="routeData">
         <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">

@@ -2,7 +2,7 @@ namespace JNotes.Client.Layout;
 
 /// <summary>
 /// Lets a page tell <c>MainLayout</c>'s note tabs about the note it shows. Handed down as a cascading value, like
-/// <see cref="NoteTreeRefresher"/>: a value, not a DI service, so the layout's dual-mode dependencies don't change.
+/// <see cref="NoteTreeRefresher"/>: a value, not a DI service.
 /// </summary>
 public sealed class OpenNoteTabs
 {

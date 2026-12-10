@@ -1,4 +1,4 @@
-// Classic script (not a module): App.razor loads it for both interactive modes. Keeps MainLayout's workspace (sidebars,
+// Classic script (not a module): App.razor loads it for the interactive pages. Keeps MainLayout's workspace (sidebars,
 // open folders, tabs) in this browser's localStorage, one key per user, turns Ctrl/Cmd+click and middle-click on a
 // note link into a tab, and measures and scrolls the tab strip. The page tab (every page that isn't a note) is a tab like
 // the others here: it counts as one, and a middle-click closes it like any tab, if it has a close button. Storage may be

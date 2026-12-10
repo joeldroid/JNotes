@@ -18,7 +18,7 @@ namespace JNotes.UiTests;
 public sealed class AccountTests(UiAppFixture app, ITestOutputHelper output)
 {
     [UiFact]
-    public async Task Profile_save_reloads_with_the_new_name_and_the_password_change_works_end_to_end()
+    public async Task Profile_save_updates_the_name_without_a_reload_and_the_password_change_works_end_to_end()
     {
         var user = await CreateUserAsync();
         const string newPassword = "a-brand-new-password";
@@ -32,14 +32,17 @@ public sealed class AccountTests(UiAppFixture app, ITestOutputHelper output)
 
             await SignInAsync(s.Page, user.Username, user.Password);
 
-            // --- My Account: edit the first name; the save forces a full reload so the sidebar picks it up.
+            // --- My Account: edit the first name; the sidebar picks it up without a reload.
             await s.GotoInteractiveAsync("/account");
             await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "My Account", Level = 1 })).ToBeVisibleAsync();
             await Expect(s.Page.GetByLabel("Email")).ToBeDisabledAsync(); // a Member can't change their email
+            var mark = await Ui.MarkDocumentAsync(s.Page);
             await s.Page.GetByLabel("First name").FillAsync("Carol");
             await s.Page.GetByRole(AriaRole.Button, new() { Name = "Save profile" }).ClickAsync();
+            await Expect(s.Page.GetByText("Profile saved.")).ToBeVisibleAsync();
             await Expect(Ui.AccountToggle(s.Page)).ToHaveAttributeAsync("title", "Carol");
             await Expect(s.Page.GetByLabel("First name")).ToHaveValueAsync("Carol");
+            await Ui.ExpectSameDocumentAsync(s.Page, mark);
 
             // --- Change Password: wrong current, too short, mismatch, then success.
             s.Allow(@"http 400: POST .*/api/account/password");
@@ -75,7 +78,7 @@ public sealed class AccountTests(UiAppFixture app, ITestOutputHelper output)
             await s.Page.WaitForURLAsync(new Regex("/account$"));
             await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "My Account", Level = 1 })).ToBeVisibleAsync();
 
-            // Neither account page opened a circuit: they run in the browser.
+            // Nothing opened a circuit: the pages run in the browser.
             Assert.DoesNotContain(sockets, url => url.Contains("/_blazor", StringComparison.Ordinal));
 
             // --- A fresh browser context signs in with the new password.
@@ -86,7 +89,7 @@ public sealed class AccountTests(UiAppFixture app, ITestOutputHelper output)
     }
 
     [UiFact]
-    public async Task Administration_and_My_Account_link_to_each_other_across_render_modes()
+    public async Task Administration_and_My_account_link_to_each_other_in_the_app()
     {
         await using var s = await UiSession.StartAsync(app, app.Admin, output, viewport: new() { Width = 1280, Height = 800 });
         await UiSession.RunAsync(async () =>
@@ -94,18 +97,21 @@ public sealed class AccountTests(UiAppFixture app, ITestOutputHelper output)
             await s.GotoInteractiveAsync("/settings");
             await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "Administration", Level = 1 })).ToBeVisibleAsync();
 
-            // Server circuit -> WebAssembly page: a full page load into the other mode.
+            var mark = await Ui.MarkDocumentAsync(s.Page);
+
+            // Administration -> My account.
             await Ui.AccountToggle(s.Page).ClickAsync();
             await s.Page.GetByRole(AriaRole.Menuitem, new() { Name = "My account", Exact = true }).ClickAsync();
             await s.Page.WaitForURLAsync(new Regex("/account$"));
             await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "My Account", Level = 1 })).ToBeVisibleAsync();
             await Expect(s.Page.GetByLabel("Email")).ToBeEnabledAsync(); // the admin may edit their own email
 
-            // WebAssembly -> Server circuit.
+            // And back.
             await Ui.AccountToggle(s.Page).ClickAsync();
             await s.Page.GetByRole(AriaRole.Menuitem, new() { Name = "Administration", Exact = true }).ClickAsync();
             await s.Page.WaitForURLAsync(new Regex("/settings$"));
             await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "Administration", Level = 1 })).ToBeVisibleAsync();
+            await Ui.ExpectSameDocumentAsync(s.Page, mark);
         }, s);
     }
 

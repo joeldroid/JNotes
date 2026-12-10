@@ -4,10 +4,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-JNotes is a self-hosted, multi-user note-taking app: a Blazor Web App (.NET 11) with its own UI components. The notes UI
-(list, search, the note page, trash, sharing, My account, the layout) runs in the browser as **Blazor WebAssembly**
-over a private same-origin cookie-authenticated REST API (`/api`), while Administration (`/settings`) stays on
-**Blazor Server**. Notes are stored as portable markdown files on disk (each a readable `.md` with YAML front
+JNotes is a self-hosted, multi-user note-taking app: a Blazor Web App (.NET 11) with its own UI components. Every interactive page
+(list, search, the note page, trash, sharing, My account, Administration, the layout) runs in the browser as **Blazor
+WebAssembly** over a private same-origin cookie-authenticated REST API (`/api`); only `/login`, `/setup` and `/Error`
+are rendered on the server (static SSR). Notes are stored as portable markdown files on disk (each a readable `.md` with YAML front
 matter, one subfolder per user). A single PostgreSQL database holds user accounts and settings plus a note index
 over the files for fast search. The index tables are a **derived cache**, never the source of truth; the markdown
 files are. See README.md for features and a quick start, and `docs/` (index: `docs/README.md`) for the note file
@@ -47,9 +47,9 @@ docker compose up --build   # production-shaped: what Docker actually runs, not 
 **Six projects**, one-directional dependency (`A → B` = A references B):
 - `JNotes.Contracts` — **no runtime package references** (only the banned-API analyzer). What the browser and the server share: DTOs and the
   `JNotesJsonContext` source-generated JSON context (`Api/`), the page-facing service interfaces (`INoteService`,
-  `INoteSharingService`, `IAccountService`, `IApiTokenService`, `IImageUploadService`, `IAppTimeZoneProvider`), `Note` and the other
-  models, the exceptions the client re-throws, and pure helpers (`NoteGrouping`, `TagList`, `TagTree`, `NoteText`, `ImageFormat`,
-  `ImageLinks`, `PasswordRules`, and `AppVersion` in the root namespace). Namespaces `JNotes.Contracts.{Notes,Sharing,Images,Users,Time,Agents,Api}`, imported
+  `INoteSharingService`, `IAccountService`, `IAdministrationService`, `IApiTokenService`, `IImageUploadService`, `IAppTimeZoneProvider`),
+  `Note` and the other models (the admin ones included), the exceptions the client re-throws, and pure helpers (`NoteGrouping`, `TagList`, `TagTree`, `NoteText`, `ImageFormat`,
+  `ImageLinks`, `PasswordRules`, `ImageCleanupSchedule`, and `AppVersion` in the root namespace). Namespaces `JNotes.Contracts.{Notes,Sharing,Images,Users,Time,Agents,Api}`, imported
   project-wide through csproj `<Using>` items in Core, Web, Client and the test projects.
 - `JNotes.Markdown` → Contracts — Markdig only: `IMarkdownRenderer`/`MarkdownRenderer`, the mermaid, image-link and
   heading-id extensions. `MarkdownRenderer.CreateBaseBuilder()` is public solely so Core's `PdfMarkdownRenderer` can share it.
@@ -58,7 +58,7 @@ docker compose up --build   # production-shaped: what Docker actually runs, not 
   EF Core, Npgsql and YamlDotNet into an untrusted browser; `ApiTests/ArchitectureTests` pins it).
 - `JNotes.Core` → Contracts, Markdown — domain, storage, indexing, EF Core; implements the Contracts interfaces.
 - `JNotes.Web` → Core, Client — the composition root and the server: `/api`, the static-SSR `/login`/`/setup`/`/Error`,
-  the `/settings` Server circuit, and the host of the WASM bundle (`Microsoft.AspNetCore.Components.WebAssembly.Server`).
+  and the host of the WASM bundle (`Microsoft.AspNetCore.Components.WebAssembly.Server`).
 - Tests: `JNotes.Tests` → Core (xUnit); `JNotes.ApiTests` → Web, Client (xUnit, `Mvc.Testing`; runs by default);
   `JNotes.UiTests` → Web (xUnit + Playwright): hosts `Program` in-process through `WebApplicationFactory<Program>` on a
   real Kestrel port and drives it with Chromium (see Tests).
@@ -69,13 +69,12 @@ Dockerfile) — keep them together, since a mismatched patch (e.g. `WebAssembly.
 the EF provider are 11.0.0 too. Markdig 1.6.0 (Markdown). `ModelContextProtocol.AspNetCore` 2.4.1 (Web only; its nuspec lists net8–net10 and the net10 assets run on net11 —
 re-check the endpoint tests when bumping it). .NET 11 is an STS release (24 months of support);
 a 10.0 LTS runtime cannot run these packages. Two analyzer notes from the move: `BL0016` (JS interop without a `JSDisconnectedException` guard) is
-off for JNotes.Client because its pages are WASM-only, so a *dual-mode* component that uses JS must keep its guard by hand, and `BL0013` is
-suppressed in place at the three deliberate point-in-time `GetAuthenticationStateAsync` calls (two in `MainLayout`, one in
-`Settings.razor`).
+off for JNotes.Client because every component runs only in the browser, and `BL0013` is suppressed in place at the two deliberate
+point-in-time `GetAuthenticationStateAsync` calls in `MainLayout`.
 
 **Web never touches the filesystem or EF Core/PostgreSQL directly** — only Core's interfaces
 (`INoteService`, `ISettingsService`, `INoteIndexReconciler`, `IUserRepository`,
-`IUserManagementService`, `IAccountService`, `IImageService`, `IImageCleanupService`, `INoteExportService`,
+`IUserManagementService`, `IAccountService`, `IAdministrationService`, `IImageService`, `IImageCleanupService`, `INoteExportService`,
 `INoteSharingService`, `IApiTokenService`, `IApiTokenAuthenticator`, `IAgentNoteService`, `IPasswordVerifier`; the page-facing ones are declared in Contracts, the rest in Core).
 Enforced at build time: `Microsoft.CodeAnalysis.BannedApiAnalyzers`
 (`src/JNotes.Web/BannedSymbols.txt`) bans `System.IO.File`/`Directory`, `DbContext`, and Npgsql's
@@ -90,7 +89,7 @@ both it and `INoteService`) and Contracts' `IImageUploadService { SaveAsync }` (
 
 All Core DI wiring is in `JNotes.Core/ServiceCollectionExtensions.AddJNotesCore` (`INoteService` and
 `INoteImageReader` forward to the one scoped `NoteService`; `IImageUploadService` forwards to `IImageService`;
-`IAccountService` is `AccountService`; `IApiTokenService` is `ApiTokenService`; `IMarkdownRenderer` is **not** registered server-side — only the browser renders
+`IAccountService` is `AccountService`; `IAdministrationService` is `Administration/AdministrationService`; `IApiTokenService` is `ApiTokenService`; `IMarkdownRenderer` is **not** registered server-side — only the browser renders
 markdown for the UI, so Client registers it), **except**
 `ICurrentUserContext` and `IPdfExportAssetSource`: declared in Core, registered in Web's `Program.cs`, because
 `ICurrentUserContext`'s only implementation needs `IHttpContextAccessor` (an ASP.NET Core hosting type Core
@@ -123,33 +122,23 @@ users (looped at startup, before any request exists) as well as "whoever clicked
 pages don't repeat (or spoof) it. New Core services: implicit `ICurrentUserContext` if only
 `NoteService`-style callers use them; explicit parameter if a system-level caller might too.
 
-**`ICurrentUserContext` gotcha (Server circuits only):** `AuthenticatedCurrentUserContext` reads
-`IHttpContextAccessor.HttpContext.User` in its constructor, but Blazor Server only guarantees a
-non-null `HttpContext` while the DI scope is being built, and scoped services construct lazily.
-This now applies **only to the `/settings` circuit** — `Settings.razor` plus the dual-mode layout (`MainLayout`,
-`NavMenu`, …) running inside it. `/api` endpoints run in an ordinary request scope where `HttpContext` always
-exists, and WASM pages never touch `ICurrentUserContext` at all. In the circuit, every routed page must resolve
-`NoteService` (or `ICurrentUserContext`) from its *first*
-lifecycle method (`OnInitializedAsync`/`OnParametersSetAsync`); deferring it behind a later
-interaction gets a wrong user or, since it throws on an unauthenticated principal, an exception.
-`MainLayout` injects `INoteService` and `IAccountService` (constructed at circuit start alongside `ICurrentUserContext`)
-for the sidebar's Recent list and tag tree, the account widget and the theme, and only *calls* them after an `IsAuthenticated` check.
+**`ICurrentUserContext` gotcha (Server circuits only):** it applies to no component today. Every page is WebAssembly, and
+`/api` and `/mcp` run in ordinary request scopes where `HttpContext` always exists; WASM pages never touch
+`ICurrentUserContext`. It would return with any Blazor Server circuit: `AuthenticatedCurrentUserContext` reads
+`IHttpContextAccessor.HttpContext.User` in its constructor, a circuit only guarantees that while its DI scope is being built,
+and scoped services construct lazily.
 
-**Revalidation — three mechanisms, each covering a different gap.** A user can be deleted or change role while holding
-a valid cookie, an open circuit or an open WASM tab. `CookiePrincipalValidator` (`OnValidatePrincipal`) fires whenever
-the cookie middleware runs on an HTTP request: circuit connect, reload, SignalR reconnect, and — since the notes UI moved to
-WASM — **every `/api` request**, which is stronger than a timer. It never fires for an already-open *circuit*, so
-`JNotesRevalidatingAuthenticationStateProvider`
-(`RevalidatingServerAuthenticationStateProvider` from `Microsoft.AspNetCore.Components.Server`, not
-`.Authorization`) covers that gap on a timer inside the `/settings` circuit. In the browser any API **401**
-(`JNotesApiClient` → `IUnauthorizedHandler` → `NavigationUnauthorizedHandler`) does a full-load redirect to
-`/login?returnUrl=/<base-relative path and query>`, except plain `/login` for the app root, including a root with only a
-query string or fragment such as `/?q=zz` (`LoginUrl.For`). Pages swallow the same 401 `ApiException`
-(`ApiException.IsUnauthorized`) quietly in their loads and saves, so it neither logs a `crit` nor shows an error; there is no client timer, because every data
-action is a request the validator sees, and `/settings` authorizes on the server anyway. The sidebar's Recent and tag tree
-refreshes swallow that same 401 silently (the redirect is already under way); other failures log a warning. Either server-side
-mechanism invalidating sends `Routes.razor`'s `AuthorizeRouteView.NotAuthorized` to `/login` (`RedirectToLogin`).
-Both server mechanisms also compare a per-account **security stamp**: `Users.SecurityStamp` (32 hex chars, CSPRNG), carried in the
+**Revalidation — two mechanisms.** A user can be deleted or change role while holding a valid cookie or an open tab.
+`CookiePrincipalValidator` (`OnValidatePrincipal`) fires whenever the cookie middleware runs, i.e. on **every request**,
+`/api` calls included. In the browser any API **401** (`JNotesApiClient` → `IUnauthorizedHandler` →
+`NavigationUnauthorizedHandler`) does a full-load redirect to `/login?returnUrl=/<base-relative path and query>`, except
+plain `/login` for the app root, including a root with only a query string or fragment such as `/?q=zz` (`LoginUrl.For`).
+Pages swallow the same 401 `ApiException` (`ApiException.IsUnauthorized`) quietly in their loads and saves, so it neither
+logs a `crit` nor shows an error; there is no client timer, because every data action is a request the validator sees. The
+sidebar's Recent and tag tree refreshes swallow that same 401 silently (the redirect is already under way); other failures
+log a warning. A client-side navigation by a signed-out principal reaches `Routes.razor`'s `AuthorizeRouteView.NotAuthorized`
+and goes to `/login` (`RedirectToLogin`).
+The server check also compares a per-account **security stamp**: `Users.SecurityStamp` (32 hex chars, CSPRNG), carried in the
 `jnotes:security_stamp` claim and compared in constant time by `ClaimsPrincipalFactory.IsCurrent` — folded into the existing
 per-request `Users` row read, so it adds no query. `IUserRepository.SetPasswordAsync` rotates it, so any password change signs out
 every session; the self-service endpoint then re-issues the caller's own cookie (`SessionCookie.ReissueAsync`) so that session
@@ -162,40 +151,25 @@ link or a profile edit; a role change is caught by the role claim.
 | Path | Mode | Why |
 |---|---|---|
 | `/login`, `/setup`, `/Error` | static SSR (`null`) | `SignInAsync`/`SignOutAsync` write `Set-Cookie`, which only works while the response is still being built — a form POST, not an interactive renderer; an error page must not depend on WASM booting |
-| `/settings` | `InteractiveServer(prerender: false)` | Administration needs Core's services directly and stays a circuit |
-| everything else (incl. `/account*`, `/not-found`) | `InteractiveWebAssembly(prerender: false)` | the notes UI |
+| everything else (incl. `/settings`, `/account*`, `/not-found`) | `InteractiveWebAssembly(prerender: false)` | the app; there is no Blazor Server circuit and no `/_blazor` endpoint |
 
 Login, logout and the OIDC challenge are therefore plain form posts / minimal-API endpoints in `Program.cs`, never an
-`@onclick` in an interactive component. **Prerender is off in both interactive modes** (user-approved: a brief
-"Loading JNotes…" `.jn-boot` placeholder, hidden by `boot.css` once `.jn-shell` exists, and a first-load runtime
-download are accepted), so no page ever executes server-side before its own mode starts, nothing loads data twice, and
-`.jn-shell` (rendered only by `MainLayout`; never put the class on `AuthLayout` or other static markup) existing reliably means
-"interactive" in either mode (the UI tests wait on it). `ReconnectModal` renders
-only for the Server mode. The WASM host `Program.cs` loads `GET /api/session` into `ClientSession` **before** `RunAsync()`
+`@onclick` in an interactive component. **Prerender is off** (user-approved: a brief "Loading JNotes…" `.jn-boot`
+placeholder, hidden by `boot.css` once `.jn-shell` exists, and a first-load runtime download are accepted), so no page ever
+executes server-side before WASM starts, nothing loads data twice, and `.jn-shell` (rendered only by `MainLayout`; never put
+the class on `AuthLayout` or other static markup) existing reliably means "interactive" (the UI tests wait on it). The WASM host
+`Program.cs` loads `GET /api/session` into `ClientSession` **before** `RunAsync()`
 (identity, antiforgery token, time zone id, PDF and MCP flags), because there is no prerender or `PersistentComponentState` to
 carry it; `SessionAuthenticationStateProvider` builds the `NameIdentifier`/`Name`/`Role` claims from it (display only —
 the server authorizes every call). If that load fails (3 tries, 1 s apart), `Program.cs` doesn't start the app;
 `wwwroot/js/boot-failure.js` (a classic script App.razor loads for WASM pages) turns `.jn-boot` into "JNotes couldn't reach
 the server." with a Retry (reload) button.
-- **Each mode has its own router assemblies** (`Routing/RouteAssemblies`, injected into the shared `Routes.razor`): the
-  browser registers `(Client assembly, [])`, Web registers `(Web assembly, [])`, so the Server-mode router knows only
-  Settings/Login/Setup/Error. A link to a page of the *other* mode is unknown to the current router, and an intercepted
-  link to an unknown route makes the .NET 10 router force a **full browser load** — landing in the right host. That is how
-  Administration ↔ everything else works with plain `Href`s. (Endpoint routing still registers every page through
-  `AddAdditionalAssemblies`, so the server can serve either host page.)
-- **A programmatic `NavigateTo` across modes doesn't get that for free** — an unknown route renders NotFound instead of
-  force-loading. Rule: pass `forceLoad: RendererInfo.Name != "WebAssembly"` when the target may live in the other mode.
-  Today that is `NavMenu`'s search (a search from `/settings` must land on the WASM list) and `MainLayout.CloseTab`
-  (closing a tab can lead from a WASM page to `/settings` through the page tab, `PageTabRoute.IsServerPage`). Grep
-  `NavigateTo(` after adding a cross-mode target.
-- **Shared layout = dual-mode components.** `Routes`, `MainLayout`, `NavMenu`, `TagTreeView`, `AccountMenu` and
-  `RedirectToLogin` (plus the components in `Components/` that they and Administration use) live in Client and run in both
-  the browser and the `/settings` circuit, so they may inject **only services registered on both sides**: `INoteService`,
-  `IAccountService`, `AuthenticationStateProvider`, `NavigationManager`, `IJSRuntime`, `ILogger<>`, `RouteAssemblies`. A
-  WASM-only service (`ClientSession`, `IImageUploadService`) injected there breaks `/settings` with an activation error —
-  the build and ApiTests don't catch it; the Administration UI tests do. `MainLayout` (the theme and the workspace), `NavMenu` (focusing the search field after the rail's Search icon) and
-  `Components/Dialog.razor` are the dual-mode components that use JS interop, and they keep their
-  `JSDisconnectedException` guards; any other such use needs one too.
+- **Each side has its own router assemblies** (`Routing/RouteAssemblies`, injected into the shared `Routes.razor`): the
+  browser registers `(Client assembly, [])`, Web registers `(Web assembly, [])`, so the browser's router knows the Client
+  pages and the static SSR router only Login/Setup/Error. A link from the app to `/login` is unknown to the browser's router,
+  which forces a **full browser load**. (Endpoint routing still registers every page through `AddAdditionalAssemblies`, so
+  the server can serve the host page for any of them.) Every in-app move, Administration included, is client-side; the only
+  full loads are sign-in and sign-out, the session-lost redirect, OIDC and PDF export in a new tab.
 
 **Theme: light or dark, chosen per user.** The choice (`ThemePreference`: `System`, `Light`, `Dark`, in
 `JNotes.Contracts.Users`) is a `UserSettings` row under the key `ThemePreference` (deliberately not `Theme`, whose rows are
@@ -219,7 +193,7 @@ then save. `mermaid-preview.js` follows `data-theme`. PDF export is always light
   font is the system stack (`--font-ui`); `--font-mono` is the one mono stack.
 - **Components** (`JNotes.Client/Components/`): `SvgIcon` (Lucide shapes copied from `lucide-static` 1.87.0 into
   `IconPaths.cs`, licence in `LUCIDE-LICENSE.txt`; no icon font), `Dialog`, `ConfirmDialog`, `PopoverMenu`, `Combobox`,
-  `Alert`. `wwwroot/js/ui.js` is a classic script App.razor loads for both interactive modes: the DOM behaviour behind them,
+  `Alert`. `wwwroot/js/ui.js` is a classic script App.razor loads for the interactive pages: the DOM behaviour behind them,
   plus Escape for the layout's narrow-screen overlays, with delegated listeners, building no markup.
 - **Dialogs are native `<dialog>`s opened with `showModal()`**: the page behind is inert, Esc closes, and focus returns to
   whatever had it before; `ui.js` adds closing on a backdrop click. A dialog that closes itself reports it through
@@ -245,8 +219,7 @@ A **private, same-origin, cookie-authenticated REST API** is the seam between th
 versioned API (no OpenAPI, tokens, CORS or versioning; cookies stay SameSite=Lax). Everything lives in `JNotes.Web/Api/`
 (`ApiEndpoints.MapJNotesApi`, one internal static class per area, mirroring `NotePdfEndpoints`); the URL builders are
 `JNotes.Contracts.Api.ApiRoutes`, shared with the client so the two ends can't drift. Core stays the authority: an
-endpoint resolves the existing `ICurrentUserContext` for the request and calls the same Core interface the circuit
-would, so every access check is unchanged and **the client is untrusted**.
+endpoint resolves the existing `ICurrentUserContext` for the request and calls the same Core interface, so every access check is made there and **the client is untrusted**.
 - **Endpoints:** `GET /api/session` (anonymous: identity, antiforgery token, time zone id, PDF and MCP flags); `GET /api/account`,
   `PUT /api/account/profile`, `POST /api/account/password`, `PUT /api/account/theme`; `GET|POST /api/account/tokens`,
   `DELETE /api/account/tokens/{id}` (only mapped when `MCP_ENABLED`, see "Agent access (MCP)"); `GET|POST /api/notes` (the list takes `q`, `tag`, `scope` = `All`/`SharedWithMe`/`Own`, `limit` >= 1 and `offset` >= 0; an unknown scope, a limit below 1
@@ -254,9 +227,17 @@ would, so every access check is unchanged and **the client is untrusted**.
   `GET /api/notes/tag-suggestions`, `GET|PUT|DELETE /api/notes/{id}`; `GET /api/trash`, `POST /api/trash/{id}/restore`,
   `DELETE /api/trash/{id}`; `POST /api/images`, `POST /api/notes/{id}/images` (raw-body uploads, below);
   `GET /api/notes/{id}/shares`, `GET …/share-candidates`, `PUT|DELETE …/shares/{userId}`, `POST …/leave`.
-  **Deliberately absent:** any admin, user-management, settings, reconcile or image-cleanup endpoint — those are reachable
-  only through `/settings`' circuit, which relies on render-tree-scoped event dispatch as before. The unchanged non-`/api`
-  routes (image GETs, `/notes/{id}/pdf`, `POST /logout`, `/login/oidc`) stay as they were.
+  The non-`/api` routes (image GETs, `/notes/{id}/pdf`, `POST /logout`, `/login/oidc`) are separate.
+- **Administration (`/api/admin/*`, `AdminEndpoints`):** `GET /api/admin/overview` (the only place the notes folder path and the
+  OIDC authority are sent), `PUT /api/admin/security/password-auth`, `POST /api/admin/index/rescan`,
+  `PUT /api/admin/images/cleanup-interval`, `POST /api/admin/images/cleanup`, `GET|POST /api/admin/users`,
+  `PUT /api/admin/users/{id}/profile`, `POST /api/admin/users/{id}/password`, `DELETE /api/admin/users/{id}` (204 also when
+  already gone). **Every admin operation is checked twice:** the group requires the `AdminOnly` policy (`Auth/AuthPolicies`; the
+  role claim, which `CookiePrincipalValidator` compares with the live row on every request), and `AdministrationService`
+  (Core, `RequireAdminAsync`) reads the caller's live row again before it reads, validates or changes anything
+  (`AdminRequiredException`, 403 `admin_required`). Anything new that is administrative goes under `/api/admin`, through that
+  service (an ApiTests enumeration enforces the path and policy). Admin actions write one Information line with ids only:
+  **never a secret, path, username, email or other input text in an admin log**, and never log a request DTO.
 - **Auth:** the group is `RequireAuthorization()`; the cookie's `OnRedirectToLogin`/`OnRedirectToAccessDenied` answer
   **401/403 with no redirect** for `/api`, and the status-code-pages feature is **disabled for `/api`** so an error is JSON,
   never the HTML `/not-found` page. Every `/api` response gets `Cache-Control: no-store` (set in `OnStarting` in
@@ -272,7 +253,8 @@ would, so every access check is unchanged and **the client is untrusted**.
 - **Errors:** `ApiExceptionFilter` (outermost, so it also covers the antiforgery filter) maps domain exceptions through
   `ApiErrorMapper` to an `ApiProblem` with a stable `code` (`ApiErrorCodes`: `note_not_found`, `note_access_denied`,
   `unsupported_image`, `image_too_large`, `duplicate_email`, `invalid_email`, `invalid_operation`, `incorrect_password`,
-  `password_policy`, `too_many_attempts`, `reauth_required`, `validation`, `save_conflict`, `antiforgery`, `account_not_found`, `server_error`); anything else is logged at
+  `password_policy`, `too_many_attempts`, `reauth_required`, `validation`, `save_conflict`, `antiforgery`, `account_not_found`, `admin_required`,
+  `user_not_found`, `duplicate_username`, `invalid_username`, `cannot_delete_self`, `cannot_delete_last_admin`, `image_cleanup_failed`, `server_error`); anything else is logged at
   Error and answered with a generic 500 (the exception message may carry internals). `JNotesApiClient` turns each code back
   into the same exception Core throws (`NoteNotFoundException`, `DuplicateEmailException`, …; `save_conflict` →
   `IOException`; the rest → `ApiException(status, code, detail)`), which is why page code didn't change. A 401 invokes
@@ -313,8 +295,9 @@ would, so every access check is unchanged and **the client is untrusted**.
   `ISettingsService.SetPasswordAuthEnabledAsync` refuses otherwise (lockout).
 - **Username/email rules live in `JNotes.Core.Users.UserValidation`** (pure static; `IsLowercase`,
   `IsValidEmail` via `[GeneratedRegex]`). Enforced in two layers: `EfUserRepository.CreateUserAsync`
-  throws `InvalidUsernameException`/`InvalidEmailException` so every creation path is covered, and
-  `/setup` and the "Add user" form check up front so the error shows beside the form. Usernames
+  throws `InvalidUsernameException`/`InvalidEmailException` so every creation path is covered; `/setup`
+  also checks up front so the error shows beside the form (Administration's "Add user" shows Core's refusal there).
+  `UpdateProfileAsync` also refuses a malformed email, but only when the email changes. Usernames
   must be lowercase (a non-deterministic ICU collation, `jnotes_case_insensitive`, declared in
   `JNotesDbContext` — already makes lookups case-insensitive, but mixed-case
   input would render inconsistently; note Npgsql's four-argument `HasCollation(name, locale, provider,
@@ -328,7 +311,7 @@ would, so every access check is unchanged and **the client is untrusted**.
 - **Profile editing** goes through one entry point,
   `IUserManagementService.UpdateProfileAsync(targetUserId, requestingUserId, ...)`, used by Core's `AccountService`
   (`IAccountService.UpdateMyProfileAsync`, i.e. `Account.razor` at `/account`, "My account", self-edit, over
-  `PUT /api/account/profile`) and by the admin section of `Settings.razor` directly.
+  `PUT /api/account/profile`) and by `AdministrationService` (`PUT /api/admin/users/{id}/profile`).
   FirstName/LastName: your own, or anyone's if Admin.
   **Email is Admin-only, enforced in Core** (`InvalidOperationException` for a Member) as well as by
   the disabled input — a client that skips the UI mustn't get through. The guard compares the requested email with the
@@ -337,9 +320,8 @@ would, so every access check is unchanged and **the client is untrusted**.
   `AccountServiceTests`, `UserManagementServiceTests` and `AccountApiTests`). The account widget
   (`MainLayout` → `AccountMenu`) shows `FirstName ?? Username` from `IAccountService.GetMyAccountAsync` (`MyAccount.DisplayName`/`Initials`),
   looked up once per page load (not
-  cached in cookie claims, which would go stale), so a self-edit save forces a full reload of
-  the current page (`NavigateTo("/account", forceLoad: true)`, or `/settings` for an admin editing their own row) to refresh that
-  sibling component.
+  cached in cookie claims, which would go stale), so a self-edit save (My account, or an admin editing their own row)
+  asks `MainLayout` to reload it through the cascading `AccountRefresher`; no page reload.
 - **Self-service password change requires the current password; admin reset doesn't.**
   `ChangePassword.razor` (`/account/change-password`, its own page rather than an inline field in
   the My account form, so a mistyped current password doesn't fail silently next to unrelated profile
@@ -356,7 +338,8 @@ would, so every access check is unchanged and **the client is untrusted**.
   `/login/oidc?reauth=true&returnUrl=…`, which challenges with `prompt=login&max_age=0` (and redirects to `/login` when OIDC isn't
   configured). `SessionCookie.ReissueAsync` carries the original `auth_time` over, so a re-issue never refreshes freshness.
   The admin reset goes through `IUserManagementService.ResetPasswordAsync(target, requester, new)` (admin-only, not your own account,
-  `PasswordRules.MinLength`; signs the target out everywhere and deletes all of their access tokens), and the Reset button is disabled on the admin's own row — an admin
+  `PasswordRules.MinLength`; signs the target out everywhere and deletes all of their access tokens; reached through
+  `AdministrationService.ResetUserPasswordAsync`), and the Reset button is disabled on the admin's own row — an admin
   changes their own password from My account. My account's "Change password" button is just a link to this page.
 - **Password-attempt limits.** **Every password check goes through `IPasswordVerifier`** (`Core/Users`; `/login`,
   `ChangeMyPasswordAsync`, token creation); `IUserRepository.VerifyPasswordAsync` stays the one place that hashes and has no other
@@ -377,34 +360,30 @@ would, so every access check is unchanged and **the client is untrusted**.
   unknown names are capped at 50,000 and a full table drops its oldest entry (one Warning a minute), and a full address table skips
   untracked addresses (the account limit still holds). Each table is a dictionary plus a list in start order, which is expiry order, so
   purge and eviction only look at the front.
-- **Personal account settings and administration are separate pages, split by route, role and render mode.**
+- **Personal account settings and administration are separate pages, split by route and role; both run in WebAssembly.**
   `Account.razor` (`/account`, `[Authorize]`, "My account") holds your own name, email, save-profile,
-  a link to change your password, a "Connected agents" link (only when `ClientSession.McpEnabled`) and the "Appearance" theme radios; it lives in `JNotes.Client/Pages/` and **runs in WebAssembly** like `ChangePassword.razor`;
+  a link to change your password, a "Connected agents" link (only when `ClientSession.McpEnabled`) and the "Appearance" theme radios;
   it is reached only from the account widget's "My account" item
-  (there is no sidebar entry) and talks to `IAccountService` only (so no `ICurrentUserContext` and no first-lifecycle-method
-  rule). `Settings.razor` (`/settings`, page title "Administration", `[Authorize(Roles = "Admin")]`, **the only page left on a
-  Blazor Server circuit**)
-  holds Security, Storage, Index, Images, the user table and add/edit/delete user; its
+  (there is no sidebar entry) and talks to `IAccountService` only. `Settings.razor`
+  (`JNotes.Client/Pages/`, `/settings`, page title "Administration", `[Authorize(Roles = "Admin")]`) holds Security, Storage,
+  Index, Images, the user table and add/edit/delete user, and talks to `IAdministrationService` only; its
   "Administration" item in the account widget (there is no sidebar row for it) sits inside
-  `<AuthorizeView Roles="Admin" Context="adminAuth">`, but that is cosmetic — the
-  route attribute is what stops a Member (they get `Routes.razor`'s "not authorized" message). The links between the two
-  pages cross render modes and rely on the router's force-load (see "Render-mode split"). The inner
-  `<AuthorizeView Roles="Admin">` and the `IsInRole(nameof(UserRole.Admin))` check stay as defense in
-  depth, because an already-open circuit keeps its principal until revalidation: markup gating only
-  stops *rendering*, not fetching into a circuit's state, so `OnInitializedAsync` checks the role before
-  calling `GetAllUsersAsync()`, `GetNotesFolderPathAsync()`, or `RefreshCountAsync()`. The user
-  mutations (create/delete/reset-password) have no server-side role check beyond what
-  `UpdateProfileAsync`/`DeleteUserAsync` do; they rely on Blazor Server's render-tree-scoped event
-  dispatch (a Member's circuit never receives a handler id for a button `AuthorizeView` didn't
-  render). The three user dialogs (edit profile, reset password, delete — inline `Dialog`s bound to
-  the `*Target` fields) are therefore declared *inside* the Administration `AuthorizeView`. Storage/Index only act on *your own* notes but live in Administration because it is admin-only.
+  `<AuthorizeView Roles="Admin" Context="adminAuth">`. **Everything role-related in the browser is display only** (the route
+  attribute, `AuthorizeView`, disabled buttons): the authority is `/api/admin` and `AdministrationService`, and the admin UI's
+  code ships to every signed-in user. A Member who reaches the route in the app gets `Routes.razor`'s "not authorized" message
+  (a full load answers 302 → `/access-denied`), and a 403 from a load shows the same. Rules that must hold live in Core, not
+  in the page: a non-blank trimmed username, "a password or an email (or both)" and `PasswordRules.MinLength` for an
+  admin-created password (`AdministrationService.CreateUserAsync`), the email format on a changed email, and
+  `IUserManagementService.DeleteUserAsync`/`ResetPasswordAsync` requiring a live Admin requester. Deletes are serialized by
+  an in-process gate in `UserManagementService` so two admins can't delete each other and leave none (per process, like the
+  password limiter). A failed "Clean up now" answers a fixed message (`image_cleanup_failed`) and logs the exception type only.
+  There is no re-authentication prompt for admin actions. Storage/Index only act on *your own* notes but live in
+  Administration because it is admin-only.
 
 ## Sidebar (`NavMenu.razor`)
 
-- **Where it lives:** `MainLayout`, `NavMenu`, `TagTreeView`, `AccountMenu` (`JNotes.Client/Layout/`) are **dual-mode**
-  components — the same code runs in the browser and inside `/settings`' circuit — so they inject only the services
-  registered on both sides (see "Render-mode split"); `TagTreeView` and `AccountMenu` inject nothing. `NavMenu`'s search
-  `NavigateTo` passes `forceLoad: RendererInfo.Name != "WebAssembly"` so a search from Administration lands on the WASM list.
+- **Where it lives:** `MainLayout`, `NavMenu`, `TagTreeView`, `AccountMenu` (`JNotes.Client/Layout/`) run in the browser like
+  every component; `TagTreeView` and `AccountMenu` inject nothing.
 - **Shell:** `MainLayout` renders `div.jn-shell` (`shell.css`; the grid is sidebar | main | right sidebar, there is no ribbon): the
   sidebar (`aside.jn-sidebar#jn-sidebar`, a single `NavMenu`), a view header over the page (`main.jn-page`, which is what scrolls), a
   right sidebar (`aside.jn-right`) and a status bar (`footer.jn-status`). A page fills the header, right sidebar and status
@@ -421,7 +400,7 @@ would, so every access check is unchanged and **the client is untrusted**.
   900px the view header gains an "Open sidebar" button and both sidebars are overlays with a scrim
   (so the menu, and its search box state, exists once); the scrim, Escape, any navigation or picking an outline entry closes them — plain flags, with
   no viewport detection. Escape is a delegated listener in `ui.js` that clicks the scrim while an overlay is open; the
-  layout has no key handler, which would run (a round trip on `/settings`) for every key typed. The right toggle is two buttons switched by CSS, because that column starts open on a wide
+  layout has no key handler, which would run for every key typed. The right toggle is two buttons switched by CSS, because that column starts open on a wide
   screen and the overlay starts closed. **Skip link:** the first element in the shell is `a.jn-skip` ("Skip to content", `shell.css`: off-screen until focused, fixed so it takes no grid cell), so the sidebar, the page tab and up to 20 note tabs (two stops each) can be passed in one keypress. Its `href="#jn-page"` is never followed: a capture-phase `click` listener in `ui.js` stops the event before the router sees it and focuses `main.jn-page` (`id="jn-page"`, `tabindex="-1"`, no focus ring).
 - **Account widget:** `AccountMenu.razor` (injects nothing) is rendered once, in the sidebar's footer (`div.jn-sidebar-foot`) at every width: a
   single `PopoverMenu` opening to the right (`Placement="right-end"`), whose trigger is a `jn-row jn-account-toggle` showing the
@@ -430,7 +409,8 @@ would, so every access check is unchanged and **the client is untrusted**.
   is renamed so it can't collide with the outer `auth` one. The display name and
   avatar initials (`UserInitials.Compute`, pure static: `FirstName[0]` + `LastName[0]` if both, else first two letters of
   first name, then username; max 2 chars) come from `IAccountService.GetMyAccountAsync` (`MyAccount.DisplayName`/`Initials`,
-  computed in Core) once per page load in `MainLayout.OnInitializedAsync` and are passed down as parameters. Sign-out is
+  computed in Core) once per page load in `MainLayout.OnInitializedAsync` (and again when a page asks through the cascading
+  `AccountRefresher`, after a profile edit) and are passed down as parameters. Sign-out is
   still a plain `<form method="post" action="/logout">` with a submit button, never an `@onclick` (it must write
   `Set-Cookie`); "My account" is plain navigation, so a link is fine. Profile editing (`/account`) is reached only from this
   widget, and so is Administration (`/settings`). Neither has a sidebar row.
@@ -451,7 +431,7 @@ would, so every access check is unchanged and **the client is untrusted**.
   button keeps its own title). A link icon still navigates and the sidebar stays a rail. A **group icon** (Recent, Tags) asks the layout to expand the sidebar and open the group
   (`ToggleFolder`/`ToggleTags`: in the rail they only ever open, because the rail never showed the group as open); the group's button is the same element, so it keeps the focus. The Search icon
   (a button, in the rail only) expands the sidebar and `NavMenu` focuses the input (`ExpandForSearchAsync` → `OnAfterRenderAsync` → `FocusAsync`, guarded for
-  `JSDisconnectedException`/`JSException` because `NavMenu` runs in `/settings`' circuit too, which makes it a dual-mode component that uses JS). "Collapse all" is hidden in the rail
+  `JSDisconnectedException`/`JSException`). "Collapse all" is hidden in the rail
   and clears the folders and Recent but leaves the Tags group alone. Rail rows are 36px wide centred buttons; the logo and the version's text are hidden.
 - **Tag tree.** `TagTree.Build` (`JNotes.Contracts/Notes/`, pure static) turns the note list into folders: `/` in a tag
   nests (`PathSegments` trims segments and drops empty ones); segments **merge case-insensitively** although tags are
@@ -463,7 +443,7 @@ would, so every access check is unchanged and **the client is untrusted**.
   folders (all closed at first, remembered with the workspace; "Collapse all" clears it); only an open folder renders its
   content. The tree is plain buttons, links and `aria-expanded`, not `role="tree"`, which would promise arrow-key
   navigation. **Refresh:** at layout start; when a page asks through the cascading `NoteTreeRefresher` (a value, not a DI
-  service, so the layout's dual-mode dependencies don't change) after a create, trash, leave, share change or a saved
+  service, so the layout's injected dependencies don't change) after a create, trash, leave, share change or a saved
   title/tag change; and on a navigation once the tree is older than 60 s, which is how other tabs and users show up. No
   timer or push. It shares Recent's error rules. **The tag page** (`/tags?path=<one escaped value>`,
   `JNotes.Client/Pages/TagNotes.razor`, WASM) lists a folder and its whole subtree, shared notes included, grouped by relative
@@ -508,7 +488,7 @@ would, so every access check is unchanged and **the client is untrusted**.
     (`navigationCapacity`, read by `MainLayout.FitNewTabAsync` → `NoteTabs.FitNewTab`), because after the render the note
     page's right sidebar has already narrowed the strip (so New note from a list closes nothing for the sidebar, and the
     draft is scrolled into view when it arrives). A narrower strip, a reload, replacing or
-    activating never closes a tab, and the first load and `/settings`' circuit close nothing for room. An unknown capacity
+    activating never closes a tab, and the first load closes nothing for room. An unknown capacity
     (strip hidden below 900px, no strip, JS failing) means only the 20 limit; if only protected tabs are left the strip
     overflows. After a background open the new tab is scrolled into view (`revealNewTab`). **The URL is the source of truth** (`NoteTabs.NavigatedTo`, on the first load and
     every `LocationChanged`): an open note is activated, any other note replaces the active tab (which is how Save turns the
@@ -525,7 +505,7 @@ would, so every access check is unchanged and **the client is untrusted**.
   - **Pages talk to the layout through `OpenNoteTabs`** (a cascading value, like `NoteTreeRefresher`): title reports (which
     re-render only the strip), "missing", and close. **No titles are stored.** The first tree load after a restore drops tabs
     whose note isn't listed (except the shown one); later ones only mark them "No longer available".
-  - **`wwwroot/js/workspace.js`** (classic script, both interactive modes) does the storage (every access in try/catch,
+  - **`wwwroot/js/workspace.js`** (classic script) does the storage (every access in try/catch,
     nothing logged), keeps the active tab scrolled into view (again whenever the strip resizes), and turns
     **Ctrl/Cmd+click and middle-click** on an in-app note link into a background tab (`[JSInvokable]
     MainLayout.OpenNoteInNewTab`) and a middle-click on a tab into its close button; only above 900px. Shift+click, the
@@ -537,8 +517,7 @@ would, so every access check is unchanged and **the client is untrusted**.
     `jnotesWorkspace.load` with a 3 s timeout; anonymous visitors are ready at once), so `.jn-shell` now means "interactive
     *and* workspace loaded". The router's `FocusOnNavigate` has then already run on a full load, so after the first render
     with the shell the layout focuses the page's `h1` itself (`jnotesUi.focusHeading`), once; as before, only a heading the
-    page renders at once (a note's waits for the note and isn't focused). `NoteTabStrip` and every JS call here
-    are dual-mode: they work on `/settings`, where the page tab is "Administration" and clicking a note tab force-loads the note.
+    page renders at once (a note's waits for the note and isn't focused).
 - **Recent notes** (up to 10) are a folder of their own above the tags, closed until opened. `MainLayout` loads
   `INoteService.ListAsync(new NoteSearchQuery(Limit: 10))` (an HTTP `GET /api/notes?limit=10` in the browser) — scope All (own + shared with me), index
   `UpdatedAt` order (a body-only `ContentOnly` save bumps the row's `UpdatedAt`, so an edited note rises on the
@@ -700,8 +679,8 @@ last-writer-wins (there's no cross-tab locking).
 nothing was typed while it was in flight (`_editVersion`), so leaving the note (a tab switch) still flushes it. `TrashAsync` and `LeaveAsync` cancel pending
 debounces and take the same gate. `DisposeAsync` does one best-effort `Metadata`-scope flush of
 anything unsaved (navigating away right after typing) so file and index catch up together — in-app navigation keeps the WASM
-runtime alive, so that flush completes. **Closing or reloading the tab is different: there is no circuit teardown to
-flush on.** So: (1) one `<NavigationLock ConfirmExternalNavigation>` outside the `IsNew` block asks the browser's "Leave
+runtime alive, so that flush completes. **Closing or reloading the tab is different: nothing runs afterwards to
+flush.** So: (1) one `<NavigationLock ConfirmExternalNavigation>` outside the `IsNew` block asks the browser's "Leave
 site?" prompt while a draft has content, or an existing note has unsaved changes or a save in flight (`ConfirmExternal`);
 (2) `wwwroot/js/editor-lifecycle.js` (`attach`/`detach` by a .NET-generated key, because each interop call hands JS a new
 object for the same `DotNetObjectReference`, so it can't be a `Map` or `Set` key; loaded in `OnAfterRenderAsync(firstRender)`, detached in
@@ -767,7 +746,7 @@ which grows with its text where the browser supports `field-sizing`), and nothin
   buffer the stream (≤ `ImageFormat.MaxBytes`+1, else `ImageTooLargeException`) so an antiforgery retry can resend it; the endpoint
   answers 413 from `Content-Length` before reading and hands `HttpRequest.Body` to Core, which still validates magic bytes and
   the cap while streaming. A picked file comes from `InputFile`/`IBrowserFile`; a paste still passes the clipboard file as a
-  `DotNet.createJSStreamReference` (works in WASM; the SignalR 32 KB limit is gone with the circuit). `paste` only takes
+  `DotNet.createJSStreamReference` (works in WASM). `paste` only takes
   over an *image-only* clipboard (`text/plain` empty); text copied from Word/a web page often carries
   a rendered image too and must paste as text.
 - **Files:** `{NotesFolder}/{userId}/images/{guid:N}.{png|jpg|gif|webp}` (`IImageStore`, explicit
@@ -816,8 +795,9 @@ which grows with its text where the browser supports `field-sizing`), and nothin
   more often than the interval — postpones it forever. **A never-run schedule starts its clock instead
   of running**, so upgrading (or a fresh install) deletes nothing on first start; the first pass is one
   interval later. "Clean up now" runs the same all-users pass and shares that clock. Like
-  `SetPasswordAuthEnabledAsync`, `SetImageCleanupIntervalDaysAsync` has no Core role check; it relies
-  on the Administration `AuthorizeView`. Safety rules, all deliberate: "mentions" is
+  `SetPasswordAuthEnabledAsync`, `SetImageCleanupIntervalDaysAsync` has no role check of its own (`ISettingsService` is
+  role-agnostic: background services, `App.razor` and `/login` use it with no current user); `AdministrationService` checks
+  the live Admin role before calling it. Safety rules, all deliberate: "mentions" is
   `ImageFormat.FindStoredFileNames` over the **raw text** of every `.md` in the user folder *and*
   `trash/` (`INoteFileStore.EnumerateRawContentsAsync` — not `ReadAsync`, which would skip the
   corrupted-front-matter notes that still need their images), matched loosely (any occurrence of the
@@ -1099,7 +1079,10 @@ static lock, `admin`/`alice`/`bob`); `ApiTestClient` signs in through the real `
 CSRF token from `/api/session`. Covers auth and antiforgery (401 with no `Location`, 400 `antiforgery`, deleted user / changed
 role → 401 on the next call), the notes, trash, sharing (the permission matrix over HTTP), image and account endpoints, the
 client's `Http*` services over the TestServer `HttpClient` (typed exceptions, 401 → handler, antiforgery retry, no retry after an identity switch),
-an enumeration of every `/api` route from the endpoint data source (authorization metadata, anonymous 401, antiforgery on every non-GET, no admin routes),
+an enumeration of every `/api` route from the endpoint data source (authorization metadata, anonymous 401, antiforgery on every non-GET,
+administrative words only under `/api/admin` with `AdminOnly`, 403 for a Member on each of those, no `/_blazor` endpoint),
+`AdminApiTests` (the admin endpoints, their error codes, demoted/promoted sessions, no secrets in logs), `HttpAdministrationServiceTests`
+(typed exceptions), `PageHostTests` (who gets `/settings`, as a WebAssembly host page),
 `ApiErrorMapper`, `LoginUrl`, the Client's pure tab, workspace and tag-link rules (`NoteRouteTests`, `NoteTabsTests`,
 `PageTabRouteTests`,
 `WorkspaceStorageTests`, `TagLinksTests`), and `ArchitectureTests` (Client/Contracts/Markdown reference no Core, EF Core, Npgsql or YamlDotNet;
@@ -1110,7 +1093,7 @@ no Error logs for expected failures and no content in any log, plus one run of t
 429 + `Retry-After`, per-token isolation, 401 floods consuming nothing, and that a write call spends the read budget too), `McpWriteToolsTests` (the write tools' annotations, a `Read` token refused by every tool with
 nothing changed, each tool's effect visible through `search_notes`/`get_note`/`GET /api/notes/{id}`, the stale-replace guard, a note edited in the app meanwhile, one user's token never changing another's note — a note shared with Edit permission included — a non-canonical file
 refused byte-identical, caps, a locked file, no content in any log, the SDK's own client calling a write tool), `McpWriteRateLimitTests` (its own fixture, `ApiAppFixtureTinyMcpWriteRateLimit`: the write budget, per-token buckets, scope refusals and reads spending none, a batch and parallel calls bounded) and, with MCP off, `McpDisabledApiTests` (`/mcp` unmapped, no MCP service registered).
-In Core, `AgentNoteServiceTests` (real PostgreSQL: every operation against a real file and index, tag normalisation, idempotence with the file untouched, foreign/shared/trashed → not found, the canonical refusal byte-identical, stale conflict, a racing editor write retried through a store wrapper and `IOException` after 3 lost races, a locked file, the caps, the timestamp-precision cases with `TestTimeProvider.Freeze`) and `CanonicalNoteFormatTests` (pure). `ApiAppFixture` records the host's logs (`RecordingLoggerProvider`) for those checks.
+In Core, `AdministrationServiceTests` (every method refuses a Member and a deleted admin; the rules that moved out of the page) and `AgentNoteServiceTests` (real PostgreSQL: every operation against a real file and index, tag normalisation, idempotence with the file untouched, foreign/shared/trashed → not found, the canonical refusal byte-identical, stale conflict, a racing editor write retried through a store wrapper and `IOException` after 3 lost races, a locked file, the caps, the timestamp-precision cases with `TestTimeProvider.Freeze`) and `CanonicalNoteFormatTests` (pure). `ApiAppFixture` records the host's logs (`RecordingLoggerProvider`) for those checks.
 The access tokens are covered by `AgentTokenApiTests` (the endpoints, `McpEnabled` in the session, a token never authenticating `/api`, `JNotesBearer` built from a `DefaultHttpContext`) and `HttpApiTokenServiceTests`; in Core by `ApiTokenServiceTests`/`ApiTokenAuthenticatorTests` (real PostgreSQL, `CoreServicesFixture` exposes `ApiTokens`/`ApiTokenAuthenticator`).
 The password-attempt limits are covered by `SignInThrottleApiTests` (the 429 login page, the shared counter over `/api`, no password or unknown name in any log) and, in Core, `PasswordAttemptLimiterTests`/`ClientAddressKeyTests` (pure), `PasswordVerifierTests` (the real collation, parallel guesses, the address limit) plus cases in `AccountServiceTests`, `ApiTokenServiceTests` and `UserManagementServiceTests`. No fixture raises the limits: the counters are shared by a whole run, so a test that spends them uses its own user, and the shared `admin`/`alice`/`bob` must stay under 10 failures in a row. (`TestServer` has no remote address and the UI tests connect from loopback, so neither exercises the address limit.)
 Core's own `JsonContractTests` round-trips the DTOs through `JNotesJsonContext`.
@@ -1141,8 +1124,8 @@ class). The first opt-in run downloads Chromium (~150 MB, to `~/Library/Caches/m
   Error-level server log (a recording `ILoggerProvider` added in `JNotesWebFactory`), or a visible `#blazor-error-ui`,
   minus a per-test `UiSession.Allow(regex)` list (deliberate 4xx, e.g. a wrong current password → 400 on
   `/api/account/password` plus its matching `console.error` line). `UiSession.GotoInteractiveAsync` waits for `.jn-shell` and
-  network idle before a test clicks an `@onclick` after a full page load: with prerender off, the layout exists only once a renderer
-  (WASM or the `/settings` circuit) is interactive, and WASM pages never open a `/_blazor` websocket to wait for. The fixture raises
+  network idle before a test clicks an `@onclick` after a full page load: with prerender off, the layout exists only once the WASM
+  renderer is interactive. The fixture raises
   Playwright's default expect timeout to 15 s because the first WASM boot of a Debug build can exceed 5 s. Never navigate away
   from an edited note before "All changes saved" (Playwright dismisses the `beforeunload` prompt, which would stall the navigation).
 - **Failure artifacts** (screenshot, Playwright trace for https://trace.playwright.dev, problem list per user) go to
@@ -1159,15 +1142,16 @@ class). The first opt-in run downloads Chromium (~150 MB, to `~/Library/Caches/m
   button), edit + autosave, the note page (`NotePageTests`: Ctrl/Cmd+E keeping unsaved typing and undo, a Read recipient
   held in Reading, a draft previewed before Save, switching notes, the outline, the sidebar toggles and overlays, every
   sidebar action on a narrow screen), the sidebar and its icon rail (`SidebarTests`: no ribbon, an icon and label on every row, the rail's tooltips and
-  navigation, a group icon expanding the sidebar, the Search icon, the Tags group remembered, the rail in the `/settings` circuit, the narrow overlay ignoring the rail), the tag tree (`TagTreeTests`), the tag page and the breadcrumb/tag-chip links to it (`TagPageTests`), light/dark/system theme including no flash and the
-  `/settings` circuit (`ThemeTests`), the New-note-right-after-an-edit race, search by body and tag, sharing (Edit then View
+  navigation, a group icon expanding the sidebar, the Search icon, the Tags group remembered, the rail on Administration, the narrow overlay ignoring the rail), the tag tree (`TagTreeTests`), the tag page and the breadcrumb/tag-chip links to it (`TagPageTests`), light/dark/system theme including no flash and
+  Administration (`ThemeTests`), the New-note-right-after-an-edit race, search by body and tag, sharing (Edit then View
   only), trash/restore/purge, a legacy `type: checklist` file, PDF export as an HTTP response, the sidebar overlay on a
-  narrow viewport, keyboard and focus behaviour of the dialog, account menu and tag combobox plus an Administration dialog in
-  the circuit (`ShellTests`), the render-mode boundary (Administration ↔ the notes UI, a Member refused `/settings`) and My account / Change
+  narrow viewport, keyboard and focus behaviour of the dialog, account menu and tag combobox plus an Administration dialog
+  (`ShellTests`), Administration without a reload and user management end to end (`AdministrationTests`), moving between
+  Administration and the notes pages, a Member refused `/settings` (`AdministrationNavigationTests`) and My account / Change
   Password end to end (`AccountTests`, on a throwaway `carol<token>` user so the shared accounts keep their passwords), Connected agents (`AgentAccessTests`: create, one-time secret, revoke, wrong password), the note tabs
   (`NoteTabsTests`: plain and modified clicks, closing, typing kept across a switch and during an in-flight autosave, mode
   per tab, the draft tab, trash and leave, rename, narrow screens), the page tab (`PageTabTests`: shared by non-note pages,
-  closing it and the last note tab, Administration in and out of the circuit, stored without its query), the remembered workspace (`WorkspaceTests`: reload, no
+  closing it and the last note tab, Administration in and out, stored without its query), the remembered workspace (`WorkspaceTests`: reload, no
   flash, stale and missing tabs, per user, sign out, corrupt or failing storage, `/settings`) and a failing
   session load on boot (`BootFailureTests`: Retry message, then Retry loads the app). **Does not cover** (still checked manually): clipboard image paste, how the PDF looks or what is
   in it (including mermaid in the PDF), legibility in either theme, OIDC, the tab-close prompt, first-load size, typing latency on a very large note.

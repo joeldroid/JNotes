@@ -91,15 +91,11 @@ location /mcp {                                                      # in the se
 }
 ```
 
-**Only `/mcp` open to claude.ai.** claude.ai connects from Anthropic's servers, so your server has to be reachable from the internet. The rest of JNotes doesn't have to be. This nginx example lets your own network use everything and lets Anthropic reach `/mcp` only. Replace the name, certificate paths, network range and JNotes address with yours:
+**Only `/mcp` open to claude.ai.** claude.ai connects from Anthropic's servers, so your server has to be reachable from the internet. The rest of JNotes doesn't have to be. This nginx example lets your own network use everything and lets Anthropic reach `/mcp` only. JNotes doesn't use WebSockets, so there are no upgrade headers to pass on. Replace the name, certificate paths, network range and JNotes address with yours:
 
 ```nginx
-# These two go in the http block
+# This goes in the http block
 limit_req_zone $binary_remote_addr zone=jnotes_mcp:10m rate=5r/s;
-map $http_upgrade $connection_upgrade {
-    default upgrade;
-    ''      close;
-}
 
 server {
     listen 443 ssl;
@@ -115,8 +111,6 @@ server {
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header Upgrade $http_upgrade;              # Administration uses a WebSocket
-    proxy_set_header Connection $connection_upgrade;
 
     # Everything is for your own network only...
     allow 192.168.1.0/24;

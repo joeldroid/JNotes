@@ -31,14 +31,15 @@ Administration → Security (refused if OIDC isn't configured, so you can't lock
 
 ## Sessions, the API and revalidation
 
-Signing in sets one cookie, used by every part of the app. The notes UI runs in your browser and talks to a private
+Signing in sets one cookie, used by every part of the app. The app runs in your browser and talks to a private
 same-origin `/api`; each write request also carries an anti-forgery token (the `X-CSRF-TOKEN` header) that the page
-fetches from `/api/session` at start-up, and a request without a valid one is refused. Nothing else is exposed: there are no API
-endpoints for user management or settings, those exist only on the Administration page.
+fetches from `/api/session` at start-up, and a request without a valid one is refused. User management and settings are
+endpoints under `/api/admin`, which only an admin can call: the account's current role is checked on every request, and
+checked again before anything is read or changed.
 
 The account is re-checked on **every** API request, so deleting a user or changing their role takes effect on that person's next
 action in an open tab, which is then sent to the login page. The redirect carries the page you were on as `returnUrl` (an
-absolute path on this site, with its query string), except from the home page, which gives a plain `/login`. (Administration, an open server connection, re-checks on a timer.)
+absolute path on this site, with its query string), except from the home page, which gives a plain `/login`.
 Changing a password signs out every other session of that account, and keeps the one you changed it from. An admin resetting a
 user's password signs that user out everywhere and deletes their [agent access tokens](mcp.md) (changing your own password keeps yours). A user who has only OIDC (no password yet) and wants to set a first password is first sent
 back to the identity provider to sign in again (a sign-in within the last 10 minutes is required), so a stolen session cookie can't be turned

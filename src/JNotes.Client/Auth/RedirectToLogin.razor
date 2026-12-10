@@ -3,9 +3,8 @@
 @code {
     protected override void OnInitialized()
     {
-        // ICurrentUserContext/the auth cookie is captured once per circuit (same forced-full-reload
-        // requirement the old "act as" switcher already relied on) — only a real new HTTP request
-        // picks it up, so this must be a forced full navigation, not a client-side route change.
+        // /login is a static SSR page that writes the auth cookie, so this must be a full navigation, not a
+        // client-side route change.
         Navigation.NavigateTo(LoginUrl.For(Navigation.ToBaseRelativePath(Navigation.Uri)), forceLoad: true);
     }
 }

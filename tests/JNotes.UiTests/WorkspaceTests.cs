@@ -314,7 +314,7 @@ public sealed class WorkspaceTests(UiAppFixture app, ITestOutputHelper output)
             var stored = await StoredAsync(s.Page, app.Admin);
             Assert.NotNull(stored);
 
-            // Asking storage fails (as a slow round trip on /settings would): the layout opens with its defaults ...
+            // Asking storage fails (as a failing storage would): the layout opens with its defaults ...
             await s.Page.AddInitScriptAsync(
                 """
                 let real;
@@ -364,7 +364,6 @@ public sealed class WorkspaceTests(UiAppFixture app, ITestOutputHelper output)
             await Ui.Tabs(s.Page).GetByRole(AriaRole.Button, new() { Name = $"Close {title}", Exact = true }).ClickAsync();
             await Expect(Ui.TabLabels(s.Page)).ToHaveTextAsync(["Administration"]);
             await Expect(s.Page).ToHaveURLAsync(new Regex("/settings$"));
-            // In the circuit the write follows the render.
             await s.Page.WaitForFunctionAsync("([k, id]) => !localStorage.getItem(k).includes(id)", new[] { Key(app.Admin), id.ToString() });
 
             await s.GotoInteractiveAsync("/settings");
@@ -402,7 +401,7 @@ public sealed class WorkspaceTests(UiAppFixture app, ITestOutputHelper output)
             await Expect(Heading(s.Page, "Trash")).ToBeFocusedAsync();
             await s.GotoInteractiveAsync("/account");
             await Expect(Heading(s.Page, "My account")).ToBeFocusedAsync();
-            await s.GotoInteractiveAsync("/settings"); // the Server circuit
+            await s.GotoInteractiveAsync("/settings");
             await Expect(Heading(s.Page, "Administration")).ToBeFocusedAsync();
 
             // A note's heading waits for the note, and isn't focused when it arrives.

@@ -19,6 +19,12 @@ public static class ApiRoutes
     public const string NoteTagSuggestions = "api/notes/tag-suggestions";
     public const string Trash = "api/trash";
     public const string Images = "api/images";
+    public const string AdminOverview = "api/admin/overview";
+    public const string AdminPasswordAuth = "api/admin/security/password-auth";
+    public const string AdminRescan = "api/admin/index/rescan";
+    public const string AdminImageCleanupInterval = "api/admin/images/cleanup-interval";
+    public const string AdminImageCleanup = "api/admin/images/cleanup";
+    public const string AdminUsers = "api/admin/users";
 
     public static string NoteList(NoteSearchQuery query)
     {
@@ -65,6 +71,12 @@ public static class ApiRoutes
     }
 
     public static string AccountToken(Guid id) => $"api/account/tokens/{id}";
+
+    public static string AdminUser(Guid id) => $"api/admin/users/{id}";
+
+    public static string AdminUserProfile(Guid id) => $"api/admin/users/{id}/profile";
+
+    public static string AdminUserPassword(Guid id) => $"api/admin/users/{id}/password";
 
     public static string Note(Guid id) => $"api/notes/{id}";
 

@@ -22,7 +22,6 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.Extensions.Options;
@@ -63,11 +62,9 @@ builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(k
 
 builder.Services.AddAuthorization(options =>
 {
-    options.AddPolicy("AdminOnly", policy => policy.RequireRole(nameof(UserRole.Admin)));
+    options.AddPolicy(AuthPolicies.AdminOnly, policy => policy.RequireRole(nameof(UserRole.Admin)));
 });
 builder.Services.AddCascadingAuthenticationState();
-// Registered after AddCascadingAuthenticationState() so it wins (last registration for a service wins).
-builder.Services.AddScoped<AuthenticationStateProvider, JNotesRevalidatingAuthenticationStateProvider>();
 
 var authBuilder = builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
@@ -170,12 +167,11 @@ builder.Services.AddProblemDetails();
 // Source-generated JSON for every /api DTO — the same context the browser client serializes with.
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.TypeInfoResolverChain.Insert(0, JNotesJsonContext.Default));
 
-// The Server-mode router (Settings, Login, Setup, Error) knows only Web's own pages; the browser registers the
-// Client assembly instead, so a link into the other mode is a full page load (PageRenderModes, CLAUDE.md "Render-mode split").
+// The server renders only the static SSR pages (Login, Setup, Error) with Web's own router; the browser's router knows the
+// Client pages, so a link from the app to /login is unknown there and becomes a full load.
 builder.Services.AddSingleton(new RouteAssemblies(typeof(Program).Assembly, []));
 
 builder.Services.AddRazorComponents()
-    .AddInteractiveServerComponents()
     .AddInteractiveWebAssemblyComponents();
 
 var app = builder.Build();
@@ -232,13 +228,12 @@ if (mcpEnabled)
 // App.razor's <head>/<Routes> output) cannot rely on — it was silently falling through to render
 // EditForm with a null Model and crashing with "EditForm requires either a Model parameter, or an
 // EditContext parameter". Requests for a static asset (css/js/fonts/images — anything with a file
-// extension) and the SignalR circuit endpoint are let through untouched either way, or /setup's own
-// page would render unstyled/non-interactive.
+// extension) are let through untouched either way, or /setup's own page would render unstyled.
 app.Use(async (context, next) =>
 {
     var setupState = context.RequestServices.GetRequiredService<ISetupStateProvider>();
     var path = context.Request.Path;
-    var isAsset = Path.HasExtension(path.Value) || path.StartsWithSegments("/_blazor") || path.StartsWithSegments("/api")
+    var isAsset = Path.HasExtension(path.Value) || path.StartsWithSegments("/api")
         || (mcpEnabled && path.StartsWithSegments("/mcp"));
 
     if (isAsset)
@@ -266,7 +261,6 @@ app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
-    .AddInteractiveServerRenderMode()
     .AddInteractiveWebAssemblyRenderMode()
     .AddAdditionalAssemblies(typeof(JNotes.Client.Routes).Assembly);
 app.MapJNotesApi();

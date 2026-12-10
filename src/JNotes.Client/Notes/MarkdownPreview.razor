@@ -34,7 +34,7 @@
     // change to _html (every keystroke in the editor) rebuilds the whole subtree and throws away
     // the rendered SVGs. The JS side skips elements it already rendered and repaints cached ones
     // synchronously, so calling it each time is cheap. This component only runs in the browser (WASM, no prerender),
-    // so there's no "JS interop before the circuit exists" guard here.
+    // so there's no "JS interop before the page is interactive" guard here.
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!_hasMermaid)

@@ -1,8 +1,8 @@
-namespace JNotes.Core.Images;
+namespace JNotes.Contracts.Images;
 
 /// <summary>
 /// The rules for the automatic unused-image cleanup: the admin-set interval (in days) and when a pass is
-/// due. A plain static class like <see cref="Indexing.AutoIndexInterval"/>, so the semantics are
+/// due. A plain static class like Core's <c>AutoIndexInterval</c>, so the semantics are
 /// unit-testable without a host, a timer, or a database.
 /// </summary>
 public static class ImageCleanupSchedule

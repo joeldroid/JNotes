@@ -503,7 +503,7 @@ public sealed class NoteTabsTests(UiAppFixture app, ITestOutputHelper output)
     }
 
     [UiFact]
-    public async Task A_narrow_screen_and_Administration_close_nothing_for_room()
+    public async Task A_narrow_screen_closes_nothing_for_room_and_Administration_measures_like_a_list()
     {
         var (tag, titles, _) = await SeedManyAsync(9);
 
@@ -527,13 +527,19 @@ public sealed class NoteTabsTests(UiAppFixture app, ITestOutputHelper output)
             await s.Page.SetViewportSizeAsync(1280, 800);
             await ExpectTabsAsync(s.Page, ["All notes", .. titles[..7], "New note"]);
 
-            // Administration (the Server circuit) closes nothing either; the new tab is still scrolled into view.
+            // A full load of Administration closes nothing; from there, as on a list, a new tab makes its own room.
             await s.GotoInteractiveAsync("/settings");
             await ExpectTabsAsync(s.Page, ["Administration", .. titles[..7]]);
+            var capacity = await s.Page.EvaluateAsync<int>(
+                "() => { const strip = document.querySelector('.jn-tabs'); " +
+                "return Math.floor(strip.clientWidth / parseFloat(getComputedStyle(strip.querySelector('.jn-tab')).minWidth)); }");
+            Assert.InRange(capacity, 2, titles.Length); // too narrow for the page tab and all nine notes
             await CtrlClickAsync(SidebarNote(s.Page, titles[7]));
             await CtrlClickAsync(SidebarNote(s.Page, titles[8]));
-            await ExpectTabsAsync(s.Page, ["Administration", .. titles]);
-            await ExpectOverflowAsync(s.Page);
+            // The page tab stays first; the leftmost note tabs were closed.
+            await ExpectTabsAsync(s.Page, ["Administration", .. titles[^(capacity - 1)..]]);
+            await Expect(Ui.Tab(s.Page, titles[0])).ToHaveCountAsync(0);
+            await ExpectNoOverflowAsync(s.Page);
             await Expect(Ui.Tab(s.Page, titles[8])).ToBeInViewportAsync(new() { Ratio = 1 });
         }, s);
     }

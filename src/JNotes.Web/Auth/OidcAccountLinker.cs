@@ -6,9 +6,7 @@ using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 namespace JNotes.Web.Auth;
 
 /// <summary>
-/// Runs in normal request-pipeline context on the OIDC callback (not inside a live Blazor circuit,
-/// so full async/DB access is fine here — none of <see cref="ICurrentUserContext"/>'s
-/// constructor-timing constraints apply). Implements the locked-in provisioning policy: an admin
+/// Runs in normal request-pipeline context on the OIDC callback (so full async/DB access is fine here). Implements the locked-in provisioning policy: an admin
 /// must have pre-created the account (no auto-provisioning) — this only ever links an existing,
 /// unlinked account to the IdP's subject, never creates one.
 /// </summary>
