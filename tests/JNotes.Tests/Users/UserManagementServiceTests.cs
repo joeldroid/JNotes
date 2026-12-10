@@ -3,6 +3,7 @@ using JNotes.Core.Data;
 using JNotes.Core.Storage;
 using JNotes.Core.Users;
 using JNotes.Tests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -86,7 +87,7 @@ public class UserManagementServiceTests : IAsyncLifetime
         var member = await _userRepository.CreateUserAsync("member", UserRole.Member, null, "password123");
         var target = await _userRepository.CreateUserAsync("target", UserRole.Member, null, "password123");
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAsync<AdminRequiredException>(
             () => _userManagementService.ResetPasswordAsync(target.Id, member.Id, "a-reset-password"));
 
         Assert.NotNull(await _userRepository.VerifyPasswordAsync("target", "password123"));
@@ -167,15 +168,77 @@ public class UserManagementServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task DeleteUserAsync_throws_CannotDeleteLastAdminException_and_leaves_the_account_untouched()
+    public async Task DeleteUserAsync_refuses_a_member_requester_and_leaves_the_account_untouched()
     {
         var admin = await _userRepository.CreateUserAsync("admin", UserRole.Admin, null, "password123");
         var member = await _userRepository.CreateUserAsync("member", UserRole.Member, null, "password123");
 
-        await Assert.ThrowsAsync<CannotDeleteLastAdminException>(
+        await Assert.ThrowsAsync<AdminRequiredException>(
             () => _userManagementService.DeleteUserAsync(admin.Id, member.Id));
 
         Assert.NotNull(await _userRepository.GetUserByIdAsync(admin.Id));
+    }
+
+    [Fact]
+    public async Task DeleteUserAsync_refuses_deleting_the_last_admin()
+    {
+        var adminA = await _userRepository.CreateUserAsync("admin-a", UserRole.Admin, null, "password123");
+        var adminB = await _userRepository.CreateUserAsync("admin-b", UserRole.Admin, null, "password123");
+        // There is no role-changing UI, so demote B behind the services' backs: A is now the only admin.
+        await UpdateRowAsync(adminB.Id, account => account.Role = UserRole.Member);
+
+        await Assert.ThrowsAsync<AdminRequiredException>(
+            () => _userManagementService.DeleteUserAsync(adminA.Id, adminB.Id));
+
+        Assert.NotNull(await _userRepository.GetUserByIdAsync(adminA.Id));
+    }
+
+    [Fact]
+    public async Task Two_admins_deleting_each_other_at_once_leave_one_admin()
+    {
+        var adminA = await _userRepository.CreateUserAsync("admin-a", UserRole.Admin, null, "password123");
+        var adminB = await _userRepository.CreateUserAsync("admin-b", UserRole.Admin, null, "password123");
+
+        var outcomes = await Task.WhenAll(
+            Task.Run(() => Record.ExceptionAsync(() => _userManagementService.DeleteUserAsync(adminB.Id, adminA.Id))),
+            Task.Run(() => Record.ExceptionAsync(() => _userManagementService.DeleteUserAsync(adminA.Id, adminB.Id))));
+
+        var refusal = Assert.Single(outcomes, outcome => outcome is not null);
+        Assert.True(refusal is AdminRequiredException or CannotDeleteLastAdminException, refusal!.ToString());
+        Assert.Single(await _userRepository.GetAllUsersAsync(), u => u.Role == UserRole.Admin);
+    }
+
+    [Fact]
+    public async Task UpdateProfileAsync_refuses_a_malformed_new_email()
+    {
+        var admin = await _userRepository.CreateUserAsync("admin", UserRole.Admin, "admin@example.com", "password123");
+
+        await Assert.ThrowsAsync<InvalidEmailException>(
+            () => _userManagementService.UpdateProfileAsync(admin.Id, admin.Id, "Ad", "Min", "not-an-email"));
+
+        var reloaded = await _userRepository.GetUserByIdAsync(admin.Id);
+        Assert.Equal("admin@example.com", reloaded!.Email);
+        Assert.Null(reloaded.FirstName);
+    }
+
+    [Fact]
+    public async Task UpdateProfileAsync_keeps_an_unchanged_email_even_if_it_is_malformed()
+    {
+        var member = await _userRepository.CreateUserAsync("member", UserRole.Member, null, "password123");
+        await UpdateRowAsync(member.Id, account => account.Email = "legacy");
+
+        await _userManagementService.UpdateProfileAsync(member.Id, member.Id, "Mem", "Ber", "legacy");
+
+        var reloaded = await _userRepository.GetUserByIdAsync(member.Id);
+        Assert.Equal(("Mem", "legacy"), (reloaded!.FirstName, reloaded.Email));
+    }
+
+    private async Task UpdateRowAsync(Guid userId, Action<UserAccount> change)
+    {
+        await using var db = await _provider.GetRequiredService<IDbContextFactory<JNotesDbContext>>().CreateDbContextAsync();
+        var account = await db.Users.SingleAsync(u => u.Id == userId);
+        change(account);
+        await db.SaveChangesAsync();
     }
 
     [Fact]

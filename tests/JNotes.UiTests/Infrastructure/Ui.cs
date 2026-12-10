@@ -30,6 +30,18 @@ public static partial class Ui
         return Guid.Parse(match.Groups[1].Value);
     }
 
+    /// <summary>Tags the loaded document, so a later <see cref="ExpectSameDocumentAsync"/> can tell that nothing reloaded it.</summary>
+    public static async Task<string> MarkDocumentAsync(IPage page)
+    {
+        var mark = Guid.NewGuid().ToString("N");
+        await page.EvaluateAsync("mark => { window.__jnDoc = mark; }", mark);
+        return mark;
+    }
+
+    /// <summary>Asserts that the document <see cref="MarkDocumentAsync"/> tagged is still the one on screen.</summary>
+    public static async Task ExpectSameDocumentAsync(IPage page, string mark) =>
+        Assert.Equal(mark, await page.EvaluateAsync<string?>("() => window.__jnDoc ?? null"));
+
     /// <summary>Clicks a button of the open modal dialog (a confirmation or any other <c>&lt;dialog&gt;</c>).</summary>
     public static Task ConfirmDialogAsync(IPage page, string buttonName) =>
         page.Locator("dialog[open]").GetByRole(AriaRole.Button, new() { Name = buttonName, Exact = true }).ClickAsync();
@@ -104,12 +116,18 @@ public static partial class Ui
         Assert.Fail($"Sidebar width {width} for rail={rail}.");
     }
 
-    /// <summary>The note tab strip above the view header.</summary>
+    /// <summary>The tab strip (the page tab and the note tabs) above the view header.</summary>
     public static ILocator Tabs(IPage page) => page.Locator(".jn-tabs");
 
     /// <summary>A tab's link, by its label.</summary>
     public static ILocator Tab(IPage page, string name) =>
         Tabs(page).GetByRole(AriaRole.Link, new() { Name = name, Exact = true });
+
+    /// <summary>The tab every page that isn't a note shares (its box, not its link).</summary>
+    public static ILocator PageTab(IPage page) => Tabs(page).Locator(".jn-tab-page");
+
+    /// <summary>The labels of all the tabs, in order.</summary>
+    public static ILocator TabLabels(IPage page) => Tabs(page).Locator(".jn-tab-label");
 
     /// <summary>The sidebar's New note button (a link to <c>/notes/new</c>).</summary>
     public static ILocator NewNoteButton(IPage page) =>

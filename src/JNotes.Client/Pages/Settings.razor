@@ -1,0 +1,667 @@
+@page "/settings"
+@attribute [Authorize(Roles = "Admin")]
+@using System.ComponentModel.DataAnnotations
+@inject IAdministrationService Admin
+@inject IAppTimeZoneProvider TimeZoneProvider
+@inject ClientSession Session
+@inject ILogger<Settings> Logger
+
+<PageTitle>Administration</PageTitle>
+
+@* Outside every loading branch: a full load focuses the heading the page renders at once. *@
+<h1 class="jn-page-title">Administration</h1>
+
+@* Display only: every action is authorized by /api/admin and re-checked in Core. *@
+<AuthorizeView Roles="Admin" Context="adminAuthContext">
+    @if (_refused)
+    {
+        <p class="jn-page-message">You are not authorized to view this page.</p>
+    }
+    else if (_loadFailed)
+    {
+        <Alert Severity="AlertSeverity.Error">Couldn't load Administration.</Alert>
+    }
+    else if (_overview is null)
+    {
+        <p class="jn-page-message">Loading…</p>
+    }
+    else
+    {
+        <section class="jn-settings">
+            <h2>Security</h2>
+            <div class="jn-setrow">
+                <div>
+                    <label for="password-auth">Allow username/password login</label>
+                    @if (!_overview.OidcConfigured)
+                    {
+                        <p>
+                            Can't be turned off — OIDC isn't configured (set OIDC_AUTHORITY/OIDC_CLIENT_ID/OIDC_CLIENT_SECRET), so this is the only sign-in method available.
+                        </p>
+                    }
+                    else
+                    {
+                        <p>OIDC is configured against <code class="jn-code">@_overview.OidcAuthority</code>.</p>
+                    }
+                </div>
+                @* @key is bumped when the server refuses a change, so the switch is rebuilt from the model instead of
+                   keeping the position the user just clicked it to. *@
+                <input type="checkbox" role="switch" class="jn-switch" id="password-auth" @key="_securityVersion"
+                       checked="@_passwordAuthEnabled" disabled="@(!_overview.OidcConfigured && _passwordAuthEnabled)"
+                       @onchange="e => TogglePasswordAuthAsync((bool)e.Value!)" />
+            </div>
+            @if (_securityError is not null)
+            {
+                <Alert Severity="AlertSeverity.Error">@_securityError</Alert>
+            }
+        </section>
+
+        <section class="jn-settings">
+            <h2>Storage</h2>
+            <div class="jn-setrow">
+                <div>
+                    Notes folder
+                    <p>Changing the notes folder requires an app restart to take effect.</p>
+                </div>
+                <code class="jn-code">@_overview.NotesFolderPath</code>
+            </div>
+            <div class="jn-setrow">
+                <div>Notes indexed</div>
+                <strong>@_noteCount</strong>
+            </div>
+        </section>
+
+        <section class="jn-settings">
+            <h2>Index</h2>
+            <div class="jn-setrow">
+                <div>
+                    Rescan notes folder
+                    <p>
+                        The index is rebuilt automatically at startup@(_overview.AutoIndexIntervalMinutes > 0 ? $" and every {_overview.AutoIndexIntervalMinutes} minute(s)" : ""). Use this if you've added, edited, or removed
+                        note files directly on disk while the app is running.
+                    </p>
+                </div>
+                <button type="button" class="jn-btn" disabled="@_isRescanning" @onclick="RescanAsync">
+                    @(_isRescanning ? "Rescanning…" : "Rescan now")
+                </button>
+            </div>
+
+            @if (_rescanError is not null)
+            {
+                <Alert Severity="AlertSeverity.Error">@_rescanError</Alert>
+            }
+
+            @if (_lastResult is { } result)
+            {
+                <Alert Severity="@(result.Errors.Count > 0 ? AlertSeverity.Warning : AlertSeverity.Success)">
+                    <div>Added @result.Added, updated @result.Updated, removed @result.Removed.</div>
+                    @if (result.Errors.Count > 0)
+                    {
+                        <ul class="jn-alert-list">
+                            @foreach (var error in result.Errors)
+                            {
+                                <li>@error</li>
+                            }
+                        </ul>
+                    }
+                </Alert>
+            }
+        </section>
+
+        <section class="jn-settings">
+            <h2>Images</h2>
+            <p class="jn-settings-intro">
+                Deleting a note (even permanently) never deletes the images pasted into it, because the same
+                image can be used by several notes. Instead, images that no note or trashed note uses any more
+                are removed for <strong>all users</strong> on a schedule. Images added in the last
+                @((int)ImageCleanupSchedule.MinImageAge.TotalMinutes) minutes are always kept.
+            </p>
+
+            <div class="jn-setrow">
+                <div>
+                    Clean up every
+                    <p>
+                        Enter 0 to turn the automatic cleanup off (@ImageCleanupSchedule.MaxIntervalDays days at most). Default: @ImageCleanupSchedule.DefaultIntervalDays.
+                    </p>
+                </div>
+                <div class="jn-button-row">
+                    <input type="number" class="jn-field jn-days-field" min="@ImageCleanupSchedule.DisabledIntervalDays"
+                           max="@ImageCleanupSchedule.MaxIntervalDays" step="1" aria-label="Days between image cleanups"
+                           @bind="_imageCleanupDays" @bind:event="oninput" />
+                    <span>day(s)</span>
+                    <button type="button" class="jn-btn" @onclick="SaveImageCleanupIntervalAsync">Save</button>
+                </div>
+            </div>
+            @if (_imageCleanupSettingMessage is not null)
+            {
+                <Alert Severity="@(_imageCleanupSettingError ? AlertSeverity.Error : AlertSeverity.Success)">@_imageCleanupSettingMessage</Alert>
+            }
+
+            <div class="jn-setrow">
+                <div>
+                    Last cleanup
+                    <p>
+                        @(_imageCleanupLastRun is { } lastRun
+                            ? TimeZoneProvider.ToAppTimeZone(lastRun).ToString("f")
+                            : "not yet")
+                    </p>
+                </div>
+                <button type="button" class="jn-btn" disabled="@_isCleaningImages" @onclick="CleanUpImagesAsync">
+                    @(_isCleaningImages ? "Cleaning up…" : "Clean up now")
+                </button>
+            </div>
+
+            @if (_imageCleanupError is not null)
+            {
+                <Alert Severity="AlertSeverity.Error">@_imageCleanupError</Alert>
+            }
+            else if (_imageCleanupResult is { } cleanup)
+            {
+                <Alert Severity="@(cleanup.UsersFailed > 0 ? AlertSeverity.Warning : AlertSeverity.Success)">
+                    <div>
+                        @(cleanup.Deleted == 0
+                            ? "No unused images found."
+                            : $"Removed {cleanup.Deleted} unused image{(cleanup.Deleted == 1 ? "" : "s")}, freeing {FormatBytes(cleanup.BytesFreed)}.")
+                    </div>
+                    @if (cleanup.SkippedRecent > 0)
+                    {
+                        <div class="jn-alert-detail">
+                            @cleanup.SkippedRecent recent image@(cleanup.SkippedRecent == 1 ? " was" : "s were") kept for now — run this again in a few minutes.
+                        </div>
+                    }
+                    @if (cleanup.UsersFailed > 0)
+                    {
+                        <div class="jn-alert-detail">Cleanup failed for @cleanup.UsersFailed user(s) — see the server log.</div>
+                    }
+                </Alert>
+            }
+        </section>
+
+        <section class="jn-settings jn-settings-wide">
+            <h2>User management</h2>
+
+            @if (_usersError is not null)
+            {
+                <Alert Severity="AlertSeverity.Error">@_usersError</Alert>
+            }
+
+            <div class="jn-table-scroll">
+                <table class="jn-table">
+                    <thead>
+                        <tr>
+                            <th>Username</th>
+                            <th>Name</th>
+                            <th>Role</th>
+                            <th>Email</th>
+                            <th>Auth methods</th>
+                            <th>Created</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var user in _users)
+                        {
+                            var isSelf = user.Id == Session.Current.UserId;
+                            var isLastAdmin = user.IsAdmin && _adminCount <= 1;
+                            var name = string.Join(" ", new[] { user.FirstName, user.LastName }.Where(n => !string.IsNullOrWhiteSpace(n)));
+
+                            <tr>
+                                <td>@user.Username @(isSelf ? "(you)" : "")</td>
+                                <td>@(name.Length > 0 ? name : "—")</td>
+                                <td>@(user.IsAdmin ? "Admin" : "Member")</td>
+                                <td>@(user.Email ?? "—")</td>
+                                <td>
+                                    @(user.HasPassword ? "Password" : "")
+                                    @(user.HasPassword && user.HasOidc ? " + " : "")
+                                    @(user.HasOidc ? "OIDC" : "")
+                                </td>
+                                <td>@user.CreatedAt.LocalDateTime.ToString("d")</td>
+                                <td>
+                                    <div class="jn-row-actions">
+                                        <button type="button" class="jn-btn" @onclick="() => BeginEditProfile(user)">Edit profile</button>
+                                        <button type="button" class="jn-btn" disabled="@isSelf" title="@(isSelf ? "Change your own password from My account" : null)"
+                                                @onclick="() => BeginResetPassword(user)">Reset password</button>
+                                        <button type="button" class="jn-btn jn-btn-danger" disabled="@(isSelf || isLastAdmin)"
+                                                @onclick="() => BeginDelete(user)">Delete</button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="jn-settings">
+            <h2>Add user</h2>
+            <EditForm Model="_newUser" OnValidSubmit="CreateUserAsync">
+                <DataAnnotationsValidator />
+                @if (_createUserError is not null)
+                {
+                    <Alert Severity="AlertSeverity.Error">@_createUserError</Alert>
+                }
+                <div class="jn-setrow">
+                    <div><label for="new-username">Username (Lowercase only)</label></div>
+                    <div class="jn-setrow-control">
+                        <InputText id="new-username" class="jn-field" @bind-Value="_newUser.Username" />
+                        <ValidationMessage For="() => _newUser.Username" />
+                    </div>
+                </div>
+                <div class="jn-setrow">
+                    <div><label for="new-role">Role</label></div>
+                    <InputSelect id="new-role" class="jn-field jn-setrow-control" @bind-Value="_newUser.Role">
+                        <option value="Member">Member</option>
+                        <option value="Admin">Admin</option>
+                    </InputSelect>
+                </div>
+                <div class="jn-setrow">
+                    <div>
+                        <label for="new-email">Email</label>
+                        <p>Needed to link an OIDC sign-in later.</p>
+                    </div>
+                    <InputText id="new-email" class="jn-field jn-setrow-control" @bind-Value="_newUser.Email" />
+                </div>
+                <div class="jn-setrow">
+                    <div>
+                        <label for="new-user-password">Password</label>
+                        <p>Leave blank for an OIDC-only account.</p>
+                    </div>
+                    <InputText id="new-user-password" type="password" class="jn-field jn-setrow-control" @bind-Value="_newUser.Password" />
+                </div>
+                <div class="jn-button-row jn-settings-actions">
+                    <button type="submit" class="jn-btn jn-btn-primary" disabled="@_isCreating">Add user</button>
+                </div>
+            </EditForm>
+        </section>
+
+        <Dialog Open="@(_editProfileTarget is not null)" OpenChanged="OnEditProfileVisibleChanged" Title="@($"Edit profile for {_editProfileTarget?.Username}")">
+            <ChildContent>
+                @if (_editProfileError is not null)
+                {
+                    <Alert Severity="AlertSeverity.Error">@_editProfileError</Alert>
+                }
+                <div class="jn-dialog-field">
+                    <label class="jn-field-label" for="edit-first-name">First name</label>
+                    <input id="edit-first-name" class="jn-field" @bind="_editFirstName" @bind:event="oninput" />
+                </div>
+                <div class="jn-dialog-field">
+                    <label class="jn-field-label" for="edit-last-name">Last name</label>
+                    <input id="edit-last-name" class="jn-field" @bind="_editLastName" @bind:event="oninput" />
+                </div>
+                <div class="jn-dialog-field">
+                    <label class="jn-field-label" for="edit-email">Email</label>
+                    <input id="edit-email" class="jn-field" @bind="_editEmail" @bind:event="oninput" />
+                </div>
+            </ChildContent>
+            <Actions>
+                <button type="button" class="jn-btn" @onclick="() => _editProfileTarget = null">Cancel</button>
+                <button type="button" class="jn-btn jn-btn-primary" @onclick="ConfirmEditProfileAsync">Save</button>
+            </Actions>
+        </Dialog>
+
+        <Dialog Open="@(_resetPasswordTarget is not null)" OpenChanged="OnResetPasswordVisibleChanged" Title="@($"Reset password for {_resetPasswordTarget?.Username}")">
+            <ChildContent>
+                @if (_resetPasswordError is not null)
+                {
+                    <Alert Severity="AlertSeverity.Error">@_resetPasswordError</Alert>
+                }
+                <p>This signs @_resetPasswordTarget?.Username out of every session.</p>
+                <div class="jn-dialog-field">
+                    <label class="jn-field-label" for="reset-password">New password</label>
+                    <input id="reset-password" type="password" class="jn-field" @bind="_resetPasswordValue" @bind:event="oninput" />
+                </div>
+            </ChildContent>
+            <Actions>
+                <button type="button" class="jn-btn" @onclick="() => _resetPasswordTarget = null">Cancel</button>
+                <button type="button" class="jn-btn jn-btn-primary" @onclick="ConfirmResetPasswordAsync">Set password</button>
+            </Actions>
+        </Dialog>
+
+        <Dialog Open="@(_deleteTarget is not null)" OpenChanged="OnDeleteVisibleChanged" Title="@($"Delete {_deleteTarget?.Username}?")">
+            <ChildContent>
+                <p>
+                    Their notes won't be deleted — the folder is moved aside
+                    (<code class="jn-code">notes/deleted/@_deleteTarget?.Id/</code>) and their account is removed.
+                </p>
+                @if (_deleteError is not null)
+                {
+                    <Alert Severity="AlertSeverity.Error">@_deleteError</Alert>
+                }
+            </ChildContent>
+            <Actions>
+                <button type="button" class="jn-btn" @onclick="() => _deleteTarget = null">Cancel</button>
+                <button type="button" class="jn-btn jn-btn-danger" @onclick="ConfirmDeleteAsync">Delete</button>
+            </Actions>
+        </Dialog>
+    }
+</AuthorizeView>
+
+@code {
+    [CascadingParameter]
+    private AccountRefresher? AccountRefresher { get; set; }
+
+    // Null until both the overview and the users have arrived.
+    private AdminOverview? _overview;
+    private bool _refused;
+    private bool _loadFailed;
+
+    private int _noteCount;
+    private bool _isRescanning;
+    private AdminRescanResult? _lastResult;
+    private string? _rescanError;
+
+    private int _imageCleanupDays;
+    private DateTimeOffset? _imageCleanupLastRun;
+    private string? _imageCleanupSettingMessage;
+    private bool _imageCleanupSettingError;
+    private bool _isCleaningImages;
+    private AdminImageCleanupResult? _imageCleanupResult;
+    private string? _imageCleanupError;
+
+    private bool _passwordAuthEnabled;
+    private string? _securityError;
+    private int _securityVersion;
+
+    private IReadOnlyList<AdminUser> _users = [];
+    private int _adminCount;
+    private string? _usersError;
+
+    private NewUserModel _newUser = new();
+    private bool _isCreating;
+    private string? _createUserError;
+
+    private AdminUser? _editProfileTarget;
+    private string _editFirstName = "";
+    private string _editLastName = "";
+    private string _editEmail = "";
+    private string? _editProfileError;
+
+    private AdminUser? _resetPasswordTarget;
+    private string _resetPasswordValue = "";
+    private string? _resetPasswordError;
+
+    private AdminUser? _deleteTarget;
+    private string? _deleteError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var overview = await Admin.GetOverviewAsync();
+            await RefreshUsersAsync();
+
+            _noteCount = overview.IndexedNoteCount;
+            _imageCleanupDays = overview.ImageCleanupIntervalDays;
+            _imageCleanupLastRun = overview.ImageCleanupLastRunUtc;
+            _passwordAuthEnabled = overview.PasswordAuthEnabled;
+            _overview = overview;
+        }
+        catch (ApiException ex) when (ex.IsUnauthorized)
+        {
+            // Session lost: the unauthorized handler is already sending the browser to /login.
+        }
+        catch (Exception ex) when (ex is AdminRequiredException or ApiException { Status: 403 })
+        {
+            _refused = true;
+        }
+        catch (Exception ex)
+        {
+            _loadFailed = true;
+            Logger.LogWarning(ex, "Could not load Administration.");
+        }
+    }
+
+    private async Task RescanAsync()
+    {
+        _isRescanning = true;
+        _rescanError = null;
+        await RunActionAsync(
+            async () =>
+            {
+                _lastResult = await Admin.RescanMyNotesAsync();
+                _noteCount = _lastResult.IndexedNoteCount;
+            },
+            _ =>
+            {
+                _lastResult = null;
+                _rescanError = "Couldn't rescan the notes folder.";
+            });
+        _isRescanning = false;
+    }
+
+    private async Task SaveImageCleanupIntervalAsync()
+    {
+        _imageCleanupSettingMessage = null;
+        await RunActionAsync(
+            async () =>
+            {
+                await Admin.SetImageCleanupIntervalDaysAsync(_imageCleanupDays);
+                _imageCleanupSettingError = false;
+                _imageCleanupSettingMessage = ImageCleanupSchedule.IsEnabled(_imageCleanupDays)
+                    ? $"Unused images will be cleaned up every {_imageCleanupDays} day(s)."
+                    : "Automatic image cleanup is off.";
+            },
+            ex =>
+            {
+                _imageCleanupSettingError = true;
+                _imageCleanupSettingMessage = ex is AdminValidationException ? ex.Message : "Couldn't save the cleanup interval.";
+            });
+    }
+
+    private async Task CleanUpImagesAsync()
+    {
+        _isCleaningImages = true;
+        _imageCleanupError = null;
+        await RunActionAsync(
+            async () =>
+            {
+                _imageCleanupResult = await Admin.CleanUpImagesNowAsync();
+                _imageCleanupLastRun = _imageCleanupResult.LastRunUtc;
+            },
+            ex =>
+            {
+                _imageCleanupResult = null;
+                _imageCleanupError = ex is ImageCleanupFailedException ? ex.Message : "Couldn't clean up images.";
+            });
+        _isCleaningImages = false;
+    }
+
+    // Runs one admin action. Nothing may escape an event handler (that would show the unhandled-error bar and leave a
+    // dialog stuck without a reason): a lost session and a refusal are dealt with here, and everything else goes to
+    // <paramref name="fail"/>, which shows it beside the control. Only messages JNotes wrote for the user are shown.
+    private async Task RunActionAsync(Func<Task> action, Action<Exception> fail)
+    {
+        try
+        {
+            await action();
+        }
+        catch (ApiException ex) when (ex.IsUnauthorized)
+        {
+            // Session lost: the unauthorized handler is already sending the browser to /login.
+        }
+        catch (Exception ex) when (ex is AdminRequiredException or ApiException { Status: 403 })
+        {
+            _refused = true;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "An Administration action failed.");
+            fail(ex);
+        }
+    }
+
+    private static string FormatBytes(long bytes) => bytes switch
+    {
+        < 1024 => $"{bytes} B",
+        < 1024 * 1024 => $"{bytes / 1024.0:0.#} KB",
+        _ => $"{bytes / (1024.0 * 1024.0):0.#} MB",
+    };
+
+    private async Task TogglePasswordAuthAsync(bool enabled)
+    {
+        _securityError = null;
+        await RunActionAsync(
+            async () =>
+            {
+                await Admin.SetPasswordAuthEnabledAsync(enabled);
+                _passwordAuthEnabled = enabled;
+            },
+            ex =>
+            {
+                _securityError = ex is InvalidOperationException ? ex.Message : "Couldn't change password login.";
+
+                // The switch already moved under the user's finger; rebuilding it snaps it back to the model.
+                _securityVersion++;
+            });
+    }
+
+    private async Task RefreshUsersAsync()
+    {
+        _users = await Admin.ListUsersAsync();
+        _adminCount = _users.Count(u => u.IsAdmin);
+        _usersError = null;
+    }
+
+    // After a change that already succeeded: a failed reload must not be reported as a failed change.
+    private Task ReloadUsersAsync() =>
+        RunActionAsync(RefreshUsersAsync, _ => _usersError = "Couldn't reload the user list. Reload the page to see the change.");
+
+    private async Task CreateUserAsync()
+    {
+        _isCreating = true;
+        _createUserError = null;
+        await RunActionAsync(
+            async () =>
+            {
+                await Admin.CreateUserAsync(_newUser.Username, _newUser.Role == "Admin", _newUser.Email, _newUser.Password);
+                _newUser = new NewUserModel();
+                await ReloadUsersAsync();
+            },
+            ex => _createUserError = ex is DuplicateUsernameException or DuplicateEmailException or InvalidUsernameException
+                or InvalidEmailException or AdminValidationException or PasswordPolicyException
+                ? ex.Message
+                : "Couldn't add the user.");
+        _isCreating = false;
+    }
+
+    // The dialogs report Esc/backdrop closes through OpenChanged; opening is driven by the *Target fields.
+    private void OnEditProfileVisibleChanged(bool visible)
+    {
+        if (!visible)
+        {
+            _editProfileTarget = null;
+        }
+    }
+
+    private void OnResetPasswordVisibleChanged(bool visible)
+    {
+        if (!visible)
+        {
+            _resetPasswordTarget = null;
+        }
+    }
+
+    private void OnDeleteVisibleChanged(bool visible)
+    {
+        if (!visible)
+        {
+            _deleteTarget = null;
+        }
+    }
+
+    private void BeginEditProfile(AdminUser user)
+    {
+        _editProfileTarget = user;
+        _editFirstName = user.FirstName ?? "";
+        _editLastName = user.LastName ?? "";
+        _editEmail = user.Email ?? "";
+        _editProfileError = null;
+    }
+
+    private async Task ConfirmEditProfileAsync()
+    {
+        var firstName = string.IsNullOrWhiteSpace(_editFirstName) ? null : _editFirstName.Trim();
+        var lastName = string.IsNullOrWhiteSpace(_editLastName) ? null : _editLastName.Trim();
+        var email = string.IsNullOrWhiteSpace(_editEmail) ? null : _editEmail.Trim();
+        var targetId = _editProfileTarget!.Id;
+        _editProfileError = null;
+
+        await RunActionAsync(
+            async () =>
+            {
+                await Admin.UpdateUserProfileAsync(targetId, firstName, lastName, email);
+                _editProfileTarget = null;
+                await ReloadUsersAsync();
+
+                if (targetId == Session.Current.UserId)
+                {
+                    // The account widget's name, as after My account's own save.
+                    await (AccountRefresher?.RequestAsync() ?? Task.CompletedTask);
+                }
+            },
+            ex => _editProfileError =
+                ex is DuplicateEmailException or InvalidEmailException or InvalidOperationException or UserNotFoundException
+                    ? ex.Message
+                    : "Couldn't save the profile.");
+    }
+
+    private void BeginResetPassword(AdminUser user)
+    {
+        _resetPasswordTarget = user;
+        _resetPasswordValue = "";
+        _resetPasswordError = null;
+    }
+
+    private async Task ConfirmResetPasswordAsync()
+    {
+        if (_resetPasswordValue.Length < PasswordRules.MinLength)
+        {
+            _resetPasswordError = $"Password must be at least {PasswordRules.MinLength} characters.";
+            return;
+        }
+
+        _resetPasswordError = null;
+        await RunActionAsync(
+            async () =>
+            {
+                await Admin.ResetUserPasswordAsync(_resetPasswordTarget!.Id, _resetPasswordValue);
+                _resetPasswordTarget = null;
+            },
+            ex => _resetPasswordError = ex is InvalidOperationException or PasswordPolicyException or UserNotFoundException
+                ? ex.Message
+                : "Couldn't reset the password.");
+    }
+
+    private void BeginDelete(AdminUser user)
+    {
+        _deleteTarget = user;
+        _deleteError = null;
+    }
+
+    private async Task ConfirmDeleteAsync()
+    {
+        _deleteError = null;
+        await RunActionAsync(
+            async () =>
+            {
+                await Admin.DeleteUserAsync(_deleteTarget!.Id);
+                _deleteTarget = null;
+                await ReloadUsersAsync();
+            },
+            ex => _deleteError =
+                ex is CannotDeleteSelfException or CannotDeleteLastAdminException or UserDeleteFailedException
+                    ? ex.Message
+                    : "Couldn't delete the user.");
+    }
+
+    private sealed class NewUserModel
+    {
+        [Required]
+        public string Username { get; set; } = "";
+
+        public string Role { get; set; } = "Member";
+
+        public string Email { get; set; } = "";
+
+        public string Password { get; set; } = "";
+    }
+}

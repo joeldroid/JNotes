@@ -136,7 +136,7 @@
         await OnExpandSidebar.InvokeAsync();
     }
 
-    // NavMenu runs in /settings' circuit as well, so the interop is guarded (BL0016 is off in this project).
+    // The interop is guarded (BL0016 is off in this project).
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (_focusSearch && !Rail)
@@ -173,10 +173,6 @@
         // from — NoteList.razor's [SupplyParameterFromQuery] "q" parameter is the only thing that
         // knows how to actually run the search (title/body/tag, via PostgresNoteIndexRepository.SearchAsync).
         var trimmed = _searchText.Trim();
-        // "/" is a WASM-mode page; from /settings (a Server circuit) the router doesn't know it, and a programmatic NavigateTo
-        // to an unknown route would render NotFound instead of loading it, so force a full load there (CLAUDE.md, render modes).
-        NavigationManager.NavigateTo(
-            trimmed.Length == 0 ? "/" : $"/?q={Uri.EscapeDataString(trimmed)}",
-            forceLoad: RendererInfo.Name != "WebAssembly");
+        NavigationManager.NavigateTo(trimmed.Length == 0 ? "/" : $"/?q={Uri.EscapeDataString(trimmed)}");
     }
 }

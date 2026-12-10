@@ -121,10 +121,9 @@ public sealed class UiSession : IAsyncDisposable
 
     /// <summary>
     /// After a full document load, waits until a Blazor renderer is interactive before the test clicks an @onclick handler
-    /// (a click before that does nothing). Prerender is off in both interactive modes (WebAssembly pages and the
-    /// /settings circuit), so the layout only exists once a renderer has started: <c>.jn-shell</c> (rendered only by MainLayout) appearing is the
-    /// readiness signal for either mode, which is why this no longer watches for the /_blazor websocket (WASM pages
-    /// never open one). Client-side navigations afterwards reuse the live renderer and need no wait.
+    /// (a click before that does nothing). Every interactive page is WebAssembly with prerender off, so the layout only exists
+    /// once the renderer has started: <c>.jn-shell</c> (rendered only by MainLayout) appearing is the readiness signal.
+    /// Client-side navigations afterwards reuse the live renderer and need no wait.
     /// </summary>
     public async Task GotoInteractiveAsync(string path)
     {

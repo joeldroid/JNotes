@@ -1,4 +1,4 @@
-// Classic script (not a module): App.razor loads it for both interactive modes. The DOM behaviour behind the components
+// Classic script (not a module): App.razor loads it for the interactive pages. The DOM behaviour behind the components
 // in JNotes.Client/Components (Dialog, PopoverMenu, Combobox), copy buttons, and Escape for the layout's narrow-screen overlays.
 // Listeners are delegated; the only per-element one is a dialog's close listener. Nothing here builds markup.
 (function () {
@@ -217,7 +217,7 @@
 
     // ---- The layout's narrow-screen overlays: Escape closes them ----
 
-    // Here, not as an @onkeydown on the layout, which would call into .NET (a round trip on /settings) for every key typed.
+    // Here, not as an @onkeydown on the layout, which would call into .NET for every key typed.
     // Only with an overlay open, by clicking MainLayout's scrim. The key itself is left alone, so a dialog, menu or
     // combobox still gets it.
     document.addEventListener('keydown', event => {

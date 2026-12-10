@@ -2,7 +2,7 @@ namespace JNotes.Client.Layout;
 
 /// <summary>
 /// Lets a page ask <c>MainLayout</c> to reload the sidebar's tag tree after it changed a note. Handed down as a cascading
-/// value rather than registered as a service, so the layout's dual-mode dependencies stay as they are.
+/// value rather than registered as a service.
 /// </summary>
 public sealed class NoteTreeRefresher
 {

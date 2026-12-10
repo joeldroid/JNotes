@@ -6,11 +6,11 @@ using static Microsoft.Playwright.Assertions;
 namespace JNotes.UiTests;
 
 /// <summary>
-/// The WebAssembly pages and /settings (a Server circuit) share one layout, and a link between the two modes must be a
-/// full page load into the other mode: this is the boundary D3/D4 of the plan rely on.
+/// Administration is an ordinary WebAssembly page: reaching it and leaving it is in-app navigation, and the server still
+/// refuses it to a Member.
 /// </summary>
 [Collection(UiCollection.Name)]
-public sealed class RenderModeBoundaryTests(UiAppFixture app, ITestOutputHelper output)
+public sealed class AdministrationNavigationTests(UiAppFixture app, ITestOutputHelper output)
 {
     [UiFact]
     public async Task Administration_is_reached_from_the_account_menu_and_links_back_into_the_notes_UI()
@@ -30,20 +30,21 @@ public sealed class RenderModeBoundaryTests(UiAppFixture app, ITestOutputHelper 
             };
 
             await s.GotoInteractiveAsync("/");
-            Assert.NotEmpty(wasmRequests); // the notes UI runs in the browser...
-            Assert.DoesNotContain(sockets, url => url.Contains("/_blazor", StringComparison.Ordinal)); // ...with no circuit
+            Assert.NotEmpty(wasmRequests); // the UI runs in the browser
+            var mark = await Ui.MarkDocumentAsync(s.Page);
 
             await Ui.AccountToggle(s.Page).ClickAsync();
             await s.Page.GetByRole(AriaRole.Menuitem, new() { Name = "Administration", Exact = true }).ClickAsync();
             await s.Page.WaitForURLAsync(new Regex("/settings$"));
             await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "Administration", Level = 1 })).ToBeVisibleAsync();
-            Assert.Contains(sockets, url => url.Contains("/_blazor", StringComparison.Ordinal)); // Administration is a Server circuit
+            Assert.DoesNotContain(sockets, url => url.Contains("/_blazor", StringComparison.Ordinal)); // with no circuit
 
-            // The shared layout works inside the Server circuit: the sidebar's All notes link leaves it for the WebAssembly UI.
+            // The sidebar's All notes link leaves it like any other page.
             await Ui.Sidebar(s.Page).GetByRole(AriaRole.Link, new() { Name = "All notes" }).ClickAsync();
             await s.Page.WaitForURLAsync(new Regex("^[^?#]*/$"));
             await Expect(Ui.NewNoteButton(s.Page)).ToBeVisibleAsync();
             await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "Administration", Level = 1 })).ToHaveCountAsync(0);
+            await Ui.ExpectSameDocumentAsync(s.Page, mark);
         }, s);
     }
 
@@ -59,6 +60,7 @@ public sealed class RenderModeBoundaryTests(UiAppFixture app, ITestOutputHelper 
         {
             await s.GotoInteractiveAsync("/settings");
             await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "Administration", Level = 1 })).ToBeVisibleAsync();
+            var mark = await Ui.MarkDocumentAsync(s.Page);
 
             var search = s.Page.GetByRole(AriaRole.Textbox, new() { Name = "Search notes" });
             await search.FillAsync($"zebra{token}");
@@ -67,11 +69,12 @@ public sealed class RenderModeBoundaryTests(UiAppFixture app, ITestOutputHelper 
             await s.Page.WaitForURLAsync(new Regex($@"/\?q=zebra{token}$"));
             await Expect(s.Page.Locator(".jn-note-item").GetByText(title)).ToBeVisibleAsync();
             await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "Administration", Level = 1 })).ToHaveCountAsync(0);
+            await Ui.ExpectSameDocumentAsync(s.Page, mark);
         }, s);
     }
 
     [UiFact]
-    public async Task The_sidebar_shows_the_version_and_links_to_all_tags_in_both_render_modes()
+    public async Task The_sidebar_shows_the_version_and_links_to_all_tags_on_every_page()
     {
         await using var s = await UiSession.StartAsync(app, app.Admin, output, viewport: new() { Width = 1280, Height = 800 });
         await UiSession.RunAsync(async () =>
@@ -94,11 +97,13 @@ public sealed class RenderModeBoundaryTests(UiAppFixture app, ITestOutputHelper 
     public async Task A_member_never_sees_Administration()
     {
         await using var s = await UiSession.StartAsync(app, app.Bob, output);
-        // No Allow lines: the Admin-only route answers a signed-in Member with a redirect to /access-denied, not a 4xx.
+        // No Allow lines: a full load of the Admin-only route answers a signed-in Member with a redirect to /access-denied, not a 4xx.
         await UiSession.RunAsync(async () =>
         {
             await s.Page.GotoAsync("/settings");
-            await Expect(s.Page.GetByText("Access denied").Or(s.Page.GetByText("You are not authorized to view this page."))).ToBeVisibleAsync();
+            // Scoped to the page: the page tab is labelled "Access denied" too.
+            var content = s.Page.Locator("main.jn-page");
+            await Expect(content.GetByText("Access denied").Or(content.GetByText("You are not authorized to view this page."))).ToBeVisibleAsync();
             await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "Administration" })).ToHaveCountAsync(0);
         }, s);
     }

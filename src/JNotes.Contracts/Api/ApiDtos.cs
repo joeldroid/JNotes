@@ -29,5 +29,13 @@ public sealed record ChangePasswordRequest(string? CurrentPassword, string NewPa
 
 public sealed record SetThemeRequest(ThemePreference Theme);
 
+public sealed record SetPasswordAuthRequest(bool Enabled);
+
+public sealed record SetImageCleanupIntervalRequest(int Days);
+
+public sealed record CreateUserRequest(string Username, bool IsAdmin, string? Email, string? Password);
+
+public sealed record ResetPasswordRequest(string NewPassword);
+
 /// <summary>The error body of every failed <c>/api</c> call (ProblemDetails-shaped, plus a stable <see cref="Code"/>).</summary>
 public sealed record ApiProblem(int Status, string? Title, string? Detail, string? Code);

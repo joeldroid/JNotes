@@ -2,8 +2,8 @@
 // upload; this only spots the paste and hands the image file over.
 //
 // The file goes to .NET as a JS stream reference (DotNet.createJSStreamReference), not a byte
-// array: a screenshot is far bigger than the 32 KB SignalR message limit that plain JS interop
-// arguments are subject to.
+// array: a screenshot is far too big to copy as a plain JS interop
+// argument.
 
 export function attach(textarea, dotNetRef) {
     textarea.addEventListener('paste', event => {

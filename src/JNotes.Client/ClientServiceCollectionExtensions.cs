@@ -25,6 +25,7 @@ public static class ClientServiceCollectionExtensions
         services.AddScoped<IImageUploadService, HttpImageUploadService>();
         services.AddScoped<IAccountService, HttpAccountService>();
         services.AddScoped<IApiTokenService, HttpApiTokenService>();
+        services.AddScoped<IAdministrationService, HttpAdministrationService>();
         services.AddScoped<IAppTimeZoneProvider, SessionTimeZoneProvider>();
         services.AddSingleton<IMarkdownRenderer, MarkdownRenderer>();
 

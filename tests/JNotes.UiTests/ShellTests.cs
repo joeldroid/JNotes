@@ -70,7 +70,7 @@ public sealed class ShellTests(UiAppFixture app, ITestOutputHelper output)
         await using var s = await UiSession.StartAsync(app, app.Admin, output, viewport: new() { Width = 1280, Height = 800 });
         await UiSession.RunAsync(async () =>
         {
-            // Both hosts: the WebAssembly notes UI and Administration's circuit.
+            // Both pages: a note and Administration.
             foreach (var path in new[] { $"/notes/{id}", "/settings" })
             {
                 await s.GotoInteractiveAsync(path);
@@ -114,44 +114,11 @@ public sealed class ShellTests(UiAppFixture app, ITestOutputHelper output)
     }
 
     [UiFact]
-    public async Task Keys_stay_in_the_browser_and_Escape_closes_the_sidebar_overlay_in_the_circuit()
+    public async Task Escape_closes_the_sidebar_overlay_on_Administration()
     {
-        await using var s = await UiSession.StartAsync(app, app.Admin, output, viewport: new() { Width = 1280, Height = 800 });
-
-        // Every event Blazor Server dispatches to .NET is a websocket frame naming this method.
-        var dispatched = 0;
-        s.Page.WebSocket += (_, socket) => socket.FrameSent += (_, frame) =>
-        {
-            if (frame.Binary is { } bytes && bytes.AsSpan().IndexOf("DispatchEventAsync"u8) >= 0)
-            {
-                Interlocked.Increment(ref dispatched);
-            }
-        };
-
+        await using var s = await UiSession.StartAsync(app, app.Admin, output, viewport: new() { Width = 800, Height = 900 });
         await UiSession.RunAsync(async () =>
         {
-            await s.GotoInteractiveAsync("/settings");
-            var input = s.Page.Locator("#new-username");
-            await input.FocusAsync();
-            await s.Page.WaitForTimeoutAsync(500);
-
-            // Shift raises keydown and keyup only, and with no overlay open Escape has nothing to close.
-            var before = Volatile.Read(ref dispatched);
-            for (var i = 0; i < 5; i++)
-            {
-                await s.Page.Keyboard.PressAsync("Shift");
-            }
-
-            await s.Page.Keyboard.PressAsync("Escape");
-            await s.Page.WaitForTimeoutAsync(1000);
-            Assert.Equal(before, Volatile.Read(ref dispatched));
-
-            // The count does see events.
-            await Ui.SidebarToggle(s.Page).ClickAsync();
-            await Ui.ExpectRailAsync(s.Page, true);
-            Assert.True(Volatile.Read(ref dispatched) > before, "No dispatched event was seen for a click.");
-
-            await s.Page.SetViewportSizeAsync(800, 900);
             await s.GotoInteractiveAsync("/settings");
             await ExpectEscapeClosesAsync(s.Page, "Open sidebar", s.Page.Locator(".jn-sidebar"));
         }, s);
@@ -199,7 +166,7 @@ public sealed class ShellTests(UiAppFixture app, ITestOutputHelper output)
     }
 
     [UiFact]
-    public async Task Administration_dialogs_open_in_the_circuit()
+    public async Task Administration_dialogs_return_focus()
     {
         await using var s = await UiSession.StartAsync(app, app.Admin, output, viewport: new() { Width = 1280, Height = 800 });
         await UiSession.RunAsync(async () =>

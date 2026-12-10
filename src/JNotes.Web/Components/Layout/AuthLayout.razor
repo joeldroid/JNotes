@@ -4,7 +4,7 @@
    before you're signed in (or before the first admin even exists).
 
    These pages render as static SSR (see App.razor), so nothing here or in @Body may be interactive
-   (there is no circuit): plain forms, styled by auth.css from the static colour tokens. It must never
+   (no renderer runs for them): plain forms, styled by auth.css from the static colour tokens. It must never
    use the .jn-shell class, which marks a page as interactive (MainLayout).
 
    No top banner: /login and /setup each put the logo above their own form. *@

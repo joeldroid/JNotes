@@ -101,7 +101,7 @@ public sealed class ThemeTests(UiAppFixture app, ITestOutputHelper output)
     }
 
     [UiFact]
-    public async Task Admin_theme_toggle_works_in_the_circuit()
+    public async Task Admin_theme_toggle_works_on_Administration()
     {
         var admin = await CreateUserAsync(UserRole.Admin);
 

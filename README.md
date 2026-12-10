@@ -25,7 +25,7 @@
 
 ---
 
-JNotes is built with Blazor (.NET 11): the notes UI runs in the browser (WebAssembly) over a private same-origin API, and Administration runs on Blazor Server. Notes are stored
+JNotes is built with Blazor (.NET 11): the whole UI runs in the browser (WebAssembly) over a private same-origin API. Notes are stored
 as portable markdown files on disk — copy the folder and every note is a readable `.md` file in
 any editor. A single PostgreSQL database holds user accounts and settings, and the note index that
 makes notes fast to search/list; the index tables are a derived cache, never the source of truth —
@@ -67,7 +67,7 @@ human before it is merged.
 - **Notes** — free-form markdown, with `mermaid` code blocks rendered as diagrams (toolbar buttons insert a starter flow chart), and images inserted with the **Image** button or by pasting one (PNG, JPEG, GIF or WebP, up to 10 MB). Changes are saved automatically.
 - **Source and Reading** — each note opens for reading; switch to the markdown source and back with the button above it or **Ctrl/Cmd+E**. An outline of the headings, the note's details and who it's shared with sit beside it.
 - **Tag tree** — the sidebar shows your notes as folders by tag, and a `/` in a tag (`home/renovation`) nests one folder inside another; a tag page lists every note under a folder.
-- **Tabs and a remembered workspace** — Ctrl/Cmd+click or middle-click a note to open it in a new tab; the tabs, sidebars and open folders come back after a reload (kept in the browser, per user, until you sign out).
+- **Tabs and a remembered workspace** — Ctrl/Cmd+click or middle-click a note to open it in a new tab, plus one tab for the other pages; the tabs, sidebars and open folders come back after a reload (kept in the browser, per user, until you sign out).
 - **Task lists** — markdown task lists (`- [ ] item` / `- [x] item`) render as read-only checkboxes in previews and in the PDF export; edit the markdown to change them.
 - **PDF export (optional)** — an **Export PDF** item in a note's **More actions** menu opens it as a light-themed A4 PDF (images and diagrams included), rendered by a [Gotenberg](https://gotenberg.dev) container. Off unless `GOTENBERG_URL` is set.
 - **Agent access (optional)** — under **My account → Connected agents** you can create personal access tokens (read-only or read/write, with an expiry) and connect your own AI agent (Claude Code, Cursor, a script) to an MCP endpoint at `/mcp` that can search and read your notes with four read tools and, with a read/write token, tag, rename, append to and create notes with six write tools (your own notes only, never delete). Off unless `MCP_ENABLED=true`. See [Agent access (MCP)](docs/mcp.md).

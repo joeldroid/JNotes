@@ -3,8 +3,7 @@
 
 @* A native <dialog> shown as a modal (ui.js): the page behind it is inert, Esc and a backdrop click close it, and focus
    returns to whatever had it before. The content exists only while Open, so it starts fresh each time and a closed dialog
-   leaves no hidden text or fields in the page. Dual-mode: Administration uses it inside the Server circuit, so every
-   interop call guards against a lost circuit. *@
+   leaves no hidden text or fields in the page. Every interop call guards against a runtime that is going away. *@
 <dialog @ref="_element" class="jn-dialog @Class" style="width: @Width" aria-labelledby="@_titleId">
     @if (Open)
     {

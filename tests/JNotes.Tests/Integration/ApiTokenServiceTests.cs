@@ -321,7 +321,7 @@ public class ApiTokenServiceTests : IAsyncLifetime
         _fixture.ActAs(target);
         await Tokens.CreateAsync("kept", ApiTokenScope.Read, 90, "password123");
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => _fixture.UserManagement.ResetPasswordAsync(target, member, "a-new-password"));
+        await Assert.ThrowsAsync<AdminRequiredException>(() => _fixture.UserManagement.ResetPasswordAsync(target, member, "a-new-password"));
         await Assert.ThrowsAsync<PasswordPolicyException>(() => _fixture.UserManagement.ResetPasswordAsync(target, admin, "short"));
 
         Assert.Single(await Tokens.ListAsync());

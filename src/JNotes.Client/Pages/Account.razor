@@ -1,7 +1,6 @@
 @page "/account"
 @attribute [Authorize]
 @inject IAccountService AccountService
-@inject NavigationManager NavigationManager
 @inject IJSRuntime JSRuntime
 @inject ClientSession Session
 
@@ -13,6 +12,10 @@
     @if (_profileError is not null)
     {
         <Alert Severity="AlertSeverity.Error">@_profileError</Alert>
+    }
+    @if (_profileSaved)
+    {
+        <Alert Severity="AlertSeverity.Success">Profile saved.</Alert>
     }
 
     <div class="jn-setrow">
@@ -77,12 +80,16 @@
 </div>
 
 @code {
+    [CascadingParameter]
+    private AccountRefresher? AccountRefresher { get; set; }
+
     private MyAccount? _me;
     private string _profileFirstName = "";
     private string _profileLastName = "";
     private string _profileEmail = "";
     private bool _canEditEmail;
     private bool _isSavingProfile;
+    private bool _profileSaved;
     private string? _profileError;
 
     private static readonly (ThemePreference Value, string Label)[] ThemeChoices =
@@ -140,6 +147,7 @@
     private async Task SaveProfileAsync()
     {
         _isSavingProfile = true;
+        _profileSaved = false;
         _profileError = null;
 
         var firstName = string.IsNullOrWhiteSpace(_profileFirstName) ? null : _profileFirstName.Trim();
@@ -155,25 +163,33 @@
         {
             await AccountService.UpdateMyProfileAsync(firstName, lastName, email);
 
-            // Forced full reload so the account widget's displayed name and initials (looked up once per
-            // page load in MainLayout, a sibling of this page, from the freshly-saved first name) refresh in
-            // the sidebar — a normal client-side re-render of this page alone wouldn't touch them.
-            NavigationManager.NavigateTo("/account", forceLoad: true);
+            _me = await AccountService.GetMyAccountAsync() ?? _me;
+            _profileFirstName = _me?.FirstName ?? "";
+            _profileLastName = _me?.LastName ?? "";
+            _profileEmail = _me?.Email ?? "";
+            _profileSaved = true;
+
+            // The account widget in the sidebar belongs to MainLayout, which looks the name up once per page load.
+            await (AccountRefresher?.RequestAsync() ?? Task.CompletedTask);
         }
         catch (ApiException ex) when (ex.IsUnauthorized)
         {
             // Session lost: the unauthorized handler is already sending the browser to /login.
+            _profileSaved = false;
         }
         catch (DuplicateEmailException)
         {
+            _profileSaved = false;
             _profileError = $"Email '{email}' is already in use by another account.";
         }
         catch (InvalidEmailException)
         {
+            _profileSaved = false;
             _profileError = $"'{email}' isn't a valid email address.";
         }
         catch (InvalidOperationException ex)
         {
+            _profileSaved = false;
             _profileError = ex.Message;
         }
         finally

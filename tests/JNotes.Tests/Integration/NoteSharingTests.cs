@@ -1,3 +1,4 @@
+using JNotes.Core.Data;
 using JNotes.Core.Images;
 using JNotes.Core.Notes;
 using JNotes.Core.Sharing;
@@ -517,6 +518,9 @@ public class NoteSharingTests : IAsyncLifetime
         Assert.Empty(await Notes.ListAsync(new NoteSearchQuery("no such text")));
     }
 
+    // Only an admin may delete a user; A and B are members.
+    private Task<Guid> CreateAdminAsync() => _fixture.CreateUserAsync("admin-" + Guid.NewGuid().ToString("N")[..8], UserRole.Admin);
+
     [Fact]
     public async Task Deleting_a_recipient_removes_their_shares_and_lowers_the_owners_count()
     {
@@ -526,7 +530,7 @@ public class NoteSharingTests : IAsyncLifetime
         await Sharing.ShareAsync(note.Id, carol, NoteSharePermission.Read);
         Assert.Equal(2, Assert.Single(await Notes.ListAsync(new NoteSearchQuery())).OutgoingShareCount);
 
-        await _fixture.UserManagement.DeleteUserAsync(_fixture.UserBId, _fixture.UserAId);
+        await _fixture.UserManagement.DeleteUserAsync(_fixture.UserBId, await CreateAdminAsync());
 
         Assert.Equal(carol, Assert.Single(await _fixture.ShareRepository.ListForNoteAsync(_fixture.UserAId, note.Id)).UserId);
         Assert.Equal(1, Assert.Single(await Notes.ListAsync(new NoteSearchQuery())).OutgoingShareCount);
@@ -543,7 +547,7 @@ public class NoteSharingTests : IAsyncLifetime
         _fixture.ActAsUserB();
         Assert.Single(await Notes.ListAsync(new NoteSearchQuery()));
 
-        await _fixture.UserManagement.DeleteUserAsync(dave, _fixture.UserAId);
+        await _fixture.UserManagement.DeleteUserAsync(dave, await CreateAdminAsync());
 
         Assert.Empty(await Notes.ListAsync(new NoteSearchQuery()));
         Assert.Null(await _fixture.ShareRepository.FindAsync(note.Id, _fixture.UserBId));

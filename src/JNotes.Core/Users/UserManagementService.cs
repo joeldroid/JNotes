@@ -7,6 +7,10 @@ namespace JNotes.Core.Users;
 /// <inheritdoc cref="IUserManagementService"/>
 public sealed class UserManagementService : IUserManagementService
 {
+    // Serializes the last-admin check with the delete it guards: two admins deleting each other at once could otherwise
+    // both pass the count and leave no admin. In memory, so per process, like PasswordAttemptLimiter (a single instance).
+    private static readonly SemaphoreSlim DeleteGate = new(1, 1);
+
     private readonly IUserRepository _userRepository;
     private readonly INoteFileStore _fileStore;
     private readonly IApiTokenRepository _apiTokens;
@@ -28,26 +32,40 @@ public sealed class UserManagementService : IUserManagementService
             throw new CannotDeleteSelfException();
         }
 
-        var target = await _userRepository.GetUserByIdAsync(targetUserId, cancellationToken);
-        if (target is null)
+        var requester = await _userRepository.GetUserByIdAsync(requestingUserId, cancellationToken);
+        if (requester?.Role != UserRole.Admin)
         {
-            return; // already gone — tolerate as a no-op success, same as a retried delete
+            throw new AdminRequiredException();
         }
 
-        if (target.Role == UserRole.Admin)
+        await DeleteGate.WaitAsync(cancellationToken);
+        try
         {
-            var admins = (await _userRepository.GetAllUsersAsync(cancellationToken)).Count(u => u.Role == UserRole.Admin);
-            if (admins <= 1)
+            var target = await _userRepository.GetUserByIdAsync(targetUserId, cancellationToken);
+            if (target is null)
             {
-                throw new CannotDeleteLastAdminException();
+                return; // already gone — tolerate as a no-op success, same as a retried delete
             }
-        }
 
-        // File-move before DB-delete: if the move fails, the account still fully exists and this
-        // can just be retried, rather than leaving an index-less orphaned file tree on disk.
-        // The row delete below also cascades the user's NoteShares, both as owner and as recipient.
-        await _fileStore.ArchiveUserFolderAsync(targetUserId, cancellationToken);
-        await _userRepository.DeleteUserAsync(targetUserId, cancellationToken);
+            if (target.Role == UserRole.Admin)
+            {
+                var admins = (await _userRepository.GetAllUsersAsync(cancellationToken)).Count(u => u.Role == UserRole.Admin);
+                if (admins <= 1)
+                {
+                    throw new CannotDeleteLastAdminException();
+                }
+            }
+
+            // File-move before DB-delete: if the move fails, the account still fully exists and this
+            // can just be retried, rather than leaving an index-less orphaned file tree on disk.
+            // The row delete below also cascades the user's NoteShares, both as owner and as recipient.
+            await _fileStore.ArchiveUserFolderAsync(targetUserId, cancellationToken);
+            await _userRepository.DeleteUserAsync(targetUserId, cancellationToken);
+        }
+        finally
+        {
+            DeleteGate.Release();
+        }
     }
 
     public async Task UpdateProfileAsync(Guid targetUserId, Guid requestingUserId, string? firstName, string? lastName, string? email, CancellationToken cancellationToken = default)
@@ -57,7 +75,7 @@ public sealed class UserManagementService : IUserManagementService
 
         if (targetUserId != requestingUserId && !requesterIsAdmin)
         {
-            // Not reachable through the UI today (only the admin-gated Users page can target
+            // Not reachable through the UI today (only the admin-only Administration page can target
             // someone else) — defensive, the same belt-and-suspenders DeleteUserAsync already does.
             throw new InvalidOperationException("Only an admin can edit another user's profile.");
         }
@@ -73,6 +91,12 @@ public sealed class UserManagementService : IUserManagementService
             throw new InvalidOperationException("Only an admin can change your email.");
         }
 
+        // Only a changed email is checked, so a value stored before this rule never blocks a save.
+        if (email is not null && !string.Equals(email, target.Email, StringComparison.Ordinal) && !UserValidation.IsValidEmail(email))
+        {
+            throw new InvalidEmailException(email);
+        }
+
         await _userRepository.UpdateProfileAsync(targetUserId, firstName, lastName, email, cancellationToken);
     }
 
@@ -81,7 +105,7 @@ public sealed class UserManagementService : IUserManagementService
         var requester = await _userRepository.GetUserByIdAsync(requestingUserId, cancellationToken);
         if (requester?.Role != UserRole.Admin)
         {
-            throw new InvalidOperationException("Only an admin can reset a password.");
+            throw new AdminRequiredException();
         }
 
         if (targetUserId == requestingUserId)

@@ -8,7 +8,7 @@ using Microsoft.JSInterop;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
 
-// This render mode's router knows only the Client pages (Settings and friends are Server-mode and reached by a full load).
+// The browser's router knows only the Client pages; /login, /setup and /Error are static SSR and reached by a full load.
 builder.Services.AddSingleton(new RouteAssemblies(typeof(Routes).Assembly, []));
 builder.Services.AddJNotesClient(new Uri(builder.HostEnvironment.BaseAddress));
 

@@ -22,7 +22,10 @@ A few things that aren't obvious from the screen:
   background. New tabs always open at the right end, and when the tabs no longer fit, opening one closes the leftmost tab
   you aren't on. (**Shift+click** or the right-click menu still opens a browser tab.) Close a tab with its **×** or a
   middle-click. The sidebars, open folders and tabs are remembered in this browser, separately for each user, until you
-  sign out. The tabs are hidden on narrow screens.
+  sign out. The tabs are hidden on narrow screens. Every page other than a note (the lists, search, Trash, tags, My
+  account, Administration) shares one tab at the start of the strip. It follows the page shown and can be closed with
+  its **×**, except when it is the only tab. Search text and tag names aren't remembered across reloads, only which page
+  it was on.
 - **Theme.** Choose **Match system**, **Light** or **Dark** under **My account → Appearance**, or use the theme button at the
   bottom of the sidebar. The choice follows your account.
 

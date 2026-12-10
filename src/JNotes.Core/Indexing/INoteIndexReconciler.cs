@@ -11,7 +11,7 @@ namespace JNotes.Core.Indexing;
 /// </summary>
 /// <remarks>
 /// Takes an explicit <c>userId</c> rather than an implicit "current user": this runs at startup,
-/// before any request/circuit (and so before there's any "current user" to resolve), looped over
+/// before any request (and so before there's any "current user" to resolve), looped over
 /// every user — see <c>INoteFileStore</c>'s remarks for the same reasoning applied there.
 /// </remarks>
 public interface INoteIndexReconciler

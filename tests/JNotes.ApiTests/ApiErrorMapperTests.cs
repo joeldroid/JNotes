@@ -17,6 +17,15 @@ public class ApiErrorMapperTests
         { new ReauthenticationRequiredException(), 403, ApiErrorCodes.ReauthRequired },
         { new PasswordPolicyException("too short"), 400, ApiErrorCodes.PasswordPolicy },
         { new TooManyAttemptsException(TimeSpan.FromMinutes(15)), 429, ApiErrorCodes.TooManyAttempts },
+        { new AdminRequiredException(), 403, ApiErrorCodes.AdminRequired },
+        { new UserNotFoundException(), 404, ApiErrorCodes.UserNotFound },
+        { new DuplicateUsernameException("taken"), 409, ApiErrorCodes.DuplicateUsername },
+        { new InvalidUsernameException("Upper"), 400, ApiErrorCodes.InvalidUsername },
+        { new CannotDeleteSelfException(), 400, ApiErrorCodes.CannotDeleteSelf },
+        { new CannotDeleteLastAdminException(), 409, ApiErrorCodes.CannotDeleteLastAdmin },
+        { new AdminValidationException("check the form"), 400, ApiErrorCodes.Validation },
+        { new ImageCleanupFailedException(), 500, ApiErrorCodes.ImageCleanupFailed },
+        { new UserDeleteFailedException(), 500, ApiErrorCodes.UserDeleteFailed },
     };
 
     [Theory]

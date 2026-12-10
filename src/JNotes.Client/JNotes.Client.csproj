@@ -7,9 +7,8 @@
     <NoDefaultLaunchSettingsFile>true</NoDefaultLaunchSettingsFile>
     <StaticWebAssetProjectMode>Default</StaticWebAssetProjectMode>
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
-    <!-- BL0016 wants a JSDisconnectedException guard around JS interop. The notes pages and components run only in the
-         browser, where there is no circuit to lose; the one dual-mode component that uses JS (Components/Dialog.razor)
-         is guarded. -->
+    <!-- BL0016 wants a JSDisconnectedException guard around JS interop. Every component runs only in the browser, so
+         there is no connection to lose. -->
     <NoWarn>$(NoWarn);BL0016</NoWarn>
   </PropertyGroup>
 

@@ -20,4 +20,12 @@ public static class ApiErrorCodes
     public const string AccountNotFound = "account_not_found";
     public const string TokenNotFound = "token_not_found";
     public const string ServerError = "server_error";
+    public const string AdminRequired = "admin_required";
+    public const string UserNotFound = "user_not_found";
+    public const string DuplicateUsername = "duplicate_username";
+    public const string InvalidUsername = "invalid_username";
+    public const string CannotDeleteSelf = "cannot_delete_self";
+    public const string CannotDeleteLastAdmin = "cannot_delete_last_admin";
+    public const string ImageCleanupFailed = "image_cleanup_failed";
+    public const string UserDeleteFailed = "user_delete_failed";
 }

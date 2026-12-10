@@ -43,6 +43,42 @@ public class WorkspaceStorageTests
         Assert.False(read.TagsCollapsed);
     }
 
+    [Fact]
+    public void A_page_tab_path_survives_a_round_trip()
+    {
+        var snapshot = WorkspaceStorage.Empty with { PageTabPath = "/trash" };
+
+        Assert.Equal("/trash", WorkspaceStorage.Parse(WorkspaceStorage.Serialize(snapshot)).PageTabPath);
+    }
+
+    [Fact]
+    public void Data_stored_before_the_page_tab_existed_reads_with_it_closed()
+    {
+        var read = WorkspaceStorage.Parse("""{"version":1,"leftCollapsed":true,"expandedFolders":[],"tabs":[]}""");
+
+        Assert.True(read.LeftCollapsed);
+        Assert.Null(read.PageTabPath);
+    }
+
+    [Theory]
+    [InlineData("//evil")]
+    [InlineData("/login")]
+    [InlineData("/?q=x")]
+    [InlineData("https://example.com/")]
+    [InlineData("/tags?path=x")]
+    public void A_stored_page_tab_path_is_only_an_allowlisted_path(string path)
+    {
+        var id = Guid.NewGuid();
+
+        var read = WorkspaceStorage.Parse(
+            $$"""{"version":1,"expandedFolders":["recent"],"tabs":[{"noteId":"{{id}}"}],"pageTabPath":"{{path}}"}""");
+
+        Assert.NotSame(WorkspaceStorage.Empty, read);
+        Assert.Null(read.PageTabPath);
+        Assert.Equal(["recent"], read.ExpandedFolders);
+        Assert.Equal([new WorkspaceTab(id, false)], read.Tabs);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

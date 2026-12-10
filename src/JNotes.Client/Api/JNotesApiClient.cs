@@ -169,6 +169,12 @@ public sealed class JNotesApiClient(HttpClient http, ClientSession session, IUna
             ApiErrorCodes.PasswordPolicy => new PasswordPolicyException(detail ?? "That password isn't allowed."),
             ApiErrorCodes.TooManyAttempts => new TooManyAttemptsException(detail ?? "Too many attempts. Try again later."),
             ApiErrorCodes.SaveConflict => new IOException(detail),
+            ApiErrorCodes.AdminRequired => new AdminRequiredException(detail ?? "Only an admin can do that."),
+            ApiErrorCodes.UserNotFound => new UserNotFoundException(),
+            ApiErrorCodes.CannotDeleteSelf => new CannotDeleteSelfException(),
+            ApiErrorCodes.CannotDeleteLastAdmin => new CannotDeleteLastAdminException(),
+            ApiErrorCodes.ImageCleanupFailed => new ImageCleanupFailedException(),
+            ApiErrorCodes.UserDeleteFailed => new UserDeleteFailedException(),
             _ => new ApiException(status, problem?.Code, detail),
         };
     }

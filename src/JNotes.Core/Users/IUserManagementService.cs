@@ -14,6 +14,7 @@ public interface IUserManagementService
     /// rather than an index-less orphaned file tree.
     /// </summary>
     /// <exception cref="CannotDeleteSelfException"><paramref name="targetUserId"/> equals <paramref name="requestingUserId"/>.</exception>
+    /// <exception cref="AdminRequiredException"><paramref name="requestingUserId"/> isn't an Admin.</exception>
     /// <exception cref="CannotDeleteLastAdminException">The target is the only remaining <see cref="Data.UserRole.Admin"/>.</exception>
     Task DeleteUserAsync(Guid targetUserId, Guid requestingUserId, CancellationToken cancellationToken = default);
 
@@ -28,13 +29,15 @@ public interface IUserManagementService
     /// trying to change <paramref name="email"/>.
     /// </exception>
     /// <exception cref="DuplicateEmailException"><paramref name="email"/> is already in use by a different account.</exception>
+    /// <exception cref="InvalidEmailException"><paramref name="email"/> changed and isn't a valid address.</exception>
     Task UpdateProfileAsync(Guid targetUserId, Guid requestingUserId, string? firstName, string? lastName, string? email, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// An admin sets <paramref name="targetUserId"/>'s password without knowing the old one. This signs the target
     /// out of every session (the security stamp rotates) and deletes all of their access tokens. An admin changes their own password from My Account instead.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The requester isn't an Admin, or targets their own account.</exception>
+    /// <exception cref="AdminRequiredException">The requester isn't an Admin.</exception>
+    /// <exception cref="InvalidOperationException">The requester targets their own account.</exception>
     /// <exception cref="PasswordPolicyException">The new password is shorter than <see cref="PasswordRules.MinLength"/>.</exception>
     Task ResetPasswordAsync(Guid targetUserId, Guid requestingUserId, string newPassword, CancellationToken cancellationToken = default);
 }

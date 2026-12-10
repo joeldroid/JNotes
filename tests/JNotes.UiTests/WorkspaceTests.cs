@@ -120,7 +120,7 @@ public sealed class WorkspaceTests(UiAppFixture app, ITestOutputHelper output)
             await Expect(Ui.Tab(s.Page, "New note")).ToHaveAttributeAsync("aria-current", "page");
 
             await s.GotoInteractiveAsync("/trash");
-            await Expect(labels).ToHaveTextAsync([titleA, titleB, titleC]);
+            await Expect(labels).ToHaveTextAsync(["Trash", titleA, titleB, titleC]);
             await Expect(s.Page.Locator(".jn-tab-remembered .jn-tab-label")).ToHaveTextAsync(titleA);
         }, s);
     }
@@ -200,7 +200,7 @@ public sealed class WorkspaceTests(UiAppFixture app, ITestOutputHelper output)
             await s.Context.ClearCookiesAsync();
             await SignInAsync(s.Page, second);
             await s.Page.WaitForLoadStateAsync(LoadState.NetworkIdle);
-            await Expect(Ui.Tabs(s.Page)).ToHaveCountAsync(0);
+            await Expect(Ui.TabLabels(s.Page)).ToHaveTextAsync(["All notes"]);
 
             await s.Context.ClearCookiesAsync();
             await SignInAsync(s.Page, first);
@@ -234,7 +234,7 @@ public sealed class WorkspaceTests(UiAppFixture app, ITestOutputHelper output)
             await SignInAsync(s.Page, user);
             await s.Page.WaitForLoadStateAsync(LoadState.NetworkIdle);
             await Ui.ExpectRailAsync(s.Page, false);
-            await Expect(Ui.Tabs(s.Page)).ToHaveCountAsync(0);
+            await Expect(Ui.TabLabels(s.Page)).ToHaveTextAsync(["All notes"]);
 
             // The same menu with the sidebar open as an overlay, below 900px.
             await s.GotoInteractiveAsync($"/notes/{id}");
@@ -263,7 +263,14 @@ public sealed class WorkspaceTests(UiAppFixture app, ITestOutputHelper output)
 
             await s.GotoInteractiveAsync("/");
             await Ui.ExpectRailAsync(s.Page, false);
-            await Expect(Ui.Tabs(s.Page)).ToHaveCountAsync(0);
+            await Expect(Ui.TabLabels(s.Page)).ToHaveTextAsync(["All notes"]);
+            // The page tab opened, so a readable workspace has replaced the corrupt one.
+            await s.Page.WaitForFunctionAsync("k => localStorage.getItem(k) !== '{not json'", Key(app.Admin));
+            var before = await StoredAsync(s.Page, app.Admin);
+            using (var stored = JsonDocument.Parse(before!))
+            {
+                Assert.Equal("/", stored.RootElement.GetProperty("pageTabPath").GetString());
+            }
 
             // Only JNotes' own keys: blazor.web.js writes to localStorage too, without catching anything.
             await s.Page.AddInitScriptAsync(
@@ -282,7 +289,7 @@ public sealed class WorkspaceTests(UiAppFixture app, ITestOutputHelper output)
             await Ui.ExpectRailAsync(s.Page, true);
             await ToggleAsync(s.Page, "Toggle left sidebar");
             await Ui.ExpectRailAsync(s.Page, false);
-            Assert.Equal("{not json", await StoredAsync(s.Page, app.Admin)); // nothing could be written
+            Assert.Equal(before, await StoredAsync(s.Page, app.Admin)); // nothing could be written
         }, s);
     }
 
@@ -307,7 +314,7 @@ public sealed class WorkspaceTests(UiAppFixture app, ITestOutputHelper output)
             var stored = await StoredAsync(s.Page, app.Admin);
             Assert.NotNull(stored);
 
-            // Asking storage fails (as a slow round trip on /settings would): the layout opens with its defaults ...
+            // Asking storage fails (as a failing storage would): the layout opens with its defaults ...
             await s.Page.AddInitScriptAsync(
                 """
                 let real;
@@ -345,7 +352,8 @@ public sealed class WorkspaceTests(UiAppFixture app, ITestOutputHelper output)
             await s.GotoInteractiveAsync("/settings");
             var tab = Ui.Tab(s.Page, title);
             await Expect(tab).ToBeVisibleAsync();
-            await Expect(Ui.Tabs(s.Page).Locator("[aria-current]")).ToHaveCountAsync(0);
+            await Expect(Ui.Tab(s.Page, "Administration")).ToHaveAttributeAsync("aria-current", "page");
+            await Expect(tab).Not.ToHaveAttributeAsync("aria-current", "page");
 
             await tab.ClickAsync();
             await s.Page.WaitForURLAsync(new Regex($"/notes/{id}$"));
@@ -354,14 +362,13 @@ public sealed class WorkspaceTests(UiAppFixture app, ITestOutputHelper output)
 
             await s.GotoInteractiveAsync("/settings");
             await Ui.Tabs(s.Page).GetByRole(AriaRole.Button, new() { Name = $"Close {title}", Exact = true }).ClickAsync();
-            await Expect(Ui.Tabs(s.Page)).ToHaveCountAsync(0);
+            await Expect(Ui.TabLabels(s.Page)).ToHaveTextAsync(["Administration"]);
             await Expect(s.Page).ToHaveURLAsync(new Regex("/settings$"));
-            // In the circuit the write follows the render.
             await s.Page.WaitForFunctionAsync("([k, id]) => !localStorage.getItem(k).includes(id)", new[] { Key(app.Admin), id.ToString() });
 
             await s.GotoInteractiveAsync("/settings");
             await Expect(s.Page.GetByRole(AriaRole.Heading, new() { Name = "Administration", Level = 1 })).ToBeVisibleAsync();
-            await Expect(Ui.Tabs(s.Page)).ToHaveCountAsync(0);
+            await Expect(Ui.TabLabels(s.Page)).ToHaveTextAsync(["Administration"]);
         }, s);
     }
 
@@ -394,7 +401,7 @@ public sealed class WorkspaceTests(UiAppFixture app, ITestOutputHelper output)
             await Expect(Heading(s.Page, "Trash")).ToBeFocusedAsync();
             await s.GotoInteractiveAsync("/account");
             await Expect(Heading(s.Page, "My account")).ToBeFocusedAsync();
-            await s.GotoInteractiveAsync("/settings"); // the Server circuit
+            await s.GotoInteractiveAsync("/settings");
             await Expect(Heading(s.Page, "Administration")).ToBeFocusedAsync();
 
             // A note's heading waits for the note, and isn't focused when it arrives.

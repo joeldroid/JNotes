@@ -1,5 +1,5 @@
 /* Placeholder App.razor renders for the interactive pages (prerender is off, so nothing else shows until the
-   WebAssembly runtime or the Server circuit starts). Hidden as soon as the interactive layout (.jn-shell) exists. */
+   WebAssembly runtime starts). Hidden as soon as the interactive layout (.jn-shell) exists. */
 .jn-boot {
     padding: 2rem;
     color: var(--muted);

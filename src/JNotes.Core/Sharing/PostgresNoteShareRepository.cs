@@ -51,7 +51,7 @@ public sealed class PostgresNoteShareRepository : INoteShareRepository
         await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
 
         var permissionName = permission.ToString();
-        // ON CONFLICT so two circuits granting the same recipient can't hit a PK violation; the WHERE keeps another
+        // ON CONFLICT so two requests granting the same recipient can't hit a PK violation; the WHERE keeps another
         // owner's stale row for the same (note, recipient) from being taken over.
         await db.Database.ExecuteSqlAsync($"""
             INSERT INTO "NoteShares" ("NoteId","SharedWithUserId","OwnerUserId","Permission","CreatedAt")

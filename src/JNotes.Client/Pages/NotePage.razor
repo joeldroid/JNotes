@@ -30,7 +30,7 @@ else
 {
     @* A new note is an in-memory draft until Save, so leaving the page is the only way to lose it (in-app: the Discard
        prompt in ConfirmLeaveAsync). For an existing note the browser's own "Leave site?" prompt covers edits that
-       haven't reached the server yet (nothing flushes on tab close any more - there is no circuit teardown). *@
+       haven't reached the server yet (nothing flushes on tab close: the page is simply gone). *@
     <NavigationLock OnBeforeInternalNavigation="ConfirmLeaveAsync" ConfirmExternalNavigation="ConfirmExternal" />
 
     <SectionContent SectionName="@ShellSections.Crumb">

@@ -2,27 +2,32 @@ namespace JNotes.Client.Layout;
 
 /// <summary>A tab as the strip shows it.</summary>
 /// <param name="Selected">The URL shows this tab.</param>
-/// <param name="Remembered">The active tab while a page that isn't a note is shown.</param>
-public sealed record NoteTabView(string Key, string Href, string Label, bool Selected, bool Remembered, bool Missing, bool IsDraft);
+/// <param name="Remembered">The active note tab while a page that isn't a note is shown.</param>
+/// <param name="IsPage">The page tab, which every page that isn't a note shares.</param>
+/// <param name="Closable">Has a close button.</param>
+public sealed record NoteTabView(
+    string Key, string Href, string Label, bool Selected, bool Remembered, bool Missing, bool IsDraft, bool IsPage, bool Closable);
+
+/// <summary>A tab's close button was pressed. <paramref name="ViaKeyboard"/>: it was Enter or Space, not a pointer.</summary>
+public sealed record TabCloseRequest(string Key, bool ViaKeyboard);
 
 /// <summary>The outcome of closing a tab.</summary>
 /// <param name="Changed">A tab was removed.</param>
 /// <param name="NavigateTo">Where to go, when the closed tab was the one shown.</param>
-/// <summary>A tab's close button was pressed. <paramref name="ViaKeyboard"/>: it was Enter or Space, not a pointer.</summary>
-public sealed record TabCloseRequest(string Key, bool ViaKeyboard);
-
 public sealed record TabCloseResult(bool Changed, string? NavigateTo);
 
 /// <summary>
 /// The open note tabs: one per note, plus at most one for the unsaved draft, which exists only while on its URL. The URL
 /// is the source of truth (<see cref="NavigatedTo"/>). A new tab always goes at the right end and no tab ever moves, so
 /// from left to right is from oldest to newest, also after a restore. A new tab can close old ones: beyond
-/// <see cref="MaxTabs"/>, or when the caller says how many fit in the strip. No Blazor or JavaScript here, so the rules
-/// can be unit-tested.
+/// <see cref="MaxTabs"/>, or when the caller says how many fit in the strip.
+/// Pages that aren't notes share one page tab. It is not one of the note tabs: it is always first, is never closed for
+/// room and doesn't count toward <see cref="MaxTabs"/>. No Blazor or JavaScript here, so the rules can be unit-tested.
 /// </summary>
 public sealed class NoteTabs
 {
     public const int MaxTabs = 20;
+    public const string PageTabKey = "page";
 
     private readonly List<Tab> _tabs = [];
     // Titles from the note lists seen so far (SetAvailableNotes), for tabs opened between two of them.
@@ -36,13 +41,25 @@ public sealed class NoteTabs
     private bool _pruneRestored;
     // A tab a navigation added, until FitNewTab has made room for it.
     private Tab? _newTab;
+    // The page tab: whether it is there, and the last page that isn't a note it has shown (PageTabRoute).
+    private bool _pageTabOpen;
+    private string _pageUrl = "/";
 
+    /// <summary>The number of note tabs, the draft included; the page tab isn't one.</summary>
     public int Count => _tabs.Count;
+
+    public bool PageTabOpen => _pageTabOpen;
+
+    /// <summary>The strip has no tab at all.</summary>
+    public bool IsEmpty => !_pageTabOpen && _tabs.Count == 0;
+
+    /// <summary>What is stored of the page tab: null when it is closed.</summary>
+    public string? StoredPagePath => _pageTabOpen ? PageTabRoute.StorablePath(_pageUrl) : null;
 
     /// <summary>A navigation has added a tab that <see cref="FitNewTab"/> hasn't seen.</summary>
     public bool HasNewTab => _newTab is not null;
 
-    public void Restore(IReadOnlyList<WorkspaceTab> tabs, Guid? active)
+    public void Restore(IReadOnlyList<WorkspaceTab> tabs, Guid? active, string? pagePath = null)
     {
         _tabs.Clear();
         _tabs.AddRange(tabs.Select(tab => new Tab(tab.NoteId) { Edit = tab.Edit, Restored = true }));
@@ -50,13 +67,23 @@ public sealed class NoteTabs
         _activeBeforeDraft = null;
         _route = null;
         _newTab = null;
+        _pageTabOpen = pagePath is not null;
+        _pageUrl = pagePath ?? "/";
         _pruneRestored = true;
     }
 
     /// <summary>Brings the tabs in step with the URL (<c>null</c>: not a note page). True if what is stored changed.</summary>
-    public bool NavigatedTo(NoteRoute? route) => Changes(() =>
+    /// <param name="pageUrl">The page tab's new URL, used when this is not a note page.</param>
+    public bool NavigatedTo(NoteRoute? route, string pageUrl = "/") => Changes(() =>
     {
         _route = route;
+        if (route is null)
+        {
+            // Opens it if it was closed. It is not a "new tab": no note tab is ever closed to make room for it.
+            _pageTabOpen = true;
+            _pageUrl = pageUrl;
+        }
+
         if (route is { NoteId: null })
         {
             ShowDraft();
@@ -115,6 +142,11 @@ public sealed class NoteTabs
     /// </summary>
     public TabCloseResult Close(string tabKey)
     {
+        if (tabKey == PageTabKey)
+        {
+            return ClosePageTab();
+        }
+
         var index = _tabs.FindIndex(tab => tab.Key == tabKey);
         if (index < 0)
         {
@@ -123,7 +155,8 @@ public sealed class NoteTabs
 
         var tab = _tabs[index];
         var shown = IsShown(tab);
-        var target = shown ? Neighbour(index)?.Href ?? "/" : null;
+        // The page tab is the last neighbour on the left.
+        var target = shown ? Neighbour(index)?.Href ?? (_pageTabOpen ? _pageUrl : "/") : null;
         if (shown && tab.IsDraft)
         {
             return new TabCloseResult(false, target);
@@ -210,9 +243,22 @@ public sealed class NoteTabs
         }
     });
 
-    public IReadOnlyList<NoteTabView> Views() =>
-        _tabs.Select(tab => new NoteTabView(
-            tab.Key, tab.Href, tab.Label, IsShown(tab), _route is null && tab == _active, tab.Missing, tab.IsDraft)).ToList();
+    public IReadOnlyList<NoteTabView> Views()
+    {
+        var views = new List<NoteTabView>(_tabs.Count + 1);
+        if (_pageTabOpen)
+        {
+            // Alone it can't be closed: wherever that led would only open it again.
+            views.Add(new NoteTabView(
+                PageTabKey, _pageUrl, PageTabRoute.Title(_pageUrl), Selected: _route is null, Remembered: false,
+                Missing: false, IsDraft: false, IsPage: true, Closable: _tabs.Count > 0));
+        }
+
+        views.AddRange(_tabs.Select(tab => new NoteTabView(
+            tab.Key, tab.Href, tab.Label, IsShown(tab), _route is null && tab == _active, tab.Missing, tab.IsDraft,
+            IsPage: false, Closable: true)));
+        return views;
+    }
 
     /// <summary>What is stored: the draft never is, and while it is active the tab it was opened from stands in.</summary>
     public (IReadOnlyList<WorkspaceTab> Tabs, Guid? Active) ToStorage()
@@ -220,6 +266,19 @@ public sealed class NoteTabs
         var tabs = _tabs.Where(tab => !tab.IsDraft).Select(tab => new WorkspaceTab(tab.NoteId!.Value, tab.Edit)).ToList();
         var active = _active is { IsDraft: true } ? _activeBeforeDraft : _active;
         return (tabs, active?.NoteId);
+    }
+
+    // Closing the shown page tab goes to the note tab it remembers, else the first.
+    private TabCloseResult ClosePageTab()
+    {
+        if (!_pageTabOpen || _tabs.Count == 0)
+        {
+            return new TabCloseResult(false, null);
+        }
+
+        var shown = _route is null;
+        _pageTabOpen = false;
+        return new TabCloseResult(true, shown ? (_active ?? _tabs[0]).Href : null);
     }
 
     private void ShowNote(Guid noteId, bool edit)
@@ -295,7 +354,9 @@ public sealed class NoteTabs
     private Tab? Neighbour(int index) =>
         index + 1 < _tabs.Count ? _tabs[index + 1] : index > 0 ? _tabs[index - 1] : null;
 
-    private static int Limit(int? capacity) => Math.Min(capacity ?? MaxTabs, MaxTabs);
+    // The page tab takes one of the slots that fit in the strip, but none of MaxTabs.
+    private int Limit(int? capacity) =>
+        capacity is { } fits ? Math.Min(Math.Max(fits - (_pageTabOpen ? 1 : 0), 0), MaxTabs) : MaxTabs;
 
     // Over the limit, the leftmost tabs go, which are the ones opened longest ago: never the one just opened, the active
     // one, or the draft and the tab behind it. If only those are left, they stay. True if any went.
@@ -315,9 +376,10 @@ public sealed class NoteTabs
     private bool Changes(Action change)
     {
         var before = ToStorage();
+        var pageBefore = StoredPagePath;
         change();
         var after = ToStorage();
-        return before.Active != after.Active || !before.Tabs.SequenceEqual(after.Tabs);
+        return before.Active != after.Active || !before.Tabs.SequenceEqual(after.Tabs) || pageBefore != StoredPagePath;
     }
 
     private Tab NewTab(Guid noteId) => new(noteId) { TreeTitle = _treeTitles.GetValueOrDefault(noteId) };

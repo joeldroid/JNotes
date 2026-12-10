@@ -155,4 +155,40 @@ public class JsonContractTests
         Assert.True(RoundTrip(session, JNotesJsonContext.Default.SessionInfo).McpEnabled);
         Assert.Contains("\"mcpEnabled\":true", JsonSerializer.Serialize(session, JNotesJsonContext.Default.SessionInfo));
     }
+
+    [Fact]
+    public void The_administration_requests_round_trip()
+    {
+        var passwordAuth = new SetPasswordAuthRequest(true);
+        Assert.Equal(passwordAuth, RoundTrip(passwordAuth, JNotesJsonContext.Default.SetPasswordAuthRequest));
+
+        var interval = new SetImageCleanupIntervalRequest(14);
+        Assert.Equal(interval, RoundTrip(interval, JNotesJsonContext.Default.SetImageCleanupIntervalRequest));
+
+        var create = new CreateUserRequest("olivia", true, "olivia@example.com", "password123");
+        Assert.Equal(create, RoundTrip(create, JNotesJsonContext.Default.CreateUserRequest));
+
+        var reset = new ResetPasswordRequest("password123");
+        Assert.Equal(reset, RoundTrip(reset, JNotesJsonContext.Default.ResetPasswordRequest));
+    }
+
+    [Fact]
+    public void The_administration_models_round_trip()
+    {
+        var overview = new AdminOverview(true, true, "https://id.example.com", "/data/notes", 3, 15, 7, DateTimeOffset.UtcNow);
+        Assert.Equal(overview, RoundTrip(overview, JNotesJsonContext.Default.AdminOverview));
+
+        var user = new AdminUser(Owner, "olivia", "Olivia", "Owner", "olivia@example.com", true, true, false, DateTimeOffset.UtcNow);
+        Assert.Equal(user, RoundTrip(user, JNotesJsonContext.Default.AdminUser));
+        Assert.Equal(user, Assert.Single(RoundTrip<IReadOnlyList<AdminUser>>([user], JNotesJsonContext.Default.IReadOnlyListAdminUser)));
+        Assert.Equal(user, Assert.Single(RoundTrip<List<AdminUser>>([user], JNotesJsonContext.Default.ListAdminUser)));
+
+        var rescan = new AdminRescanResult(1, 2, 3, ["broken.md: bad front matter"], 4);
+        var rescanned = RoundTrip(rescan, JNotesJsonContext.Default.AdminRescanResult);
+        Assert.Equal((1, 2, 3, 4), (rescanned.Added, rescanned.Updated, rescanned.Removed, rescanned.IndexedNoteCount));
+        Assert.Equal(rescan.Errors, rescanned.Errors);
+
+        var cleanup = new AdminImageCleanupResult(2, 0, 5, 1234, 1, DateTimeOffset.UtcNow);
+        Assert.Equal(cleanup, RoundTrip(cleanup, JNotesJsonContext.Default.AdminImageCleanupResult));
+    }
 }

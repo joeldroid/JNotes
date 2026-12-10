@@ -5,9 +5,9 @@ internal static class ApiEndpoints
     /// <summary>
     /// Maps the private REST API the browser client talks to (see <c>JNotes.Contracts.Api.ApiRoutes</c>). Everything requires
     /// authentication unless it says otherwise; every non-GET also needs the antiforgery header. The current user comes from
-    /// the cookie principal through <c>ICurrentUserContext</c> (a request scope, where HttpContext always exists, so the
-    /// Blazor Server <c>ICurrentUserContext</c> gotcha doesn't apply) and Core performs every access check.
-    /// There are deliberately no admin, user-management, settings, reconcile or image-cleanup endpoints.
+    /// the cookie principal through <c>ICurrentUserContext</c> (a request scope, where HttpContext always exists) and Core
+    /// performs every access check.
+    /// Admin operations live only under /api/admin (AdminEndpoints), behind the AdminOnly policy, and Core re-checks the live role.
     /// </summary>
     public static IEndpointRouteBuilder MapJNotesApi(this IEndpointRouteBuilder app)
     {
@@ -23,6 +23,7 @@ internal static class ApiEndpoints
         api.MapTrashEndpoints();
         api.MapSharingEndpoints();
         api.MapImageUploadEndpoints();
+        api.MapAdminEndpoints();
 
         return app;
     }
