@@ -85,6 +85,11 @@
                 </button>
             </div>
 
+            @if (_rescanError is not null)
+            {
+                <Alert Severity="AlertSeverity.Error">@_rescanError</Alert>
+            }
+
             @if (_lastResult is { } result)
             {
                 <Alert Severity="@(result.Errors.Count > 0 ? AlertSeverity.Warning : AlertSeverity.Success)">
@@ -173,6 +178,11 @@
 
         <section class="jn-settings jn-settings-wide">
             <h2>User management</h2>
+
+            @if (_usersError is not null)
+            {
+                <Alert Severity="AlertSeverity.Error">@_usersError</Alert>
+            }
 
             <div class="jn-table-scroll">
                 <table class="jn-table">
@@ -337,6 +347,7 @@
     private int _noteCount;
     private bool _isRescanning;
     private AdminRescanResult? _lastResult;
+    private string? _rescanError;
 
     private int _imageCleanupDays;
     private DateTimeOffset? _imageCleanupLastRun;
@@ -352,6 +363,7 @@
 
     private IReadOnlyList<AdminUser> _users = [];
     private int _adminCount;
+    private string? _usersError;
 
     private NewUserModel _newUser = new();
     private bool _isCreating;
@@ -401,63 +413,79 @@
     private async Task RescanAsync()
     {
         _isRescanning = true;
-        try
-        {
-            _lastResult = await Admin.RescanMyNotesAsync();
-            _noteCount = _lastResult.IndexedNoteCount;
-        }
-        catch (ApiException ex) when (ex.IsUnauthorized)
-        {
-            // Session lost: the unauthorized handler is already sending the browser to /login.
-        }
-        finally
-        {
-            _isRescanning = false;
-        }
+        _rescanError = null;
+        await RunActionAsync(
+            async () =>
+            {
+                _lastResult = await Admin.RescanMyNotesAsync();
+                _noteCount = _lastResult.IndexedNoteCount;
+            },
+            _ =>
+            {
+                _lastResult = null;
+                _rescanError = "Couldn't rescan the notes folder.";
+            });
+        _isRescanning = false;
     }
 
     private async Task SaveImageCleanupIntervalAsync()
     {
-        try
-        {
-            await Admin.SetImageCleanupIntervalDaysAsync(_imageCleanupDays);
-            _imageCleanupSettingError = false;
-            _imageCleanupSettingMessage = ImageCleanupSchedule.IsEnabled(_imageCleanupDays)
-                ? $"Unused images will be cleaned up every {_imageCleanupDays} day(s)."
-                : "Automatic image cleanup is off.";
-        }
-        catch (ApiException ex) when (ex.IsUnauthorized)
-        {
-            // Session lost: the unauthorized handler is already sending the browser to /login.
-        }
-        catch (AdminValidationException ex)
-        {
-            _imageCleanupSettingError = true;
-            _imageCleanupSettingMessage = ex.Message;
-        }
+        _imageCleanupSettingMessage = null;
+        await RunActionAsync(
+            async () =>
+            {
+                await Admin.SetImageCleanupIntervalDaysAsync(_imageCleanupDays);
+                _imageCleanupSettingError = false;
+                _imageCleanupSettingMessage = ImageCleanupSchedule.IsEnabled(_imageCleanupDays)
+                    ? $"Unused images will be cleaned up every {_imageCleanupDays} day(s)."
+                    : "Automatic image cleanup is off.";
+            },
+            ex =>
+            {
+                _imageCleanupSettingError = true;
+                _imageCleanupSettingMessage = ex is AdminValidationException ? ex.Message : "Couldn't save the cleanup interval.";
+            });
     }
 
     private async Task CleanUpImagesAsync()
     {
         _isCleaningImages = true;
         _imageCleanupError = null;
+        await RunActionAsync(
+            async () =>
+            {
+                _imageCleanupResult = await Admin.CleanUpImagesNowAsync();
+                _imageCleanupLastRun = _imageCleanupResult.LastRunUtc;
+            },
+            ex =>
+            {
+                _imageCleanupResult = null;
+                _imageCleanupError = ex is ImageCleanupFailedException ? ex.Message : "Couldn't clean up images.";
+            });
+        _isCleaningImages = false;
+    }
+
+    // Runs one admin action. Nothing may escape an event handler (that would show the unhandled-error bar and leave a
+    // dialog stuck without a reason): a lost session and a refusal are dealt with here, and everything else goes to
+    // <paramref name="fail"/>, which shows it beside the control. Only messages JNotes wrote for the user are shown.
+    private async Task RunActionAsync(Func<Task> action, Action<Exception> fail)
+    {
         try
         {
-            _imageCleanupResult = await Admin.CleanUpImagesNowAsync();
-            _imageCleanupLastRun = _imageCleanupResult.LastRunUtc;
+            await action();
         }
         catch (ApiException ex) when (ex.IsUnauthorized)
         {
             // Session lost: the unauthorized handler is already sending the browser to /login.
         }
-        catch (ImageCleanupFailedException ex)
+        catch (Exception ex) when (ex is AdminRequiredException or ApiException { Status: 403 })
         {
-            _imageCleanupResult = null;
-            _imageCleanupError = ex.Message;
+            _refused = true;
         }
-        finally
+        catch (Exception ex)
         {
-            _isCleaningImages = false;
+            Logger.LogWarning(ex, "An Administration action failed.");
+            fail(ex);
         }
     }
 
@@ -471,57 +499,48 @@
     private async Task TogglePasswordAuthAsync(bool enabled)
     {
         _securityError = null;
-        try
-        {
-            await Admin.SetPasswordAuthEnabledAsync(enabled);
-            _passwordAuthEnabled = enabled;
-        }
-        catch (ApiException ex) when (ex.IsUnauthorized)
-        {
-            // Session lost: the unauthorized handler is already sending the browser to /login.
-        }
-        catch (InvalidOperationException ex)
-        {
-            _securityError = ex.Message;
+        await RunActionAsync(
+            async () =>
+            {
+                await Admin.SetPasswordAuthEnabledAsync(enabled);
+                _passwordAuthEnabled = enabled;
+            },
+            ex =>
+            {
+                _securityError = ex is InvalidOperationException ? ex.Message : "Couldn't change password login.";
 
-            // The switch already moved under the user's finger; rebuilding it snaps it back to the model.
-            _securityVersion++;
-        }
+                // The switch already moved under the user's finger; rebuilding it snaps it back to the model.
+                _securityVersion++;
+            });
     }
 
     private async Task RefreshUsersAsync()
     {
         _users = await Admin.ListUsersAsync();
         _adminCount = _users.Count(u => u.IsAdmin);
+        _usersError = null;
     }
+
+    // After a change that already succeeded: a failed reload must not be reported as a failed change.
+    private Task ReloadUsersAsync() =>
+        RunActionAsync(RefreshUsersAsync, _ => _usersError = "Couldn't reload the user list. Reload the page to see the change.");
 
     private async Task CreateUserAsync()
     {
         _isCreating = true;
         _createUserError = null;
-        try
-        {
-            await Admin.CreateUserAsync(_newUser.Username, _newUser.Role == "Admin", _newUser.Email, _newUser.Password);
-            _newUser = new NewUserModel();
-            await RefreshUsersAsync();
-        }
-        catch (Exception ex) when (ex is DuplicateUsernameException or DuplicateEmailException or InvalidUsernameException
-            or InvalidEmailException or AdminValidationException or PasswordPolicyException)
-        {
-            _createUserError = ex.Message;
-        }
-        catch (ApiException ex) when (ex.IsUnauthorized)
-        {
-            // Session lost: the unauthorized handler is already sending the browser to /login.
-        }
-        catch (AdminRequiredException)
-        {
-            _refused = true;
-        }
-        finally
-        {
-            _isCreating = false;
-        }
+        await RunActionAsync(
+            async () =>
+            {
+                await Admin.CreateUserAsync(_newUser.Username, _newUser.Role == "Admin", _newUser.Email, _newUser.Password);
+                _newUser = new NewUserModel();
+                await ReloadUsersAsync();
+            },
+            ex => _createUserError = ex is DuplicateUsernameException or DuplicateEmailException or InvalidUsernameException
+                or InvalidEmailException or AdminValidationException or PasswordPolicyException
+                ? ex.Message
+                : "Couldn't add the user.");
+        _isCreating = false;
     }
 
     // The dialogs report Esc/backdrop closes through OpenChanged; opening is driven by the *Target fields.
@@ -564,27 +583,25 @@
         var lastName = string.IsNullOrWhiteSpace(_editLastName) ? null : _editLastName.Trim();
         var email = string.IsNullOrWhiteSpace(_editEmail) ? null : _editEmail.Trim();
         var targetId = _editProfileTarget!.Id;
+        _editProfileError = null;
 
-        try
-        {
-            await Admin.UpdateUserProfileAsync(targetId, firstName, lastName, email);
-            _editProfileTarget = null;
-            await RefreshUsersAsync();
-
-            if (targetId == Session.Current.UserId)
+        await RunActionAsync(
+            async () =>
             {
-                // The account widget's name, as after My account's own save.
-                await (AccountRefresher?.RequestAsync() ?? Task.CompletedTask);
-            }
-        }
-        catch (ApiException ex) when (ex.IsUnauthorized)
-        {
-            // Session lost: the unauthorized handler is already sending the browser to /login.
-        }
-        catch (Exception ex) when (ex is DuplicateEmailException or InvalidEmailException or InvalidOperationException or UserNotFoundException)
-        {
-            _editProfileError = ex.Message;
-        }
+                await Admin.UpdateUserProfileAsync(targetId, firstName, lastName, email);
+                _editProfileTarget = null;
+                await ReloadUsersAsync();
+
+                if (targetId == Session.Current.UserId)
+                {
+                    // The account widget's name, as after My account's own save.
+                    await (AccountRefresher?.RequestAsync() ?? Task.CompletedTask);
+                }
+            },
+            ex => _editProfileError =
+                ex is DuplicateEmailException or InvalidEmailException or InvalidOperationException or UserNotFoundException
+                    ? ex.Message
+                    : "Couldn't save the profile.");
     }
 
     private void BeginResetPassword(AdminUser user)
@@ -602,19 +619,16 @@
             return;
         }
 
-        try
-        {
-            await Admin.ResetUserPasswordAsync(_resetPasswordTarget!.Id, _resetPasswordValue);
-            _resetPasswordTarget = null;
-        }
-        catch (ApiException ex) when (ex.IsUnauthorized)
-        {
-            // Session lost: the unauthorized handler is already sending the browser to /login.
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or PasswordPolicyException or UserNotFoundException)
-        {
-            _resetPasswordError = ex.Message;
-        }
+        _resetPasswordError = null;
+        await RunActionAsync(
+            async () =>
+            {
+                await Admin.ResetUserPasswordAsync(_resetPasswordTarget!.Id, _resetPasswordValue);
+                _resetPasswordTarget = null;
+            },
+            ex => _resetPasswordError = ex is InvalidOperationException or PasswordPolicyException or UserNotFoundException
+                ? ex.Message
+                : "Couldn't reset the password.");
     }
 
     private void BeginDelete(AdminUser user)
@@ -625,20 +639,18 @@
 
     private async Task ConfirmDeleteAsync()
     {
-        try
-        {
-            await Admin.DeleteUserAsync(_deleteTarget!.Id);
-            _deleteTarget = null;
-            await RefreshUsersAsync();
-        }
-        catch (ApiException ex) when (ex.IsUnauthorized)
-        {
-            // Session lost: the unauthorized handler is already sending the browser to /login.
-        }
-        catch (Exception ex) when (ex is CannotDeleteSelfException or CannotDeleteLastAdminException)
-        {
-            _deleteError = ex.Message;
-        }
+        _deleteError = null;
+        await RunActionAsync(
+            async () =>
+            {
+                await Admin.DeleteUserAsync(_deleteTarget!.Id);
+                _deleteTarget = null;
+                await ReloadUsersAsync();
+            },
+            ex => _deleteError =
+                ex is CannotDeleteSelfException or CannotDeleteLastAdminException or UserDeleteFailedException
+                    ? ex.Message
+                    : "Couldn't delete the user.");
     }
 
     private sealed class NewUserModel

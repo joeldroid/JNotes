@@ -180,7 +180,17 @@ public sealed class AdministrationService : IAdministrationService
         var me = await RequireAdminAsync(cancellationToken);
 
         // A user who is already gone is a no-op, so a retried delete succeeds.
-        await _userManagement.DeleteUserAsync(userId, me.Id, cancellationToken);
+        try
+        {
+            await _userManagement.DeleteUserAsync(userId, me.Id, cancellationToken);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The folder move failed. The type only: the message holds paths.
+            _logger.LogWarning("Admin {AdminId} couldn't delete user {UserId} ({ExceptionType}).", me.Id, userId, ex.GetType().Name);
+            throw new UserDeleteFailedException();
+        }
+
         _logger.LogInformation("Admin {AdminId} deleted user {UserId}.", me.Id, userId);
     }
 

@@ -62,5 +62,6 @@ public interface IAdministrationService
     /// <exception cref="AdminRequiredException">The caller isn't an Admin.</exception>
     /// <exception cref="CannotDeleteSelfException">The caller targets their own account.</exception>
     /// <exception cref="CannotDeleteLastAdminException">The target is the only remaining Admin.</exception>
+    /// <exception cref="UserDeleteFailedException">Their notes folder couldn't be archived; the account is unchanged.</exception>
     Task DeleteUserAsync(Guid userId, CancellationToken cancellationToken = default);
 }

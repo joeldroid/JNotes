@@ -36,6 +36,7 @@ internal static class ApiErrorMapper
         CannotDeleteLastAdminException => (StatusCodes.Status409Conflict, ApiErrorCodes.CannotDeleteLastAdmin),
         AdminValidationException => (StatusCodes.Status400BadRequest, ApiErrorCodes.Validation),
         ImageCleanupFailedException => (StatusCodes.Status500InternalServerError, ApiErrorCodes.ImageCleanupFailed),
+        UserDeleteFailedException => (StatusCodes.Status500InternalServerError, ApiErrorCodes.UserDeleteFailed),
         _ => null,
     };
 }

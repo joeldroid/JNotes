@@ -134,6 +134,19 @@ public class AdministrationServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_delete_whose_folder_move_fails_leaves_the_account()
+    {
+        // A file where the archived folder would go makes the move fail for real, on any platform.
+        Directory.CreateDirectory(Path.Combine(_fixture.NotesFolder, _fixture.UserBId.ToString()));
+        Directory.CreateDirectory(Path.Combine(_fixture.NotesFolder, "deleted"));
+        await File.WriteAllTextAsync(Path.Combine(_fixture.NotesFolder, "deleted", _fixture.UserBId.ToString()), "in the way");
+
+        await Assert.ThrowsAsync<UserDeleteFailedException>(() => Administration.DeleteUserAsync(_fixture.UserBId));
+
+        Assert.NotNull(await _fixture.UserRepository.GetUserByIdAsync(_fixture.UserBId));
+    }
+
+    [Fact]
     public async Task Cleaning_up_images_records_when_it_ran()
     {
         var result = await Administration.CleanUpImagesNowAsync();

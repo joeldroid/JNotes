@@ -25,6 +25,7 @@ public class ApiErrorMapperTests
         { new CannotDeleteLastAdminException(), 409, ApiErrorCodes.CannotDeleteLastAdmin },
         { new AdminValidationException("check the form"), 400, ApiErrorCodes.Validation },
         { new ImageCleanupFailedException(), 500, ApiErrorCodes.ImageCleanupFailed },
+        { new UserDeleteFailedException(), 500, ApiErrorCodes.UserDeleteFailed },
     };
 
     [Theory]

@@ -254,7 +254,7 @@ endpoint resolves the existing `ICurrentUserContext` for the request and calls t
   `ApiErrorMapper` to an `ApiProblem` with a stable `code` (`ApiErrorCodes`: `note_not_found`, `note_access_denied`,
   `unsupported_image`, `image_too_large`, `duplicate_email`, `invalid_email`, `invalid_operation`, `incorrect_password`,
   `password_policy`, `too_many_attempts`, `reauth_required`, `validation`, `save_conflict`, `antiforgery`, `account_not_found`, `admin_required`,
-  `user_not_found`, `duplicate_username`, `invalid_username`, `cannot_delete_self`, `cannot_delete_last_admin`, `image_cleanup_failed`, `server_error`); anything else is logged at
+  `user_not_found`, `duplicate_username`, `invalid_username`, `cannot_delete_self`, `cannot_delete_last_admin`, `image_cleanup_failed`, `user_delete_failed`, `server_error`); anything else is logged at
   Error and answered with a generic 500 (the exception message may carry internals). `JNotesApiClient` turns each code back
   into the same exception Core throws (`NoteNotFoundException`, `DuplicateEmailException`, …; `save_conflict` →
   `IOException`; the rest → `ApiException(status, code, detail)`), which is why page code didn't change. A 401 invokes
@@ -376,7 +376,9 @@ endpoint resolves the existing `ICurrentUserContext` for the request and calls t
   admin-created password (`AdministrationService.CreateUserAsync`), the email format on a changed email, and
   `IUserManagementService.DeleteUserAsync`/`ResetPasswordAsync` requiring a live Admin requester. Deletes are serialized by
   an in-process gate in `UserManagementService` so two admins can't delete each other and leave none (per process, like the
-  password limiter). A failed "Clean up now" answers a fixed message (`image_cleanup_failed`) and logs the exception type only.
+  password limiter). A failed "Clean up now" answers a fixed message (`image_cleanup_failed`) and logs the exception type only,
+  and so does a delete whose folder move fails (`user_delete_failed`; the account is unchanged). On the page every action goes
+  through `RunActionAsync`, so a failure shows beside its control and never reaches the renderer.
   There is no re-authentication prompt for admin actions. Storage/Index only act on *your own* notes but live in
   Administration because it is admin-only.
 

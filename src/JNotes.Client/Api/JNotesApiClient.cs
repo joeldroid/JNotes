@@ -174,6 +174,7 @@ public sealed class JNotesApiClient(HttpClient http, ClientSession session, IUna
             ApiErrorCodes.CannotDeleteSelf => new CannotDeleteSelfException(),
             ApiErrorCodes.CannotDeleteLastAdmin => new CannotDeleteLastAdminException(),
             ApiErrorCodes.ImageCleanupFailed => new ImageCleanupFailedException(),
+            ApiErrorCodes.UserDeleteFailed => new UserDeleteFailedException(),
             _ => new ApiException(status, problem?.Code, detail),
         };
     }

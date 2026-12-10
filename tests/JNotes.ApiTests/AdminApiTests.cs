@@ -271,6 +271,27 @@ public class AdminApiTests(ApiAppFixture app)
     }
 
     [Fact]
+    public async Task A_failed_delete_answers_a_fixed_message_and_logs_no_path()
+    {
+        var admin = await AdminAsync();
+        var other = await app.CreateThrowawayUserAsync();
+        Directory.CreateDirectory(Path.Combine(app.NotesPath, other.Id.ToString()));
+        Directory.CreateDirectory(Path.Combine(app.NotesPath, "deleted"));
+        await File.WriteAllTextAsync(Path.Combine(app.NotesPath, "deleted", other.Id.ToString()), "in the way");
+        var mark = app.Logs.Records.Count;
+
+        var response = await DeleteAsync(admin, other.Id);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains(ApiErrorCodes.UserDeleteFailed, body, StringComparison.Ordinal);
+        Assert.DoesNotContain(app.NotesPath, body, StringComparison.OrdinalIgnoreCase);
+        var records = app.Logs.Records.Skip(mark).Select(r => r.Message).ToList();
+        Assert.Contains(records, m => m.Contains($"couldn't delete user {other.Id}", StringComparison.Ordinal));
+        Assert.DoesNotContain(records, m => m.Contains(app.NotesPath, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public async Task Admin_actions_log_ids_only()
     {
         var admin = await AdminAsync();

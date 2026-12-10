@@ -118,6 +118,48 @@ public sealed class AdministrationTests(UiAppFixture app, ITestOutputHelper outp
     }
 
     [UiFact]
+    public async Task A_failed_action_shows_its_error_beside_the_control()
+    {
+        var username = "fail" + Ui.Token();
+        Guid userId;
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<IUserRepository>();
+            userId = (await users.CreateUserAsync(username, UserRole.Member, null, "pw-" + Guid.NewGuid().ToString("N"))).Id;
+        }
+
+        // A file where their archived folder would go makes the delete fail for real.
+        Directory.CreateDirectory(Path.Combine(app.NotesPath, userId.ToString()));
+        Directory.CreateDirectory(Path.Combine(app.NotesPath, "deleted"));
+        await File.WriteAllTextAsync(Path.Combine(app.NotesPath, "deleted", userId.ToString()), "in the way");
+
+        await using var s = await UiSession.StartAsync(app, app.Admin, output, viewport: Wide);
+        await UiSession.RunAsync(async () =>
+        {
+            await s.GotoInteractiveAsync("/settings");
+            var row = UserRow(s.Page, username);
+            var dialog = s.Page.Locator("dialog[open]");
+
+            s.Allow(@"http 500: DELETE .*/api/admin/users/.*");
+            s.Allow(@"console\.error: Failed to load resource: the server responded with a status of 500.*");
+            await row.GetByRole(AriaRole.Button, new() { Name = "Delete" }).ClickAsync();
+            await Ui.ConfirmDialogAsync(s.Page, "Delete");
+            await Expect(dialog.GetByText("Couldn't delete the user. See the server log.")).ToBeVisibleAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
+            await Expect(row).ToHaveCountAsync(1);
+
+            // No server at all: the failure a handler can't name in advance.
+            s.Allow(@"requestfailed POST .*/api/admin/index/rescan .*");
+            s.Allow(@"console\.error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED");
+            await s.Context.SetOfflineAsync(true);
+            await s.Page.GetByRole(AriaRole.Button, new() { Name = "Rescan now" }).ClickAsync();
+            await Expect(s.Page.GetByText("Couldn't rescan the notes folder.")).ToBeVisibleAsync();
+            await Expect(s.Page.GetByRole(AriaRole.Button, new() { Name = "Rescan now" })).ToBeEnabledAsync();
+            await s.Context.SetOfflineAsync(false);
+        }, s);
+    }
+
+    [UiFact]
     public async Task Editing_your_own_row_updates_the_account_widget_without_a_reload()
     {
         var username = "own" + Ui.Token();
