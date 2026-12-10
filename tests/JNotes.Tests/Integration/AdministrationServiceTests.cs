@@ -91,6 +91,29 @@ public class AdministrationServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_note_count_leaves_out_notes_shared_with_the_admin()
+    {
+        await _fixture.NoteService.CreateAsync("Mine", [], "x");
+        _fixture.ActAsUserA();
+        var theirs = await _fixture.NoteService.CreateAsync("Theirs", [], "x");
+        await _fixture.NoteSharing.ShareAsync(theirs.Id, _adminId, NoteSharePermission.Read);
+        _fixture.ActAs(_adminId);
+
+        Assert.Equal(1, (await Administration.GetOverviewAsync()).IndexedNoteCount);
+        Assert.Equal(1, (await Administration.RescanMyNotesAsync()).IndexedNoteCount);
+    }
+
+    [Fact]
+    public async Task A_rescan_the_filesystem_refuses_answers_a_fixed_exception()
+    {
+        // A file where the admin's folder would go.
+        Directory.CreateDirectory(_fixture.NotesFolder);
+        await File.WriteAllTextAsync(Path.Combine(_fixture.NotesFolder, _adminId.ToString()), "in the way");
+
+        await Assert.ThrowsAsync<NotesRescanFailedException>(() => Administration.RescanMyNotesAsync());
+    }
+
+    [Fact]
     public async Task Creating_a_user_enforces_every_rule()
     {
         await Assert.ThrowsAsync<AdminValidationException>(() => Administration.CreateUserAsync("   ", false, null, Password));

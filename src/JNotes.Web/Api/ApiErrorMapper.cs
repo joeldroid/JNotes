@@ -37,6 +37,7 @@ internal static class ApiErrorMapper
         AdminValidationException => (StatusCodes.Status400BadRequest, ApiErrorCodes.Validation),
         ImageCleanupFailedException => (StatusCodes.Status500InternalServerError, ApiErrorCodes.ImageCleanupFailed),
         UserDeleteFailedException => (StatusCodes.Status500InternalServerError, ApiErrorCodes.UserDeleteFailed),
+        NotesRescanFailedException => (StatusCodes.Status500InternalServerError, ApiErrorCodes.RescanFailed),
         _ => null,
     };
 }

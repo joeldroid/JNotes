@@ -28,4 +28,5 @@ public static class ApiErrorCodes
     public const string CannotDeleteLastAdmin = "cannot_delete_last_admin";
     public const string ImageCleanupFailed = "image_cleanup_failed";
     public const string UserDeleteFailed = "user_delete_failed";
+    public const string RescanFailed = "rescan_failed";
 }

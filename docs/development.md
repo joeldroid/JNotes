@@ -24,7 +24,9 @@ like the others, over `/api/admin`: those endpoints require the Admin role, and 
 
 `JNotes.Web` never touches the filesystem or EF Core/PostgreSQL directly — it only consumes
 `INoteService`, `ISettingsService`, `INoteIndexReconciler`, `IUserRepository`,
-`IUserManagementService`, `IAccountService`, `IAdministrationService`, `IImageService`, `IImageCleanupService`, `INoteExportService`, and `INoteSharingService` (declared in `JNotes.Contracts` or `JNotes.Core`). This is enforced at build time via
+`IUserManagementService`, `IAccountService`, `IAdministrationService`, `IImageService`, `IImageCleanupService`, `INoteExportService`,
+`INoteSharingService`, `IApiTokenService`, `IApiTokenAuthenticator`, `IAgentNoteService`, and `IPasswordVerifier` (declared in
+`JNotes.Contracts` or `JNotes.Core`). This is enforced at build time via
 `Microsoft.CodeAnalysis.BannedApiAnalyzers` (`src/JNotes.Web/BannedSymbols.txt`; the Client, Contracts and Markdown projects have their own).
 
 ### Styling

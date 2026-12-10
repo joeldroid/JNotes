@@ -292,6 +292,34 @@ public class AdminApiTests(ApiAppFixture app)
     }
 
     [Fact]
+    public async Task A_failed_rescan_answers_a_fixed_message_and_logs_no_path()
+    {
+        var user = await app.CreateThrowawayUserAsync(UserRole.Admin);
+        var admin = await ApiTestClient.SignInAsync(app, user);
+        var inTheWay = Path.Combine(app.NotesPath, user.Id.ToString());
+        await File.WriteAllTextAsync(inTheWay, "in the way");
+        try
+        {
+            var mark = app.Logs.Records.Count;
+
+            var response = await admin.SendAsync(HttpMethod.Post, "/api/admin/index/rescan");
+
+            Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.Contains(ApiErrorCodes.RescanFailed, body, StringComparison.Ordinal);
+            Assert.DoesNotContain(app.NotesPath, body, StringComparison.OrdinalIgnoreCase);
+            var records = app.Logs.Records.Skip(mark).Select(r => r.Message).ToList();
+            Assert.Contains(records, m => m.Contains("couldn't rescan", StringComparison.Ordinal));
+            Assert.DoesNotContain(records, m => m.Contains(app.NotesPath, StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            // The database and folder are shared: other passes over every user must not trip on this one.
+            File.Delete(inTheWay);
+        }
+    }
+
+    [Fact]
     public async Task Admin_actions_log_ids_only()
     {
         var admin = await AdminAsync();
